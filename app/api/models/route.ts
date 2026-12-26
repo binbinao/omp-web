@@ -12,6 +12,8 @@ import {
 import { orderSelectorModels, resolveVisibleModels, selectInitialModelScope } from "@/lib/model-scope";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
 import { createSettingsManagerForCwd, getModelRuntimeForCwd } from "@/lib/model-runtime";
+import { ompModelsData, probeOmpCatalog } from "@/lib/omp-rpc/omp-catalog";
+import { ompRuntimeEnabled, ompRuntimeSettings } from "@/lib/omp-rpc/omp-runtime";
 import { providerDisplayNames, withDeferredProviderModels } from "@/lib/deferred-provider-models";
 import { inferRemovedWorktree } from "@/lib/worktree";
 import { cwdMissingBody } from "@/lib/missing-cwd";
@@ -101,6 +103,14 @@ const EMPTY_MODELS: ModelsData = {
   isScoped: false,
 };
 
+/**
+ * The model list for the omp runtime: a throwaway child reads omp's own catalog and ends, saving no
+ * session, and `ompModelsData()` projects it onto the shape above (lib/omp-rpc/omp-catalog.ts).
+ */
+async function loadOmpModels(cwd: string): Promise<ModelsData> {
+  return ompModelsData(await probeOmpCatalog({ cwd, ...ompRuntimeSettings() }));
+}
+
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const requestedCwd = resolve(url.searchParams.get("cwd") || process.cwd());
@@ -134,7 +144,10 @@ export async function GET(req: Request) {
 
   try {
     const cacheKey = scopeAll ? `${cwd}#all` : cwd;
-    const data = await loadModelsWithCache(cacheKey, () => loadModels(cwd, scopeAll));
+    // pi's settings and `enabledModels` scope belong to pi's own runtime; an omp session is asked
+    // what it can run instead, and answers from its config.
+    const data = await loadModelsWithCache(cacheKey, () =>
+      ompRuntimeEnabled() ? loadOmpModels(cwd) : loadModels(cwd, scopeAll));
     return Response.json(missingCwd ? { ...data, missingCwd } : data);
   } catch {
     const data = withSafeModelLoadFailure(EMPTY_MODELS);

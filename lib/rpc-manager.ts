@@ -84,6 +84,7 @@ import {
 } from "./agent-session-wrapper";
 import { readSessionLifecycles, recordSessionStart } from "./rpc-session-lifecycle";
 import { ompRuntimeEnabled, ompRuntimeSettings } from "./omp-rpc/omp-runtime";
+import { ompThinkingLevel } from "./omp-rpc/command-map";
 import { OmpAgentSessionWrapper, toPiWebWrapper } from "./omp-rpc/omp-wrapper";
 import { refusal } from "./errors";
 
@@ -757,10 +758,10 @@ export async function startRpcSession(
   }
 
   // The omp runtime (docs/adr/0010-omp-rpc-runtime.md) is a different child process under the same
-  // session contract: the same registry, the same commands, the same SSE stream. What the page
-  // selected for pi's runtime (its model, thinking level and tool set) does not carry across; see
-  // startOmpRpcSession().
-  if (ompRuntimeEnabled()) return startOmpRpcSession(sessionId, sessionFile, cwd);
+  // session contract: the same registry, the same commands, the same SSE stream. The page's model
+  // and thinking level carry across as omp's own switches; its tool set does not, because omp owns
+  // its own (see startOmpRpcSession()).
+  if (ompRuntimeEnabled()) return startOmpRpcSession(sessionId, sessionFile, cwd, options);
 
   let sessionManager: SessionManager;
   if (sessionFile) {
@@ -1206,17 +1207,24 @@ async function startOmpRpcSession(
   sessionId: string,
   sessionFile: string,
   cwd: string | undefined,
+  options: RpcSessionStartOptions,
 ): Promise<{ session: AgentSessionWrapper; realSessionId: string }> {
   // A new session starts in the directory the caller named; a reopen is resolved from the session
   // file's own header, as pi's runtime does when it opens the file.
   const workingDir = cwd ?? (sessionFile ? readSessionHead(sessionFile)?.header.cwd : undefined);
   if (!workingDir) throw new Error("cwd is required for a new session");
   const locks = getLocks();
+  // What the composer picked before this session existed. omp applies both after its handshake, and
+  // its own defaults stand when the page named neither; a pick omp cannot honour fails the start
+  // with omp's own reason rather than running a different model silently.
+  const thinkingLevel = ompThinkingLevel(options.thinkingLevel);
   const wrapper = new OmpAgentSessionWrapper({
     sessionId,
     ...(sessionFile ? { sessionFile } : {}),
     cwd: workingDir,
     ...ompRuntimeSettings(),
+    ...(options.initialModel ? { model: options.initialModel } : {}),
+    ...(thinkingLevel ? { thinkingLevel } : {}),
     // omp names the file it writes once it is up; the session list resolves ids through that path.
     onSessionFile: (file) => rememberOmpSessionFile(wrapper, file),
   });

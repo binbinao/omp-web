@@ -8,7 +8,8 @@ frames), `lib/omp-rpc/omp-session.ts` (one omp session), `lib/omp-rpc/omp-wrappe
 `AgentSessionWrapper` shape `lib/rpc-manager.ts` registers), `lib/omp-rpc/event-projection.ts`
 and `lib/omp-rpc/state-projection.ts` (omp frames and state in pi-web's shapes),
 `lib/omp-rpc/command-map.ts` (browser command, or refusal), `lib/omp-rpc/omp-runtime.ts` (which
-runtime and where), and the omp branch of `startRpcSession` in `lib/rpc-manager.ts`.
+runtime and where), `lib/omp-rpc/omp-catalog.ts` (omp's own model catalogue for `/api/models`),
+and the omp branch of `startRpcSession` in `lib/rpc-manager.ts`.
 
 ## Traps
 
@@ -25,3 +26,14 @@ runtime and where), and the omp branch of `startRpcSession` in `lib/rpc-manager.
   why `wire.ts` mirrors omp's published schema instead of guessing field shapes.
 - **The child must outlive one shot of stdin.** Closing stdin after a command loses the events that
   command produced; the transport keeps it open and reads until `prompt_result`.
+
+## The page's model list is omp's own
+
+`GET /api/models` reads omp rather than pi's settings under this runtime: `probeOmpCatalog()`
+spawns a throwaway `omp --no-session` child (so the probe leaves no session file behind), asks
+`get_available_models` and `get_state`, and `ompModelsData()` projects the reply onto pi-web's
+`ModelsData`: omp's selectable models, omp's current model as the default, and each model's own
+efforts as its thinking levels. A new session hands the composer's pick and level to the child
+after the handshake (`startOmpRpcSession()` in `lib/rpc-manager.ts`), so the session runs the model
+the page showed. Only omp's own level names are accepted (`ompThinkingLevel()` in
+`lib/omp-rpc/command-map.ts`): an unknown level is pi-web's 400, not omp's generic failure.

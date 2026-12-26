@@ -11,7 +11,7 @@
  * are built by the session layer; the plan only names which projection applies.
  */
 import { refusal } from "../errors";
-import type { ExtensionUiResponse, ImageContent, RpcHostReply } from "./wire";
+import type { Effort, ExtensionUiResponse, ImageContent, RpcHostReply, ThinkingLevel } from "./wire";
 
 /** One `POST /api/agent/{id}` body, as the browser sends it. */
 export interface BrowserCommand {
@@ -27,6 +27,22 @@ export type OmpProjection =
   | "last-assistant-text"
   | "abort-queue"
   | "get-tools";
+
+/** omp's effort names: pi's thinking levels without `off` (lib/thinking-levels.ts). */
+const OMP_EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+/**
+ * A browser thinking level as omp names it, or undefined when neither runtime knows the value. pi
+ * and omp picked the same effort names, so this is the check plus the two levels only one of them
+ * has: `auto` belongs to the browser's selector and never reaches a command, `inherit` to omp's
+ * config, and neither is a level a user picks.
+ */
+export function ompThinkingLevel(value: unknown): ThinkingLevel | undefined {
+  if (value === "off") return "off";
+  return typeof value === "string" && (OMP_EFFORTS as readonly string[]).includes(value)
+    ? (value as Effort)
+    : undefined;
+}
 
 export type OmpCommandPlan =
   | { kind: "rpc"; command: string; params?: Record<string, unknown>; projection?: OmpProjection }
@@ -190,8 +206,11 @@ export function planBrowserCommand(command: BrowserCommand): OmpCommandPlan {
   case "navigate_tree":
     return { kind: "rpc", command: "navigate_tree", params: { entryId: requireString(command, "targetId") } };
 
-  case "set_thinking_level":
-    return { kind: "rpc", command: "set_thinking_level", params: { level: requireString(command, "level") } };
+  case "set_thinking_level": {
+    const level = ompThinkingLevel(requireString(command, "level"));
+    if (!level) throw refusal(`Invalid thinking level: ${String(command.level)}`, 400);
+    return { kind: "rpc", command: "set_thinking_level", params: { level } };
+  }
 
   case "compact": {
     const instructions = optionalString(command, "customInstructions");

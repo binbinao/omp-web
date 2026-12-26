@@ -56,8 +56,13 @@ frames and shutdown.
   markdown utilities, the terminal's PowerShell probe). No code path creates an
   in-process pi session any more.
 - Dark panels. Settings that need SDK-only services (MCP, plugins, skills, subagents,
-  side chats, project trust) are answered by their routes with 501 and hidden from
-  the UI until they are re-pointed at omp.
+   side chats, project trust) are answered by their routes with 501 and hidden from
+   the UI until they are re-pointed at omp.
+- Model catalogue. The page's list is omp's: GET /api/models asks a throwaway
+  omp --no-session child for get_available_models and get_state
+  (lib/omp-rpc/omp-catalog.ts), and a new session applies the composer's pick and
+  level with set_model and set_thinking_level after its handshake. pi's
+  enabledModels, models.json scopes and saved default stars do not reach this runtime.
 
 ## Consequences
 
