@@ -11,7 +11,7 @@
  * are built by the session layer; the plan only names which projection applies.
  */
 import { refusal } from "../errors";
-import type { ImageContent } from "./wire";
+import type { ExtensionUiResponse, ImageContent, RpcHostReply } from "./wire";
 
 /** One `POST /api/agent/{id}` body, as the browser sends it. */
 export interface BrowserCommand {
@@ -30,7 +30,7 @@ export type OmpProjection =
 
 export type OmpCommandPlan =
   | { kind: "rpc"; command: string; params?: Record<string, unknown>; projection?: OmpProjection }
-  | { kind: "control"; frame: Record<string, unknown> }
+  | { kind: "control"; frame: ExtensionUiResponse | RpcHostReply }
   | { kind: "unsupported"; reason: string };
 
 /**
@@ -63,7 +63,6 @@ export const OMP_COMMAND_MAP: Record<string, string> = {
 /** Commands pi-web has that omp does not, with why, as it is told to a client. */
 export const OMP_UNSUPPORTED_COMMANDS: Record<string, string> = {
   clone: "omp has no session clone; use fork",
-  get_tools: "the tool list comes from the session state",
   get_argument_completions: "omp exposes ghost-text prediction, not argument completion",
   set_tools: "tools are chosen when a session is created",
   reload: "omp reloads its own configuration",
@@ -135,8 +134,9 @@ function messagePlan(command: BrowserCommand, ompCommand: string): OmpCommandPla
  * object (`{id, value}`, `{id, confirmed}`, `{id, cancelled, timedOut}` or `{id, answers}`);
  * omp reads the same fields off a control frame.
  */
-function extensionUiResponseFrame(command: BrowserCommand): Record<string, unknown> {
+function extensionUiResponseFrame(command: BrowserCommand): ExtensionUiResponse | RpcHostReply {
   const id = requireString(command, "id");
+  // omp reads the same fields off a control frame, so this is a wire frame with pi-web's answer.
   const frame: Record<string, unknown> = { type: "extension_ui_response", id };
   if (typeof command.value === "string") frame.value = command.value;
   if (typeof command.confirmed === "boolean") frame.confirmed = command.confirmed;
@@ -147,7 +147,7 @@ function extensionUiResponseFrame(command: BrowserCommand): Record<string, unkno
   if (Array.isArray(command.answers)) frame.answers = command.answers;
   const answered = "value" in frame || "confirmed" in frame || "cancelled" in frame || "answers" in frame;
   if (!answered) throw refusal("extension_ui_response needs value, confirmed, cancelled or answers", 400);
-  return frame;
+  return frame as ExtensionUiResponse | RpcHostReply;
 }
 
 /** What omp should be asked for one browser command, or why it cannot be. */

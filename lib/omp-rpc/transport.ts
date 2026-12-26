@@ -374,6 +374,9 @@ export class OmpTransport extends EventEmitter {
       this.emit("prompt_result", frame);
       return;
     }
+    // The session layer reads frames nobody awaits by type; `frame` carries them all in one
+    // place so it does not have to subscribe to omp's notification types one by one.
+    this.emit("frame", frame);
     this.emit(type, frame);
   }
 

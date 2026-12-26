@@ -13,7 +13,7 @@ import {
   preferUserPowerShellExtension,
   preferUserProjectCommandExtensions,
 } from "./project-command-env";
-import { cacheSessionPath, catalogFirstMessage, getLatestModelChange, invalidateSessionListCache, invalidateSessionManagerCache, invalidateSessionPathCache, resolveSessionPath } from "./session-reader";
+import { cacheSessionPath, catalogFirstMessage, getLatestModelChange, invalidateSessionListCache, invalidateSessionManagerCache, invalidateSessionPathCache, readSessionHead, resolveSessionPath } from "./session-reader";
 import { isBlankUserMessage } from "./message-display";
 import { sessionNotificationTitle } from "./session-fork-name";
 import { realPathOrResolved } from "./paths";
@@ -83,6 +83,8 @@ import {
   type RpcSessionStartOptions,
 } from "./agent-session-wrapper";
 import { readSessionLifecycles, recordSessionStart } from "./rpc-session-lifecycle";
+import { ompRuntimeEnabled, ompRuntimeSettings } from "./omp-rpc/omp-runtime";
+import { OmpAgentSessionWrapper, toPiWebWrapper } from "./omp-rpc/omp-wrapper";
 import { refusal } from "./errors";
 
 // The wrapper is in lib/agent-session-wrapper.ts; its public names stay importable from here.
@@ -754,6 +756,12 @@ export async function startRpcSession(
     return waiting;
   }
 
+  // The omp runtime (docs/adr/0010-omp-rpc-runtime.md) is a different child process under the same
+  // session contract: the same registry, the same commands, the same SSE stream. What the page
+  // selected for pi's runtime (its model, thinking level and tool set) does not carry across; see
+  // startOmpRpcSession().
+  if (ompRuntimeEnabled()) return startOmpRpcSession(sessionId, sessionFile, cwd);
+
   let sessionManager: SessionManager;
   if (sessionFile) {
     // A shutdown hook can delete the file while this start waits for disposal.
@@ -1186,4 +1194,59 @@ export async function startRpcSession(
 
   locks.set(sessionId, starting);
   return starting;
+}
+
+/**
+ * startRpcSession() on the omp runtime: one omp child per session, registered exactly like an SDK
+ * session so every route and the SSE stream keep working. Readiness is awaited here, unlike the SDK
+ * path's background start: omp has to reach its handshake before it can be told anything, and a child
+ * that cannot start says why on its stderr, which the page should read.
+ */
+async function startOmpRpcSession(
+  sessionId: string,
+  sessionFile: string,
+  cwd: string | undefined,
+): Promise<{ session: AgentSessionWrapper; realSessionId: string }> {
+  // A new session starts in the directory the caller named; a reopen is resolved from the session
+  // file's own header, as pi's runtime does when it opens the file.
+  const workingDir = cwd ?? (sessionFile ? readSessionHead(sessionFile)?.header.cwd : undefined);
+  if (!workingDir) throw new Error("cwd is required for a new session");
+  const locks = getLocks();
+  const wrapper = new OmpAgentSessionWrapper({
+    sessionId,
+    ...(sessionFile ? { sessionFile } : {}),
+    cwd: workingDir,
+    ...ompRuntimeSettings(),
+    // omp names the file it writes once it is up; the session list resolves ids through that path.
+    onSessionFile: (file) => rememberOmpSessionFile(wrapper, file),
+  });
+  const finishStartingSession = trackStartingSession(workingDir);
+  const starting: Promise<{ session: AgentSessionWrapper; realSessionId: string }> = (async () => {
+    try {
+      await wrapper.waitUntilReady();
+    } catch (error) {
+      // Nothing started: leave no registry entry and no child behind, and let the route report why.
+      wrapper.destroy();
+      throw error;
+    }
+    const session = toPiWebWrapper(wrapper);
+    registerRpcWrapper(session);
+    recordStartRegisteredId(sessionId, wrapper.sessionId);
+    return { session, realSessionId: wrapper.sessionId };
+  })();
+  locks.set(sessionId, starting);
+  try {
+    return await starting;
+  } finally {
+    if (locks.get(sessionId) === starting) locks.delete(sessionId);
+    forgetStartRegisteredId(sessionId);
+    finishStartingSession();
+  }
+}
+
+/** The session list resolves a path from this cache, so omp's first report of its file is kept. */
+function rememberOmpSessionFile(wrapper: OmpAgentSessionWrapper, file: string): void {
+  cacheSessionPath(wrapper.sessionId, file);
+  invalidateSessionManagerCache(file);
+  invalidateSessionListCache();
 }

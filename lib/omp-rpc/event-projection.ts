@@ -109,7 +109,12 @@ export class OmpEventProjector {
   /** What a prompt's outcome becomes; the prompt_result frame drives every one of them. */
   projectRunOutcome(status: OmpRunStatus, errorMessage?: string): ServerAgentEvent[] {
     if (status === 'error') {
-      return [{ type: 'prompt_error', errorMessage: errorMessage ?? 'The run failed' } as unknown as ServerAgentEvent]
+      // pi-web's own runtime reports a failed run as prompt_error and prompt_done (see
+      // lib/rpc-manager-shutdown.test.mjs); without the second event the composer stays busy.
+      return [
+        { type: 'prompt_error', errorMessage: errorMessage ?? 'The run failed' } as unknown as ServerAgentEvent,
+        { type: 'prompt_done' } as unknown as ServerAgentEvent,
+      ]
     }
     const aborted = status === 'aborted'
     return [
@@ -207,4 +212,15 @@ export class OmpEventProjector {
     if (raw.type !== 'extension_ui_request' || raw.method !== 'cancel' || typeof raw.id !== 'string') return null
     return { type: 'extension_ui_closed', id: raw.id } as unknown as ServerAgentEvent
   }
+}
+
+/**
+ * The extension UI methods whose extension call awaits the host's answer: omp's RPC mode builds
+ * `select`, `confirm`, `input` and `editor` on a pending-request map (`requestRpcDialog`). The rest
+ * (`notify`, `setStatus`, `setWidget`, `set_editor_text`, `setTitle`) are fire-and-forget there —
+ * "no response needed" — so nothing will ever answer them. A card that counted them as waiting on
+ * the page would stay pending for the life of the session.
+ */
+export function extensionUiAwaitsAnswer(method: string): boolean {
+  return method === 'select' || method === 'confirm' || method === 'input' || method === 'editor'
 }
