@@ -53,6 +53,20 @@ Design decisions and traps live in `docs/agents/`, one note per area. Read every
 - [web-plugins.md](docs/agents/web-plugins.md): web cards for extension tools and commands (ADR 0008): registration and claims on the session's event bus, the card's root and module, the sandboxed frame, the fallback, a command card's placement and its right-panel tab. Files: `lib/web-plugins.ts`, `lib/web-card-shell.ts`, `app/api/web-plugins/**`, `components/WebCardFrame.tsx`, `components/PluginToolCard.tsx`, `components/PluginUiCard.tsx`, `components/LongLivedUiTab.tsx`, `lib/long-lived-ui-feed.ts`, `components/web-card-context.ts`, `hooks/useWebCards.ts`, `examples/pi-ask-user/**`, `examples/pi-tic-tac-toe/**`, the web card parts of `lib/rpc-manager.ts` and `lib/extension-ui-host.ts`, `hooks/useAgentSession.ts`, `hooks/useExtensionUi.ts`, `components/ChatWindow.tsx` (the floating panel, the tab feed) and `components/AppShell.tsx` (the `extension:` tabs), and `ToolCallBlock` in `components/MessageView.tsx`.
 - [client-platform.md](docs/agents/client-platform.md): global shortcuts, how the top bar's panels close, hover and opening motion, the mobile keyboard and viewport, page panning after pinch zoom, the sidebar's open state in the address and what a closed one stops doing, the top bar's session title while the sidebar is hidden, the terminal (shell, keys, paste, theme, font size), the completion sound and the notification switches, the parts loaded when first opened, the launcher. Files: `hooks/useKeyboardShortcuts.ts`, `lib/interrupt-key.ts`, `lib/pi-keybindings.ts`, `app/api/keybindings/**`, `lib/top-panel-dismiss.ts`, `hooks/useBackToClose.ts`, `lib/back-entries.ts`, `instrumentation-client.ts`, `hooks/useViewportHeight.ts`, `lib/composer-paste.ts`, `hooks/useAudio.ts`, `lib/done-chime.ts`, `lib/notification-preferences.ts`, `hooks/useNotificationPreferences.ts`, `lib/push-client.ts`, `lib/web-push.ts`, `app/api/push/**`, `lib/page-part.ts`, the Motion block of `app/globals.css`, `applyDomTheme()` in `hooks/useTheme.ts`, `terminalShell()` in `lib/terminal-manager.ts`, `lib/terminal-stream.ts`, `app/api/terminal/events/route.ts`, `components/TerminalExtraKeys.tsx`, `lib/terminal-extra-keys.ts`, `lib/terminal-touch-paste.ts`, `lib/terminal-theme.ts`, `hooks/useTerminalTheme.ts`, `terminalFontSize()` in `hooks/useChatAppearance.ts`, the keyboard-open CSS, `bin/browser-opener.js`, the browser opening in `bin/pi-web.js`, `bin/process-lifecycle.js`, `lib/server-process.ts`.
 
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues of `binbinao/omp-web` (via `gh`). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default triage state labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at repo root plus `docs/adr/`. See `docs/agents/domain.md`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
