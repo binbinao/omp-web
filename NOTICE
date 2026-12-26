@@ -1,0 +1,13 @@
+omp-web
+Copyright (c) 2026 binbinao
+
+This product is a fork of pi-web (https://github.com/agegr/pi-web),
+Copyright (c) 2026 agegr, licensed under the MIT License (see LICENSE).
+
+The user interface, HTTP/SSE API surface and web client are derived from pi-web.
+The server-side agent runtime in this fork speaks Oh My Pi (omp) RPC mode
+(https://github.com/can1357/oh-my-pi) instead of embedding the
+@earendil-works/pi-* SDK inside the Next.js process.
+
+Upstream pi-web is distributed under the MIT License; that license and its
+copyright notice are retained unchanged in LICENSE.
