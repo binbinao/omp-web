@@ -17,6 +17,8 @@ import type { FileHandle } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { basename, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { ompRuntimeEnabled } from "./omp-rpc/omp-runtime";
+import { ompAgentDirOverride, resolveOmpAgentDir } from "./omp-rpc/paths";
 import { writePrivateFileAtomicSync } from "./atomic-file";
 import { isRecord } from "./is-record";
 
@@ -70,6 +72,9 @@ interface IndexEntry {
 
 type RawEntry = Record<string, unknown>;
 
+/** omp's title slot, line 1 of its session files (lib/session-reader.ts). */
+const TITLE_ENTRY_TYPE = "title";
+
 // Bump on any change to what foldEntry() counts: a resumed scan adds to totals
 // counted under the rules its prefix was scanned with.
 const INDEX_FORMAT_VERSION = 1;
@@ -112,7 +117,15 @@ function firstSummaryEntry(chunk: Buffer, complete: boolean): RawEntry | null | 
 		if (end === -1 && !complete) return undefined;
 		const line = chunk.subarray(start, end === -1 ? chunk.length : end).toString("utf8").replace(/\r$/, "");
 		const entry = parseLine(line);
-		if (entry) return entry.type === "session" ? entry : null;
+		// omp's files carry a title slot before the header; it is not the header.
+		if (entry) {
+			if (entry.type === TITLE_ENTRY_TYPE) {
+				if (end === -1) break;
+				start = end + 1;
+				continue;
+			}
+			return entry.type === "session" ? entry : null;
+		}
 		if (end === -1) break;
 		start = end + 1;
 	}
@@ -430,6 +443,16 @@ async function scanSessionFile(
 				if (!entry) continue;
 				if (end === null) restCounted = true;
 				if (!header) {
+					// omp's files put a title slot before the header; keep its
+					// title and skip it. Resume points sample a header on the
+					// first line only, so title-first files re-scan from byte 0.
+					if (entry.type === TITLE_ENTRY_TYPE) {
+						totals.name =
+							typeof entry.title === "string" && entry.title.trim()
+								? entry.title.trim()
+								: totals.name;
+						continue;
+					}
 					if (entry.type !== "session") return false;
 					// Only a header on the file's first line is sampled for resuming.
 					const firstLine = end !== null && end === bytes.length + 1;
@@ -536,7 +559,12 @@ function getIndex(): Map<string, IndexEntry> {
 	return globalThis.__piWebScanIndex;
 }
 
-function indexFilePath(agentDir = getAgentDir()): string {
+/** The agent directory the scan roots at: omp's own under the omp runtime. */
+function scanAgentDir(): string {
+	return ompRuntimeEnabled() ? (ompAgentDirOverride() ?? resolveOmpAgentDir()) : getAgentDir();
+}
+
+function indexFilePath(agentDir = scanAgentDir()): string {
 	return join(agentDir, "pi-web-session-index.json");
 }
 
@@ -656,7 +684,7 @@ export async function listSessionsIncremental(
 	loadPersistedIndex();
 	const deferDetails = options.deferDetails ?? false;
 
-	const agentDir = getAgentDir();
+	const agentDir = scanAgentDir();
 	const sessionsDir = join(agentDir, "sessions");
 	const files = await enumerateSessionFiles(sessionsDir);
 	globalThis.__piSessionMembership = { files: new Set(files) };

@@ -8,6 +8,8 @@ import { open, readdir } from "fs/promises";
 import { isAbsolute, join, normalize as normalizePath, relative, resolve as resolvePath, sep } from "path";
 import type { AgentMessage, SessionEntry, SessionHeader, SessionInfo, SessionContext, SourceImageContent } from "./types";
 import { normalizeToolCalls } from "./normalize";
+import { ompRuntimeEnabled } from "./omp-rpc/omp-runtime";
+import { ompAgentDirOverride, resolveOmpAgentDir, resolveOmpSessionsDir } from "./omp-rpc/paths";
 import { withoutMessageSignatures } from "./message-signatures";
 import { withoutRepeatedToolDetails } from "./tool-result-display";
 import { getBlankExchanges, getThinkingPreview, getTurnAnchors, isEmptyReply, type TurnAnchorMessage } from "./message-display";
@@ -386,6 +388,11 @@ declare global {
 const SESSION_LIST_CACHE_TTL_MS = 30_000;
 
 function defaultSessionsDir(): string {
+  // omp's child writes sessions to omp's own sessions directory; pi's listing
+  // root would otherwise stay empty under the omp runtime.
+  if (ompRuntimeEnabled()) {
+    return resolveOmpSessionsDir(ompAgentDirOverride() ?? resolveOmpAgentDir());
+  }
   return join(getAgentDir(), "sessions");
 }
 
@@ -768,14 +775,20 @@ export function invalidateSessionPathCache(sessionId: string): void {
 }
 
 export function readSessionHeader(filePath: string): SessionHeader | null {
-  const firstLine = readBoundedLines(filePath, SESSION_HEADER_MAX_BYTES, 1)[0]?.trimEnd();
-  if (!firstLine) return null;
-  try {
-    const header = JSON.parse(firstLine) as SessionHeader;
-    return header.type === "session" ? header : null;
-  } catch {
-    return null;
+  // pi's header is line 1; omp's files carry a title slot there and the header
+  // on line 2 (pinned by lib/omp-rpc/transport.e2e.test.mjs).
+  for (const raw of readBoundedLines(filePath, SESSION_HEADER_MAX_BYTES, 2)) {
+    const line = raw.trimEnd();
+    if (!line) continue;
+    try {
+      const parsed = JSON.parse(line) as SessionHeader;
+      if (parsed.type === "session") return parsed;
+      if (parsed.type !== TITLE_SLOT_TYPE) return null;
+    } catch {
+      return null;
+    }
   }
+  return null;
 }
 
 export function getSessionEntries(filePath: string): SessionEntry[] {
