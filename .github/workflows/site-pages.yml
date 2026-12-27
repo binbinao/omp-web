@@ -1,12 +1,9 @@
 name: Site
 
-# Publishes the home page in site/ and the static Pi Web demo in demo/ to
-# GitHub Pages: the home page at the root, the demo under demo/. The home
-# page's 3D scene (site/scene/) is built here too. main deploys them when any of
-# those or package.json changes: a release bumps the version the
-# demo reports, so each release redeploys it. (The github-pages environment
-# accepts main only, so a release tag cannot deploy it.) Pull requests that
-# touch them only build them.
+# Publishes the home page in site/ and the frozen static demo in demo/ to
+# GitHub Pages: the home page at the root, the demo under demo/. main deploys
+# them when any of those or package.json changes. Pull requests that touch them
+# only build them.
 
 on:
   push:
@@ -43,9 +40,7 @@ jobs:
         with:
           node-version: 22.19.0
           cache: npm
-          cache-dependency-path: |
-            demo/package-lock.json
-            site/scene/package-lock.json
+          cache-dependency-path: demo/package-lock.json
       - id: pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
@@ -56,21 +51,14 @@ jobs:
           # The site's base ("/<repo>" for a project site, empty for a custom
           # domain), plus the folder the demo is served from.
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}/demo
-      - name: Build the home page's scene
-        working-directory: site/scene
-        run: |
-          npm ci
-          npm run build
-      # The rest of the home page is copied as it is, with the scene's bundle
-      # and the demo beside it. The scene's sources and tests stay out.
+      # The page is static files with no build step; the demo's build is put
+      # beside it. Test files stay out.
       - name: Assemble the site
         working-directory: .
         run: |
           mkdir _site
           cp -R site/. _site/
-          rm -rf _site/scene
           find _site -name '*.test.mjs' -delete
-          cp site/scene/dist/scene.mjs _site/scene.mjs
           cp -R demo/out _site/demo
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3

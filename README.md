@@ -2,7 +2,7 @@
 
 [新手入门（简体中文）](./docs/getting-started.zh-CN.md)
 
-A local browser UI for the [omp coding agent](https://omp.sh/): browse and resume conversations, run agent turns, manage models, MCP servers, skills, sub-agents and plugins, and inspect project files — all from your browser. Omp Web is a fork of [Pi Web](https://github.com/agegr/pi-web), with a second agent runtime wired in: the same HTTP, API and SSE surface can drive either pi's in-process agent or an `omp --mode rpc` child process ([ADR 0010](docs/adr/0010-omp-rpc-runtime.md)).
+A local browser UI for the [omp coding agent](https://omp.sh/): browse and resume conversations, run agent turns, manage models, MCP servers, skills, sub-agents and plugins, and inspect project files — all from your browser. Omp Web is an independent open-source project with two agent runtimes behind the same HTTP, API and SSE surface: the default `omp --mode rpc` child process or pi's in-process agent ([ADR 0010](docs/adr/0010-omp-rpc-runtime.md)).
 
 ## Runtimes
 
@@ -100,7 +100,7 @@ lib/             Session, agent, model, file, Git, and security logic
 lib/omp-rpc/     The omp runtime: wire, transport, projections, command map
 public/          Static assets and PWA files
 bin/             CLI entrypoint and launch option parsing
-packaging/       Desktop app sources for macOS and Windows (from the upstream fork; not published here)
+packaging/       Legacy desktop app packaging sources; not built or published by this repository
 docs/            User and contributor guides
 docs/agents/     Development notes, one per area
 docs/adr/        Architecture decision records

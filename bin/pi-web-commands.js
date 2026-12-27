@@ -49,18 +49,18 @@ async function stopServer(record, {
     else kill(pid, "SIGTERM");
   } catch (killError) {
     if (killError.code !== "ESRCH") {
-      error(`Could not stop pi-web (pid ${pid}): ${killError.message}`);
+      error(`Could not stop omp-web (pid ${pid}): ${killError.message}`);
       return 1;
     }
   }
   for (let waited = 0; isAlive(pid); waited += STOP_POLL_MS) {
     if (waited >= timeoutMs) {
-      error(`pi-web on ${record.url} (pid ${pid}) is still running after ${timeoutMs / 1000} s.`);
+      error(`omp-web on ${record.url} (pid ${pid}) is still running after ${timeoutMs / 1000} s.`);
       return 1;
     }
     await wait(STOP_POLL_MS);
   }
-  log(`Stopped pi-web on ${record.url} (pid ${pid}).`);
+  log(`Stopped omp-web on ${record.url} (pid ${pid}).`);
   return 0;
 }
 
@@ -81,8 +81,8 @@ async function runCommand(options, {
     case "status": {
       const running = await list();
       log(running.length === 0
-        ? "No pi-web server is running."
-        : `Running pi-web servers:\n${running.map(records.formatRunRecord).join("\n")}`);
+        ? "No omp-web server is running."
+        : `Running omp-web servers:\n${running.map(records.formatRunRecord).join("\n")}`);
       return 0;
     }
     case "stop":
@@ -146,14 +146,14 @@ async function checkStartPort({ port, hostname, openBrowser }, {
     .filter((record) => String(record.port) === port);
   const pi = running.find((record) => record.hostname === hostname) ?? running[0];
   if (pi) {
-    error(`Pi Web is already running at ${pi.url}. To start another one, pass --port <port>.`);
+    error(`Omp Web is already running at ${pi.url}. To start another one, pass --port <port>.`);
     // Only for a person at a terminal: a supervisor's retries would open a tab each.
     if (openBrowser && interactive) open(pi.url);
     return 1;
   }
-  // A Pi Web that was going down may have let go of the port since.
+  // An Omp Web that was going down may have let go of the port since.
   if (!(await inUse(port, hostname))) return null;
-  error(`Port ${port} is in use by another program. Start Pi Web on another one with --port <port>.`);
+  error(`Port ${port} is in use by another program. Start Omp Web on another one with --port <port>.`);
   return 1;
 }
 

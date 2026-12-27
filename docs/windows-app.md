@@ -63,4 +63,4 @@ To uninstall, turn off **Start at Login** if you use it, then quit Pi Web and de
 
 ## Building It
 
-`packaging/windows/build-app.sh` builds the zip (the launcher needs the .NET SDK); `.github/workflows/windows-app.yml` runs it for each release and starts the result once. See the script's header for its options.
+`packaging/windows/build-app.sh` builds the zip locally (the launcher needs the .NET SDK). No release workflow builds it in this repository; see the script's header for its options.

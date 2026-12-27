@@ -70,4 +70,4 @@ To uninstall, quit Pi Web and move the app to the Trash. What stays is small, ap
 
 ## Building It
 
-`packaging/macos/build-app.sh` builds the app and its zip; `.github/workflows/macos-app.yml` runs it for each release. See the script's header for its options.
+`packaging/macos/build-app.sh` builds the app and its zip locally. No release workflow builds it in this repository; see the script's header for its options.

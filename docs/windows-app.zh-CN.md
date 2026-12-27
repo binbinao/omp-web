@@ -63,4 +63,4 @@ Pi Web 启动时会检查一次新版本，之后每天检查一次；想马上�
 
 ## 构建
 
-`packaging/windows/build-app.sh` 构建 zip（启动器需要 .NET SDK）；`.github/workflows/windows-app.yml` 在每次发布时运行它，并把结果实际启动一次。可用选项见脚本开头的说明。
+`packaging/windows/build-app.sh` 在本地构建 zip（启动器需要 .NET SDK）；本仓库不运行发布工作流来构建它。可用选项见脚本开头的说明。
