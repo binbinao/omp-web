@@ -20,6 +20,8 @@ export const arLocale: LocalePlugin = {
     "settings.typography": "الخطوط والتخطيط",
     "settings.uiFontFamily": "خط الواجهة",
     "settings.monoFontFamily": "الخط أحادي المسافة",
+    "settings.fontDefault": "الافتراضي (خط النظام)",
+    "settings.fontCustom": "مخصص…",
     "settings.uiFontPlaceholder": "الافتراضي للنظام",
     "settings.monoFontPlaceholder": "الافتراضي: Noto Sans Mono",
     "settings.resetUiFont": "إعادة تعيين خط الواجهة",

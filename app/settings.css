@@ -1962,6 +1962,32 @@
   font-weight: var(--font-mono-weight);
 }
 
+/* The family dropdown, drawn in the font it names like the custom field. */
+.settings-chat-range-option .settings-font-select {
+  height: 26px;
+  margin: 0;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-weight: var(--font-ui-weight);
+  font-size: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.settings-chat-range-option .settings-font-select.is-mono {
+  font-family: var(--font-mono);
+  font-weight: var(--font-mono-weight);
+}
+
+.settings-font-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .settings-font-input::placeholder {
   color: var(--text-dim);
 }
@@ -1973,7 +1999,8 @@
 
 @media (max-width: 640px) {
   /* Phones get 16px form text (no focus zoom), so the name field needs the height. */
-  .settings-chat-range-option .settings-font-input {
+  .settings-chat-range-option .settings-font-input,
+  .settings-chat-range-option .settings-font-select {
     height: 32px;
   }
 }

@@ -20,6 +20,8 @@ export const enMessages = {
   "settings.typography": "Fonts & layout",
   "settings.uiFontFamily": "Interface font",
   "settings.monoFontFamily": "Monospace font",
+  "settings.fontDefault": "Default (system font)",
+  "settings.fontCustom": "Custom…",
   "settings.uiFontPlaceholder": "System default",
   "settings.monoFontPlaceholder": "Default: Noto Sans Mono",
   "settings.resetUiFont": "Reset interface font",

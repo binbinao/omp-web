@@ -20,6 +20,8 @@ export const koLocale: LocalePlugin = {
     "settings.typography": "글꼴 및 레이아웃",
     "settings.uiFontFamily": "인터페이스 글꼴",
     "settings.monoFontFamily": "고정폭 글꼴",
+    "settings.fontDefault": "기본값(시스템 글꼴)",
+    "settings.fontCustom": "사용자 지정…",
     "settings.uiFontPlaceholder": "시스템 기본값",
     "settings.monoFontPlaceholder": "기본값: Noto Sans Mono",
     "settings.resetUiFont": "인터페이스 글꼴 초기화",

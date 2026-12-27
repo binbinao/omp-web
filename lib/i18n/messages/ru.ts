@@ -20,6 +20,8 @@ export const ruLocale: LocalePlugin = {
     "settings.typography": "Шрифты и вёрстка",
     "settings.uiFontFamily": "Шрифт интерфейса",
     "settings.monoFontFamily": "Моноширинный шрифт",
+    "settings.fontDefault": "По умолчанию (системный)",
+    "settings.fontCustom": "Свой…",
     "settings.uiFontPlaceholder": "Системный",
     "settings.monoFontPlaceholder": "По умолчанию: Noto Sans Mono",
     "settings.resetUiFont": "Сбросить шрифт интерфейса",

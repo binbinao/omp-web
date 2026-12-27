@@ -20,6 +20,8 @@ export const zhTWLocale: LocalePlugin = {
     "settings.typography": "字體與排版",
     "settings.uiFontFamily": "介面字體",
     "settings.monoFontFamily": "等寬字體",
+    "settings.fontDefault": "預設（系統字體）",
+    "settings.fontCustom": "自訂…",
     "settings.uiFontPlaceholder": "系統預設",
     "settings.monoFontPlaceholder": "預設 Noto Sans Mono",
     "settings.resetUiFont": "重設介面字體",
