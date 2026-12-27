@@ -1,6 +1,6 @@
 {
   "name": "@binbinao/omp-web",
-  "version": "0.25.0",
+  "version": "0.26.0",
   "description": "A local browser UI for the omp coding agent",
   "homepage": "https://github.com/binbinao/omp-web#readme",
   "repository": {
