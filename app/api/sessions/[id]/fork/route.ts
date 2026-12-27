@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isAbsolute } from "path";
 import { allowFileRoot } from "@/lib/file-access";
 import { getRpcSession } from "@/lib/rpc-manager";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { sideChatNameFromText } from "@/lib/session-family";
 import { createSideSession, forkSessionBranch, forkSessionIntoCwd, readForkSourceTitle, SessionForkError } from "@/lib/session-fork";
@@ -46,6 +47,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
 
   try {
+    // Forking copies the source through the SDK's SessionManager, which
+    // cannot read omp's title-first files or write omp's format.
+    if (ompRuntimeEnabled()) {
+      return refusal(400, "unsupported", "Forking is not available with the omp runtime");
+    }
     const body = await req.json().catch(() => null) as { side?: unknown; name?: unknown; cwd?: unknown } | null;
     const side = body?.side === true;
     const hasTargetCwd = body !== null && typeof body === "object" && Object.hasOwn(body, "cwd");

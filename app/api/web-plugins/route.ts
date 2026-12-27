@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getLiveRpcSession } from "@/lib/rpc-manager";
 import { isWebCardToolName, readWebCardModule, recalledWebCards, type WebCard, type WebCardModuleRef } from "@/lib/web-plugins";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,9 @@ export const dynamic = "force-dynamic";
 // live session. Nothing here starts a session, and only a file a loaded extension named, inside
 // its tool's or command's own folder, is ever read.
 function sessionCards(sessionId: string | null, cwd: string | null): Map<string, WebCard> {
+  // Web cards are pi's extension UI (ADR 0008); the omp runtime has no ui
+  // host, so no session holds cards.
+  if (ompRuntimeEnabled()) return new Map();
   const live = sessionId ? getLiveRpcSession(sessionId) : undefined;
   if (live) return live.ui.getWebCards();
   return cwd ? recalledWebCards(cwd) : new Map();
@@ -24,7 +28,7 @@ export async function GET(request: Request) {
   const requestId = url.searchParams.get("request");
   if (requestId !== null) {
     const sessionId = url.searchParams.get("session");
-    const live = sessionId ? getLiveRpcSession(sessionId) : undefined;
+    const live = ompRuntimeEnabled() ? undefined : (sessionId ? getLiveRpcSession(sessionId) : undefined);
     const card = live?.ui.getCustomUiCardModule(requestId);
     if (!card) return NextResponse.json({ error: "No card for this request" }, { status: 404 });
     return moduleResponse(card);

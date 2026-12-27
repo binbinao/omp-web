@@ -1,5 +1,6 @@
 import { getLiveRpcSession } from "./rpc-manager";
 import { readSessionEntry, resolveSessionPath } from "./session-reader";
+import { ompRuntimeEnabled } from "./omp-rpc/omp-runtime";
 import type { SessionEntry } from "./types";
 
 /**
@@ -12,7 +13,9 @@ export async function readSessionEntryById(
   sessionId: string,
   entryId: string,
 ): Promise<{ entry: SessionEntry | undefined } | null> {
-  const live = getLiveRpcSession(sessionId);
+  // The omp wrapper has no in-memory SessionManager; its child writes the
+  // session file, so under the omp runtime every entry comes from the file.
+  const live = ompRuntimeEnabled() ? undefined : getLiveRpcSession(sessionId);
   const liveEntry = live?.inner.sessionManager.getEntry(entryId);
   if (liveEntry) return { entry: liveEntry };
 

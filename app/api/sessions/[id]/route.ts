@@ -9,6 +9,7 @@ import {
   invalidateSessionManagerCache,
   buildSessionContext,
   catalogFirstMessage,
+  readSessionTitleSlot,
 } from "@/lib/session-reader";
 import { getLiveRpcSession, renameRpcSession, subagentDisplayStatus } from "@/lib/rpc-manager";
 import { isBlankUserMessage } from "@/lib/message-display";
@@ -23,6 +24,7 @@ import { readSideRelation, sideOwnEntries } from "@/lib/side-session";
 import { readSessionToolSelection } from "@/lib/session-tool-selection";
 import { deleteSessions } from "@/lib/session-delete";
 import { attachTranscriptNotices, readSessionTranscriptNotices } from "@/lib/transcript-notices-server";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 
 export async function GET(
   req: Request,
@@ -40,9 +42,13 @@ export async function GET(
     // stays stale. Only probe on ?force=1 (session mount / page refresh): two
     // processes writing one JSONL is unsupported, so post-turn reads must not
     // scan disk. Eviction is idle-only; mid-run the wrapper owns the write path.
-    let liveWrapper = getLiveRpcSession(id);
+    // The omp wrapper holds no in-memory SessionManager: its child process
+    // writes the session file, so under the omp runtime the file is the only
+    // read source, live session or not.
+    const omp = ompRuntimeEnabled();
+    let liveWrapper = omp ? undefined : getLiveRpcSession(id);
     let wrapperRebuilt = false;
-    if (force && liveWrapper?.evictIfDiskAhead()) {
+    if (!omp && force && liveWrapper?.evictIfDiskAhead()) {
       wrapperRebuilt = true;
       liveWrapper = undefined;
     }
@@ -102,7 +108,9 @@ export async function GET(
       latestEntryId: typeof latestEntry?.id === "string" ? latestEntry.id : null,
       leafId: leafId ?? null,
     });
-    const sessionName = sm.getSessionName();
+    // pi keeps titles as session_info entries; omp keeps them in its title
+    // slot, which the SDK's manager does not read.
+    const sessionName = sm.getSessionName() ?? readSessionTitleSlot(filePath) ?? undefined;
     const firstUserEntry = entries.find((entry) => entry.type === "message" && entry.message.role === "user" && !isBlankUserMessage(entry.message));
     const firstUserMessage = firstUserEntry?.type === "message" ? firstUserEntry.message : undefined;
 
@@ -192,6 +200,14 @@ export async function PATCH(
     const { name } = await req.json() as { name?: string };
     if (typeof name !== "string") {
       return NextResponse.json({ error: "name is required" }, { status: 400 });
+    }
+    // Renaming appends a pi session_info entry through the SDK manager; the
+    // omp title slot is not something the SDK can write.
+    if (ompRuntimeEnabled()) {
+      return NextResponse.json(
+        { error: "Session renaming is not available with the omp runtime" },
+        { status: 400 },
+      );
     }
     const filePath = await resolveSessionPath(id);
     const trimmed = name.trim();

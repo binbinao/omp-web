@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getRpcSession } from "@/lib/rpc-manager";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { getSessionSettings, openSessionManager, resolveSessionPath } from "@/lib/session-reader";
 import { computeSessionStats, MAX_SESSION_STATS_IDS, SESSION_STATS_BATCH_SIZE, type SessionUsageSummary } from "@/lib/session-stats";
 import { computeSessionTotalActiveMs } from "@/lib/session-timing";
@@ -28,7 +29,9 @@ const summaries = new WeakMap<SessionManagerLike, CachedSummary>();
 async function readSummary(id: string): Promise<SessionUsageSummary | null> {
   const rpc = getRpcSession(id);
   let sm: SessionManagerLike;
-  if (rpc?.isAlive()) {
+  // The omp wrapper has no in-memory SessionManager; its child writes the
+  // session file, so under the omp runtime the file is the only read source.
+  if (!ompRuntimeEnabled() && rpc?.isAlive()) {
     sm = rpc.inner.sessionManager as SessionManagerLike;
   } else {
     const path = await resolveSessionPath(id);

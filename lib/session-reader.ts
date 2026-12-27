@@ -3,7 +3,7 @@ import {
   SessionManager,
   getAgentDir,
 } from "@earendil-works/pi-coding-agent";
-import { closeSync, type Dirent, fstatSync, openSync, readSync, statSync } from "fs";
+import { closeSync, type Dirent, fstatSync, openSync, readFileSync, readSync, statSync } from "fs";
 import { open, readdir } from "fs/promises";
 import { isAbsolute, join, normalize as normalizePath, relative, resolve as resolvePath, sep } from "path";
 import type { AgentMessage, SessionEntry, SessionHeader, SessionInfo, SessionContext, SourceImageContent } from "./types";
@@ -580,11 +580,102 @@ export function invalidateSessionManagerCache(filePath?: string): void {
  * on-disk fingerprint is unchanged. Pass { mutable: true } when the caller
  * intends to append/branch/rewrite — that path always opens fresh.
  */
+const TITLE_SLOT_TYPE = "title";
+
+/**
+ * omp writes its fixed-width title slot as line 1 (pinned by
+ * lib/omp-rpc/transport.e2e.test.mjs); the SDK's SessionManager expects the
+ * session header there and rejects title-first files. Reads of omp files
+ * therefore open through the SDK constructor with preloaded entries, the
+ * slot stripped. That constructor is private in the SDK's types: this is the
+ * repository's second sanctioned cast, needed the day omp sessions landed.
+ */
+type SessionManagerCtor = new (
+  cwd: string,
+  customSessionDir: string | undefined,
+  sessionFile: string,
+  persist: boolean,
+  newSessionOptions: undefined,
+  preloadedFileEntries: unknown[],
+) => SessionManager;
+
+const SessionManagerConstructor = SessionManager as unknown as SessionManagerCtor;
+
+/** The first non-empty line as JSON, or null when unreadable or not JSON. */
+function readFirstSessionLine(filePath: string): { type?: string; title?: unknown } | null {
+  let fd: number;
+  try {
+    fd = openSync(filePath, "r");
+  } catch {
+    return null;
+  }
+  try {
+    const buffer = Buffer.alloc(4096);
+    const bytes = readSync(fd, buffer, 0, buffer.length, null);
+    const firstLine = buffer.subarray(0, bytes).toString("utf8").split("\n", 1)[0] ?? "";
+    try {
+      return JSON.parse(firstLine.trim()) as { type?: string; title?: unknown };
+    } catch {
+      return null;
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** The title omp's title slot names, or null when the first line is not one. */
+export function readSessionTitleSlot(filePath: string): string | null {
+  const first = readFirstSessionLine(filePath);
+  if (!first || first.type !== TITLE_SLOT_TYPE) return null;
+  return typeof first.title === "string" && first.title ? first.title : null;
+}
+
+/** The file's JSONL entries with the title slot and malformed lines skipped. */
+function parseSessionEntriesSkippingTitle(filePath: string): unknown[] {
+  let text: string;
+  try {
+    text = readFileSync(filePath, "utf8");
+  } catch {
+    return [];
+  }
+  const entries: unknown[] = [];
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const entry = JSON.parse(trimmed) as { type?: string } | null;
+      if (entry && entry.type !== TITLE_SLOT_TYPE) entries.push(entry);
+    } catch {
+      // Malformed lines are skipped, as the SDK skips them.
+    }
+  }
+  return entries;
+}
+
+/**
+ * Open a session file however the SDK's `SessionManager.open()` can or
+ * cannot parse it: title-first (omp's) files go through the constructor with
+ * preloaded entries. `customSessionDir` mirrors the SDK open's second arg.
+ */
+export function openSessionFileManager(filePath: string, customSessionDir?: string): SessionManager {
+  const first = readFirstSessionLine(filePath);
+  if (first?.type !== TITLE_SLOT_TYPE) return SessionManager.open(filePath, customSessionDir);
+  const header = readSessionHeader(filePath);
+  return new SessionManagerConstructor(
+    header?.cwd ?? "",
+    customSessionDir,
+    filePath,
+    true,
+    undefined,
+    parseSessionEntriesSkippingTitle(filePath),
+  );
+}
+
 export function openSessionManager(
   filePath: string,
   options: { mutable?: boolean } = {},
 ): SessionManager {
-  if (options.mutable) return SessionManager.open(filePath, undefined);
+  if (options.mutable) return openSessionFileManager(filePath);
 
   const cache = getSmCache();
   const pathKey = sessionPathKey(filePath);
@@ -602,7 +693,7 @@ export function openSessionManager(
     return cached.sm as SessionManager;
   }
 
-  const sm = SessionManager.open(filePath, undefined);
+  const sm = openSessionFileManager(filePath);
   if (stats.bytes > SM_CACHE_LIMITS.maxFileBytes) {
     // Too large to hold: drop any stale entry for this path and serve fresh.
     cache.delete(pathKey);

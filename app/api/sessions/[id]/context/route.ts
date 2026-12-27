@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { resolveSessionPath, openSessionManager, buildSessionContext, branchHolds } from "@/lib/session-reader";
 import { getLiveRpcSession } from "@/lib/rpc-manager";
 import { attachTranscriptNotices, readSessionTranscriptNotices } from "@/lib/transcript-notices-server";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 
 export async function GET(
   req: Request,
@@ -22,7 +23,9 @@ export async function GET(
   const through = url.searchParams.get("through") ?? undefined;
 
   try {
-    const liveRpc = getLiveRpcSession(id);
+    // The omp wrapper has no in-memory SessionManager; its child writes the
+    // session file, so under the omp runtime every read comes from the file.
+    const liveRpc = ompRuntimeEnabled() ? undefined : getLiveRpcSession(id);
     const filePath = liveRpc ? null : await resolveSessionPath(id);
     if (!liveRpc && !filePath) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });

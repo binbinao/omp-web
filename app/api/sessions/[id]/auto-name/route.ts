@@ -4,6 +4,7 @@ import { generateSessionTitle } from "@/lib/session-title";
 import { getRpcSession, startRpcSession } from "@/lib/rpc-manager";
 import { invalidateSessionListCache, resolveSessionPath } from "@/lib/session-reader";
 import { errorMessage, httpErrorStatus } from "@/lib/errors";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 
 export async function POST(
   _req: Request,
@@ -15,6 +16,15 @@ export async function POST(
     const filePath = await resolveSessionPath(id);
     if (!filePath) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    }
+
+    // Naming a session runs a pi model call against the wrapper's `inner`
+    // AgentSession; the omp wrapper has none.
+    if (ompRuntimeEnabled()) {
+      return NextResponse.json(
+        { error: "Session auto-naming is not available with the omp runtime" },
+        { status: 400 },
+      );
     }
 
     const existing = getRpcSession(id);
