@@ -5,11 +5,24 @@ pi-web's second agent runtime (ADR 0010). The HTTP, API and SSE contract is unch
 runtime, `PI_WEB_OMP_BINARY` and `PI_WEB_OMP_AGENT_DIR` point it at another install. Files:
 `lib/omp-rpc/wire.ts` (omp's wire types), `lib/omp-rpc/transport.ts` (the child process and its
 frames), `lib/omp-rpc/omp-session.ts` (one omp session), `lib/omp-rpc/omp-wrapper.ts` (the
-`AgentSessionWrapper` shape `lib/rpc-manager.ts` registers), `lib/omp-rpc/event-projection.ts`
+shared `SessionWrapper` shape `lib/rpc-manager.ts` registers), `lib/omp-rpc/event-projection.ts`
 and `lib/omp-rpc/state-projection.ts` (omp frames and state in pi-web's shapes),
 `lib/omp-rpc/command-map.ts` (browser command, or refusal), `lib/omp-rpc/omp-runtime.ts` (which
 runtime and where), `lib/omp-rpc/omp-catalog.ts` (omp's own model catalogue for `/api/models`),
 and the omp branch of `startRpcSession` in `lib/rpc-manager.ts`.
+
+## Session interface (`lib/session-wrapper.ts`)
+
+The registry, the session routes and the event stream read sessions through the shared
+`SessionWrapper` interface: identity, lifecycle, events, `send()`, `getDebugSnapshot()` and the
+two read capabilities `liveSessionManager()` / `modelRuntime()`. The omp wrapper answers both
+capabilities with `undefined` (its child owns the transcript), so readers fall back to the session
+file instead of branching on `PI_WEB_AGENT_RUNTIME`. The pi-only surface — the pi SDK session
+(`agentSession`), the extension UI host, extension binding, the idle timer, tool selection and the
+MCP debug snapshot — is `PiSessionWrapper`, implemented only by `AgentSessionWrapper` and reached
+through `piSession(wrapper)` (by the wrapper's `runtime` discriminant; a pre-hot-reload wrapper
+without one is recognized by its old `inner` field and adapted). The omp wrapper implements
+`SessionWrapper` directly; it keeps no no-op copies of pi-only members.
 
 ## Traps
 

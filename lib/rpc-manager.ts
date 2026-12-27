@@ -84,9 +84,10 @@ import {
 } from "./agent-session-wrapper";
 import { readSessionLifecycles, recordSessionStart } from "./rpc-session-lifecycle";
 import { ompRuntimeEnabled, ompRuntimeSettings } from "./omp-rpc/omp-runtime";
-import { ompThinkingLevel } from "./omp-rpc/command-map";
-import { OmpAgentSessionWrapper, toPiWebWrapper } from "./omp-rpc/omp-wrapper";
+import { ompThinkingLevel, unsupportedCommandError } from "./omp-rpc/command-map";
+import { OmpAgentSessionWrapper } from "./omp-rpc/omp-wrapper";
 import { refusal } from "./errors";
+import { piSession, type SessionWrapper } from "./session-wrapper";
 
 // The wrapper is in lib/agent-session-wrapper.ts; its public names stay importable from here.
 export { AgentSessionWrapper, MCP_WAIT_STOPPED_MESSAGE, SESSION_IDLE_TIMEOUT_MS, resolveActiveToolNames, resolveSessionIdleTimeoutMs, resolveSessionShutdownDeadlineMs } from "./agent-session-wrapper";
@@ -97,14 +98,14 @@ export type { AgentEvent, RpcSessionStartOptions } from "./agent-session-wrapper
 // ============================================================================
 
 declare global {
-  var __piSessions: Map<string, AgentSessionWrapper> | undefined;
-  var __piStartLocks: Map<string, Promise<{ session: AgentSessionWrapper; realSessionId: string }>> | undefined;
+  var __piSessions: Map<string, SessionWrapper> | undefined;
+  var __piStartLocks: Map<string, Promise<{ session: SessionWrapper; realSessionId: string }>> | undefined;
   /** Debug panel: the id a `__new__…`/`__recreate__…` start registered its wrapper under, while its lock is held. */
   var __piStartRegisteredIds: Map<string, string> | undefined;
   var __piStartingSessionCwds: Map<string, number> | undefined;
 }
 
-function getRegistry(): Map<string, AgentSessionWrapper> {
+function getRegistry(): Map<string, SessionWrapper> {
   if (!globalThis.__piSessions) {
     globalThis.__piSessions = new Map();
     const destroy = () => globalThis.__piSessions?.forEach((session) => session.destroy());
@@ -121,7 +122,7 @@ function getRegistry(): Map<string, AgentSessionWrapper> {
   return globalThis.__piSessions;
 }
 
-function registerRpcWrapper(wrapper: AgentSessionWrapper): void {
+function registerRpcWrapper(wrapper: SessionWrapper): void {
   const registry = getRegistry();
   const sessionId = wrapper.sessionId;
   if (wrapper.sessionFile) {
@@ -143,11 +144,12 @@ function registerRpcWrapper(wrapper: AgentSessionWrapper): void {
   recordSessionStart(sessionId);
   registry.set(sessionId, wrapper);
   wrapper.start();
-  if (!wrapper.isChatOnly()) wrapper.beginExtensionBinding();
+  const pi = piSession(wrapper);
+  if (pi && !pi.isChatOnly()) pi.beginExtensionBinding();
 }
 
 const SUBAGENT_CONTROLLER = createSubagentController({
-  getSession: (sessionId) => getRegistry().get(sessionId),
+  getSession: (sessionId) => piSession(getRegistry().get(sessionId)),
   registerSession: (inner, options) => {
     const wrapper = new AgentSessionWrapper(inner, {
       ...(options?.exactSystemPrompt !== undefined
@@ -161,10 +163,14 @@ const SUBAGENT_CONTROLLER = createSubagentController({
     registerRpcWrapper(wrapper);
     return wrapper;
   },
-  reopenSession: async (sessionId, sessionFile, options) =>
-    (await startRpcSession(sessionId, sessionFile, undefined, {
+  reopenSession: async (sessionId, sessionFile, options) => {
+    const { session } = await startRpcSession(sessionId, sessionFile, undefined, {
       ...(options?.parentModelRuntime ? { parentModelRuntime: options.parentModelRuntime } : {}),
-    })).session,
+    });
+    const pi = piSession(session);
+    if (!pi) throw refusal("Subagent sessions require the pi runtime", 400);
+    return pi;
+  },
   resolveSessionPath,
   invalidateSessionList: invalidateSessionListCache,
   isBuiltInSubagentsEnabled,
@@ -182,7 +188,7 @@ export function abortSubagent(sessionId: string) {
   return SUBAGENT_CONTROLLER.abort(sessionId);
 }
 
-function getLocks(): Map<string, Promise<{ session: AgentSessionWrapper; realSessionId: string }>> {
+function getLocks(): Map<string, Promise<{ session: SessionWrapper; realSessionId: string }>> {
   if (!globalThis.__piStartLocks) globalThis.__piStartLocks = new Map();
   return globalThis.__piStartLocks;
 }
@@ -208,7 +214,7 @@ function forgetStartRegisteredId(startKey: string): void {
 }
 
 const CLOSING_SESSION_WAIT_MARGIN_MS = 1_000;
-const closingSessionWaits = new WeakMap<AgentSessionWrapper, { done: boolean; promise: Promise<void> }>();
+const closingSessionWaits = new WeakMap<SessionWrapper, { done: boolean; promise: Promise<void> }>();
 
 /**
  * The wait for a wrapper of `sessionId` that is shutting down, or null when there is none
@@ -256,7 +262,7 @@ function trackStartingSession(cwd: string): () => void {
   };
 }
 
-export function getRpcSession(sessionId: string): AgentSessionWrapper | undefined {
+export function getRpcSession(sessionId: string): SessionWrapper | undefined {
   return getRegistry().get(sessionId);
 }
 
@@ -265,7 +271,7 @@ export function getRpcSession(sessionId: string): AgentSessionWrapper | undefine
  * `SessionManager` rather than the file. A closing wrapper is left out: its replacement may
  * already be reading the file.
  */
-export function getLiveRpcSession(sessionId: string): AgentSessionWrapper | undefined {
+export function getLiveRpcSession(sessionId: string): SessionWrapper | undefined {
   const rpc = getRpcSession(sessionId);
   return rpc?.isAlive() ? rpc : undefined;
 }
@@ -281,7 +287,7 @@ export function getLiveRpcSession(sessionId: string): AgentSessionWrapper | unde
  */
 export function evictStaleRpcSession(sessionId: string, commandType: string): boolean {
   if (isReadOnlyCommand(commandType)) return false;
-  return getLiveRpcSession(sessionId)?.evictIfDiskAhead() === true;
+  return piSession(getLiveRpcSession(sessionId))?.evictIfDiskAhead() === true;
 }
 
 /**
@@ -294,8 +300,9 @@ export async function applyQueueModesToLiveSessions(): Promise<void> {
   await Promise.all(Array.from(getRegistry().values(), async (wrapper) => {
     // The omp wrapper has no in-memory AgentSession; only pi wrappers carry
     // steering/follow-up modes to reload.
-    if (!wrapper.isAlive() || !wrapper.inner) return;
-    const { settingsManager, agent } = wrapper.inner;
+    const pi = piSession(wrapper);
+    if (!wrapper.isAlive() || !pi) return;
+    const { settingsManager, agent } = pi.agentSession;
     try {
       await settingsManager.reload();
       agent.steeringMode = settingsManager.getSteeringMode();
@@ -321,7 +328,9 @@ export async function renameRpcSession(sessionId: string, name: string, writeToD
   for (;;) {
     const wrapper = getRegistry().get(sessionId);
     if (wrapper?.isAlive()) {
-      wrapper.inner.setSessionName(name);
+      const pi = piSession(wrapper);
+      if (!pi) throw refusal("Session renaming is not available with the omp runtime", 400);
+      pi.agentSession.setSessionName(name);
       invalidateSessionListCache();
       return true;
     }
@@ -332,7 +341,7 @@ export async function renameRpcSession(sessionId: string, name: string, writeToD
 }
 
 export interface SetRpcSessionToolsResult {
-  session: AgentSessionWrapper;
+  session: SessionWrapper;
   sessionId: string;
   recreated: boolean;
 }
@@ -383,24 +392,27 @@ export async function setRpcSessionTools(
   }
 
   if (existing.isRunning()) throw refusal("Cannot change tools while the session is running", 409);
-  if (readSubagentSessionResources(existing.inner.sessionManager.getEntries())) {
+  const pi = piSession(existing);
+  if (!pi) throw unsupportedCommandError("set_tools");
+  const manager = pi.liveSessionManager();
+  if (readSubagentSessionResources(manager.getEntries())) {
     throw refusal("Subagent tool selection is fixed by its profile", 409);
   }
-  if (hasSideMetadata(existing.inner.sessionManager.getEntries())) {
+  if (hasSideMetadata(manager.getEntries())) {
     throw refusal("Side chat tools are fixed when it is forked", 409);
   }
 
-  const hasCurrentResourcePolicy = typeof existing.isChatOnly === "function"
-    && typeof existing.setActiveToolSelection === "function";
+  const hasCurrentResourcePolicy = typeof pi.isChatOnly === "function"
+    && typeof pi.setActiveToolSelection === "function";
   const crossesChatOnlyBoundary = toolNames === undefined
     || !hasCurrentResourcePolicy
-    || existing.isChatOnly() !== (toolNames.length === 0);
-  if (toolNames === undefined) appendClearedSessionToolSelection(existing.inner.sessionManager);
-  else appendSessionToolSelection(existing.inner.sessionManager, toolNames);
+    || pi.isChatOnly() !== (toolNames.length === 0);
+  if (toolNames === undefined) appendClearedSessionToolSelection(manager);
+  else appendSessionToolSelection(manager, toolNames);
   invalidateSessionListCache();
 
   if (toolNames !== undefined && !crossesChatOnlyBoundary) {
-    existing.setActiveToolSelection(toolNames);
+    pi.setActiveToolSelection(toolNames);
     return { session: existing, sessionId, recreated: false };
   }
 
@@ -411,9 +423,9 @@ export async function setRpcSessionTools(
   // The deferred model it was about to switch to, while a session_start dialog held the switch
   // (#1678): the shutdown below ends that session_start without it. A wrapper from before a hot
   // reload may lack startupModel().
-  const { model, thinkingLevel: currentThinkingLevel } = typeof existing.startupModel === "function"
-    ? existing.startupModel()
-    : { model: existing.inner.model, thinkingLevel: existing.inner.agent.state?.thinkingLevel };
+  const { model, thinkingLevel: currentThinkingLevel } = typeof pi.startupModel === "function"
+    ? pi.startupModel()
+    : { model: pi.agentSession.model, thinkingLevel: pi.agentSession.agent.state?.thinkingLevel };
   await existing.shutdown();
 
   if (persistedFile) {
@@ -494,7 +506,7 @@ export function getRpcSessionInfos(options: { includeTransient?: boolean } = {})
   for (const session of getRegistry().values()) {
     if (typeof session.isAlive !== "function" || !session.isAlive()) continue;
 
-    const manager = session.inner?.sessionManager;
+    const manager = piSession(session)?.agentSession.sessionManager;
     if (!manager) continue;
     const header = manager.getHeader();
     const entries = manager.getEntries();
@@ -594,7 +606,10 @@ export interface RpcSessionDebugEntry {
   readMcp(): DebugMcpHost | null;
 }
 
-type MaybeStaleWrapper = Partial<Pick<AgentSessionWrapper, "isAlive" | "isRunning" | "getDebugSnapshot" | "getMcpDebugSnapshot">>;
+type MaybeStaleWrapper = Partial<Pick<SessionWrapper, "isAlive" | "isRunning" | "getDebugSnapshot">> & {
+  runtime?: unknown;
+  inner?: unknown;
+};
 
 /** A wrapper built before a hot reload has no getDebugSnapshot(): only state and running are known. */
 function staleWrapperSnapshot(sessionId: string, wrapper: MaybeStaleWrapper): DebugWrapperSnapshot {
@@ -660,10 +675,11 @@ export function getRpcSessionDebugSnapshots(): RpcSessionDebugEntry[] {
     try {
       sessionFile = typeof wrapper.sessionFile === "string" && wrapper.sessionFile ? wrapper.sessionFile : null;
     } catch { /* matched by id only */ }
+    const pi = piSession(wrapper);
     entries.push({
       snapshot,
       sessionFile,
-      readMcp: () => typeof wrapper.getMcpDebugSnapshot === "function" ? wrapper.getMcpDebugSnapshot() : null,
+      readMcp: () => typeof pi?.getMcpDebugSnapshot === "function" ? pi.getMcpDebugSnapshot() : null,
     });
   }
   return entries;
@@ -707,7 +723,8 @@ export function getRpcStartingSessionIds(): string[] {
 export function getCompletionNotificationSuppressedRpcSessionIds(): string[] {
   const ids = new Set<string>();
   for (const [sessionId, session] of getRegistry()) {
-    if (session.isRunning() && session.hasSuppressedCompletionNotifications()) {
+    const pi = piSession(session);
+    if (session.isRunning() && pi?.hasSuppressedCompletionNotifications()) {
       ids.add(session.sessionId || sessionId);
     }
   }
@@ -717,8 +734,8 @@ export function getCompletionNotificationSuppressedRpcSessionIds(): string[] {
 /** The model runtime of a subagent child's parent, while the parent's session is open here. */
 function openParentModelRuntime(entries: readonly SessionEntry[]): ModelRuntime | undefined {
   const parentId = readSubagentParentSessionId(entries);
-  const parent = parentId ? getRegistry().get(parentId) : undefined;
-  return parent?.isAlive() ? parent.inner.modelRuntime as ModelRuntime : undefined;
+  const pi = piSession(parentId ? getRegistry().get(parentId) : undefined);
+  return pi?.isAlive() ? pi.agentSession.modelRuntime as ModelRuntime : undefined;
 }
 
 /**
@@ -734,7 +751,7 @@ export async function startRpcSession(
   sessionFile: string,
   cwd: string | undefined,
   options: RpcSessionStartOptions = {},
-): Promise<{ session: AgentSessionWrapper; realSessionId: string }> {
+): Promise<{ session: SessionWrapper; realSessionId: string }> {
   const { initialModel, allowInitialModelFallback, thinkingLevel } = options;
   const requestedToolNames = options.toolNames === undefined
     ? undefined
@@ -751,7 +768,7 @@ export async function startRpcSession(
   const closingWait = closingRpcSessionWait(sessionId);
   if (closingWait) {
     // Concurrent starts share this lock, then the one start that follows it.
-    const waiting: Promise<{ session: AgentSessionWrapper; realSessionId: string }> = closingWait.then(() => {
+    const waiting: Promise<{ session: SessionWrapper; realSessionId: string }> = closingWait.then(() => {
       if (locks.get(sessionId) === waiting) locks.delete(sessionId);
       return startRpcSession(sessionId, sessionFile, cwd, options);
     });
@@ -1161,8 +1178,12 @@ export async function startRpcSession(
       ...(subagentResources || isSideChat || chatOnly
         ? {}
         : {
-          startNewSession: async (newSessionId: string, newSessionFile: string, newOptions: RpcSessionStartOptions) =>
-            (await startRpcSession(newSessionId, newSessionFile, undefined, newOptions)).session,
+          startNewSession: async (newSessionId: string, newSessionFile: string, newOptions: RpcSessionStartOptions) => {
+            const { session } = await startRpcSession(newSessionId, newSessionFile, undefined, newOptions);
+            const pi = piSession(session);
+            if (!pi) throw refusal("A new session can only be started on the pi runtime", 400);
+            return pi;
+          },
         }),
       // A subagent's or side chat's tab would say again what its parent's page said.
       ...(subagentResources || isSideChat ? {} : { startupIssues: limitStartupNotices(startupIssues) }),
@@ -1210,7 +1231,7 @@ async function startOmpRpcSession(
   sessionFile: string,
   cwd: string | undefined,
   options: RpcSessionStartOptions,
-): Promise<{ session: AgentSessionWrapper; realSessionId: string }> {
+): Promise<{ session: SessionWrapper; realSessionId: string }> {
   // A new session starts in the directory the caller named; a reopen is resolved from the session
   // file's own header, as pi's runtime does when it opens the file.
   const workingDir = cwd ?? (sessionFile ? readSessionHead(sessionFile)?.header.cwd : undefined);
@@ -1231,7 +1252,7 @@ async function startOmpRpcSession(
     onSessionFile: (file) => rememberOmpSessionFile(wrapper, file),
   });
   const finishStartingSession = trackStartingSession(workingDir);
-  const starting: Promise<{ session: AgentSessionWrapper; realSessionId: string }> = (async () => {
+  const starting: Promise<{ session: SessionWrapper; realSessionId: string }> = (async () => {
     try {
       await wrapper.waitUntilReady();
     } catch (error) {
@@ -1239,10 +1260,9 @@ async function startOmpRpcSession(
       wrapper.destroy();
       throw error;
     }
-    const session = toPiWebWrapper(wrapper);
-    registerRpcWrapper(session);
+    registerRpcWrapper(wrapper);
     recordStartRegisteredId(sessionId, wrapper.sessionId);
-    return { session, realSessionId: wrapper.sessionId };
+    return { session: wrapper, realSessionId: wrapper.sessionId };
   })();
   locks.set(sessionId, starting);
   try {

@@ -1,8 +1,8 @@
 /**
  * pi-web's session wrapper over one omp RPC session (docs/adr/0010-omp-rpc-runtime.md).
  *
- * The server reads a session through `AgentSessionWrapper` (lib/agent-session-wrapper.ts): the
- * routes under app/api/agent/, the stream in lib/agent-event-stream.ts and the registry in
+ * The server reads a session through `SessionWrapper` (lib/session-wrapper.ts): the routes
+ * under app/api/agent/, the stream in lib/agent-event-stream.ts and the registry in
  * lib/rpc-manager.ts each call a small, fixed set of members. This class answers those reads
  * from an `OmpSession`, so nothing downstream of `startRpcSession()` changes.
  *
@@ -12,22 +12,18 @@
  *    turn's `agent_end` does, so `isRunning()` counts runs in flight as well as streaming;
  *  - waiting for a person is an unanswered extension UI request, which is why the pending ones
  *    are replayed to a stream that opens late;
- *  - the idle timer, the MCP host, extension binding and the tool-selection API belong to pi's
- *    own runtime. They are no-ops here, each with a note, and `getDebugSnapshot()` reports the
- *    shapes rather than pretending the features exist.
- *
- * `toPiWebWrapper()` is the only cast in the repository, and `OmpRuntimeSurface` keeps it honest:
- * every member the server reads is named there and checked by tsc, so the build fails when a
- * route starts reading a member this class does not have.
+ *  - the idle timer, the MCP host, extension binding, tool selection and the pi SDK session
+ *    belong to pi's own runtime (`PiSessionWrapper`), not to this shared interface; this class
+ *    keeps no no-op copies of them.
  */
 import { randomUUID } from "crypto";
 import { errorMessage } from "../errors";
 // Type-only: the transcript's message shape is pi-ai's, which omp's frames also carry.
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ServerAgentEvent } from "../agent-events";
-import type { DebugMcpHost, DebugWrapperRun, DebugWrapperSnapshot } from "../debug-types";
+import type { DebugWrapperSnapshot } from "../debug-types";
 import type { StartupIssue } from "../startup-issues";
-import type { AgentSessionWrapper } from "../agent-session-wrapper";
+import type { SessionWrapper } from "../session-wrapper";
 import type { BrowserCommand } from "./command-map";
 import { OmpSession, type OmpSessionOptions } from "./omp-session";
 import { ompStartupHint, type OmpSpawn, type OmpTransport } from "./transport";
@@ -59,7 +55,8 @@ export interface OmpAgentSessionWrapperOptions {
   onSessionFile?: (sessionFile: string) => void;
 }
 
-export class OmpAgentSessionWrapper {
+export class OmpAgentSessionWrapper implements SessionWrapper {
+  readonly runtime = "omp" as const;
   readonly #options: OmpAgentSessionWrapperOptions;
   readonly #omp: OmpSession;
   readonly #listeners = new Set<EventListener>();
@@ -80,7 +77,6 @@ export class OmpAgentSessionWrapper {
   #pendingRuns = 0;
   #bashRunning = false;
   #compacting = false;
-  #activeToolNames: readonly string[] = [];
   #createdAt: number | null = null;
   #startedAt: number | null = null;
   #closingAt: number | null = null;
@@ -120,6 +116,16 @@ export class OmpAgentSessionWrapper {
 
   get sessionFile(): string {
     return this.#sessionFile;
+  }
+
+  /** omp owns the transcript in its child; readers fall back to the session file. */
+  liveSessionManager(): undefined {
+    return undefined;
+  }
+
+  /** The omp runtime has no pi model runtime behind the session. */
+  modelRuntime(): undefined {
+    return undefined;
   }
 
   /** omp's process id, or undefined before the child is up. */
@@ -189,37 +195,6 @@ export class OmpAgentSessionWrapper {
     return this.#omp.pendingExtensionUiIds().length > 0;
   }
 
-  isChatOnly(): boolean {
-    // Chat only is pi-web's preset (no tools, no extensions, no context files). omp is given its
-    // own runtime, so this session is never one.
-    return false;
-  }
-
-  hasSuppressedCompletionNotifications(): boolean {
-    return false;
-  }
-
-  /** pi-web binds pi's extensions to the SDK session; omp binds its own in its own process. */
-  beginExtensionBinding(): void {}
-
-  /** pi-web's idle timer closes SDK sessions it owns; omp's child is closed by the registry. */
-  renewIdleTimer(): void {}
-
-  /** Nothing to evict: the child keeps the transcript, and the page reads it from omp's file. */
-  evictIfDiskAhead(): boolean {
-    return false;
-  }
-
-  /** This start never waits on a session_start dialog: omp answers get_state directly. */
-  waitForStateRead(): Promise<void> {
-    return Promise.resolve();
-  }
-
-  /** pi-web's tool selection is its runtime's; omp's own tool set stands (see the ADR). */
-  setActiveToolSelection(toolNames: string[], _carry?: readonly string[]): void {
-    this.#activeToolNames = toolNames;
-  }
-
   /** What a page opened later still needs: the notice, as an extension UI notify request. */
   addStartupIssue(issue: StartupIssue): void {
     const notice: ServerAgentEvent = {
@@ -231,15 +206,6 @@ export class OmpAgentSessionWrapper {
     };
     if (this.#startupNotices.length < STARTUP_NOTICE_LIMIT) this.#startupNotices.push(notice);
     for (const listener of this.#listeners) this.#deliver(listener, notice);
-  }
-
-  /** pi-web's extension status bar and widgets are its runtime's; omp has none here. */
-  extensionFrameEvents(): ServerAgentEvent[] {
-    return [];
-  }
-
-  isExtensionShutdownRequested(): boolean {
-    return false;
   }
 
   onDestroy(callback: () => void): void {
@@ -399,11 +365,6 @@ export class OmpAgentSessionWrapper {
     };
   }
 
-  getMcpDebugSnapshot(): DebugMcpHost | null {
-    // The MCP host is pi-web's, over pi's SDK sessions; omp runs its own servers (see the ADR).
-    return null;
-  }
-
   /** Whatever the session layer could not turn into an event, for the debug panel. */
   diagnostics(): string[] {
     return this.#omp.diagnostics();
@@ -412,50 +373,4 @@ export class OmpAgentSessionWrapper {
   stderrText(): string {
     return this.#omp.stderrText();
   }
-}
-
-/** Every wrapper member the server reads; a missing one fails the build at `checkSurface`. */
-type OmpRuntimeSurface = Pick<
-  AgentSessionWrapper,
-  | "cwd"
-  | "sessionFile"
-  | "sessionId"
-  | "start"
-  | "waitUntilReady"
-  | "send"
-  | "onEvent"
-  | "onDestroy"
-  | "destroy"
-  | "shutdown"
-  | "isAlive"
-  | "isRunning"
-  | "isAwaitingInput"
-  | "isStreaming"
-  | "streamingMessage"
-  | "isChatOnly"
-  | "hasSuppressedCompletionNotifications"
-  | "beginExtensionBinding"
-  | "waitUntilDisposed"
-  | "waitForStateRead"
-  | "renewIdleTimer"
-  | "evictIfDiskAhead"
-  | "setActiveToolSelection"
-  | "addStartupIssue"
-  | "extensionFrameEvents"
-  | "isExtensionShutdownRequested"
-  | "getDebugSnapshot"
-  | "getMcpDebugSnapshot"
->;
-
-function checkSurface(wrapper: OmpAgentSessionWrapper): OmpRuntimeSurface {
-  return wrapper;
-}
-
-/**
- * Hand the wrapper to code written for `AgentSessionWrapper`. The cast is the repository's only
- * one, for the SDK-only members no omp path reaches (`inner`, the MCP host, extension APIs);
- * `checkSurface` type-checks every member that is reached.
- */
-export function toPiWebWrapper(wrapper: OmpAgentSessionWrapper): AgentSessionWrapper {
-  return checkSurface(wrapper) as unknown as AgentSessionWrapper;
 }

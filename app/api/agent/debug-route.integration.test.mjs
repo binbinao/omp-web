@@ -87,7 +87,7 @@ test("the debug route only reads: no wrapper started, no liveness registered, th
   assert.equal(hasActiveSessionLivenessProvider({ sessionId: id }), false);
 
   // Counts, states and times only: neither the system prompt nor a path.
-  const systemPrompt = session.inner.systemPrompt;
+  const systemPrompt = session.agentSession.systemPrompt;
   assert.ok(systemPrompt.length > 20, "the session has a prompt to leak");
   assert.ok(!live.text.includes(systemPrompt));
   assert.ok(!live.text.includes(systemPrompt.slice(0, 40)));

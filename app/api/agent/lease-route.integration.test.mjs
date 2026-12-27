@@ -79,9 +79,9 @@ test("a lease renewal resets the idle countdown and reports what is under way, w
   assert.equal(getRpcSession(unknown), undefined, "a renewal never starts a wrapper");
 
   // Stop's forced deadline stays put: a bash command abort_bash cannot stop.
-  Object.defineProperty(session.inner, "isBashRunning", { configurable: true, get: () => true });
-  session.inner.abortBash = () => {};
-  t.after(() => { delete session.inner.isBashRunning; });
+  Object.defineProperty(session.agentSession, "isBashRunning", { configurable: true, get: () => true });
+  session.agentSession.abortBash = () => {};
+  t.after(() => { delete session.agentSession.isBashRunning; });
   await session.send({ type: "abort_bash" });
   const forced = idle();
   assert.equal(forced.forcedByStop, true);
@@ -89,7 +89,7 @@ test("a lease renewal resets the idle countdown and reports what is under way, w
   const running = await lease(id);
   assert.equal(running.body.running, true);
   assert.deepEqual(idle(), forced, "a renewal does not push back Stop's forced deadline");
-  delete session.inner.isBashRunning;
+  delete session.agentSession.isBashRunning;
 
   // A closing wrapper is not revived: no new countdown on it.
   now += MINUTE;

@@ -4,6 +4,8 @@ import { startRpcSession, getRpcSession, evictStaleRpcSession, setRpcSessionTool
 import { cwdMissingBody, missingCwdFromBody } from "@/lib/missing-cwd";
 import { EXTENSION_REPORTED_CODE } from "@/lib/agent-client";
 import { errorMessage, httpErrorStatus, refusal } from "@/lib/errors";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { unsupportedCommandError } from "@/lib/omp-rpc/command-map";
 
 // POST /api/agent/[id] - Send a command to an existing session
 export async function POST(
@@ -36,6 +38,7 @@ export async function POST(
     // Fast path: already-running session
     const existing = getRpcSession(id);
     if (body.type === "set_tools") {
+      if (ompRuntimeEnabled()) throw unsupportedCommandError("set_tools");
       const filePath = existing?.sessionFile || await resolveSessionPath(id) || undefined;
       if (!existing?.isAlive() && !filePath) {
         return NextResponse.json({ error: "Session not found" }, { status: 404 });

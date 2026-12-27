@@ -73,11 +73,14 @@ function assistantTexts(path) {
 
 /** An open wrapper as the route sees it: alive, its file, its in-memory leaf. */
 function fakeWrapper({ sessionFile, leafId, running, knownIds }) {
+  const sessionManager = { getLeafId: () => leafId, getEntry: (entryId) => (knownIds.includes(entryId) ? { id: entryId } : undefined) };
   return {
+    runtime: "pi",
     isAlive: () => true,
     isRunning: () => running,
     sessionFile,
-    inner: { sessionManager: { getLeafId: () => leafId, getEntry: (entryId) => (knownIds.includes(entryId) ? { id: entryId } : undefined) } },
+    agentSession: { sessionManager },
+    liveSessionManager: () => sessionManager,
   };
 }
 

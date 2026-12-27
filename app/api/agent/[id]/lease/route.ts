@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getRpcSession } from "@/lib/rpc-manager";
+import { piSession } from "@/lib/session-wrapper";
 import { hasUnsettledSubagentRun } from "@/lib/subagent-runtime";
 
 // POST /api/agent/[id]/lease - A page renews the session it has selected, whether or not it
@@ -14,8 +15,9 @@ export async function POST(
   const { id } = await params;
   const session = getRpcSession(id);
   const alive = Boolean(session?.isAlive());
+  const pi = piSession(session);
   // A wrapper built before a hot reload lacks the method; its own timer still runs.
-  if (alive && typeof session!.renewIdleTimer === "function") session!.renewIdleTimer();
+  if (alive && typeof pi?.renewIdleTimer === "function") pi.renewIdleTimer();
   return NextResponse.json({
     success: true,
     // A run, a queued prompt, a `!` command or a compaction (isRunning()).

@@ -46,10 +46,11 @@ function installRunningSubagent(t) {
   }];
   globalThis.__piSubagentRuns = new Map();
   globalThis.__piSessions = new Map([[id, {
+    runtime: "pi",
     isAlive: () => true,
     isRunning: () => running,
     sessionFile: `/tmp/${id}.jsonl`,
-    inner: {
+    agentSession: {
       sessionManager: { getEntries: () => entries },
       steer: async (message) => { steered.push(message); },
       abort: async () => { aborts += 1; },

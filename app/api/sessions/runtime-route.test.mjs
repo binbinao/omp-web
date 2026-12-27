@@ -287,9 +287,12 @@ test("live detail and state routes work without a persisted JSONL file", async (
     getSessionFile: () => `/tmp/pi-web-live-route-not-persisted-${process.pid}.jsonl`,
   };
   globalThis.__piSessions = new Map([[id, {
+    runtime: "pi",
     isAlive: () => true,
     isRunning: () => true,
-    inner: { sessionManager },
+    agentSession: { sessionManager },
+    liveSessionManager: () => sessionManager,
+    modelRuntime: () => undefined,
     sessionFile: sessionManager.getSessionFile(),
     sessionId: id,
     cwd: "/tmp",
@@ -343,9 +346,12 @@ test("context route pages down through a search hit on the branch, and answers n
     getSessionFile: () => `/tmp/pi-web-live-route-not-persisted-${process.pid}.jsonl`,
   };
   globalThis.__piSessions = new Map([[id, {
+    runtime: "pi",
     isAlive: () => true,
     isRunning: () => false,
-    inner: { sessionManager },
+    agentSession: { sessionManager },
+    liveSessionManager: () => sessionManager,
+    modelRuntime: () => undefined,
     sessionFile: sessionManager.getSessionFile(),
     sessionId: id,
     cwd: "/tmp",
@@ -413,9 +419,12 @@ test("session detail leaves compression to Next when the client accepts gzip", a
     getSessionFile: () => `/tmp/pi-web-live-route-encoding-${process.pid}.jsonl`,
   };
   globalThis.__piSessions = new Map([[id, {
+    runtime: "pi",
     isAlive: () => true,
     isRunning: () => false,
-    inner: { sessionManager },
+    agentSession: { sessionManager },
+    liveSessionManager: () => sessionManager,
+    modelRuntime: () => undefined,
     sessionFile: sessionManager.getSessionFile(),
     sessionId: id,
     cwd: "/tmp",

@@ -41,8 +41,9 @@ function withSessions(t, wrappers) {
 function liveSession(cwd, alive = true) {
   const settingsManager = SettingsManager.create(cwd, agentDir);
   return {
+    runtime: "pi",
     isAlive: () => alive,
-    inner: {
+    agentSession: {
       settingsManager,
       agent: { steeringMode: settingsManager.getSteeringMode(), followUpMode: settingsManager.getFollowUpMode() },
     },
@@ -102,12 +103,12 @@ test("applies the choice to open sessions at once, a project's own setting still
 
   await put({ steeringMode: "all" });
   await put({ followUpMode: "all" });
-  assert.deepEqual(open.inner.agent, { steeringMode: "all", followUpMode: "all" });
-  assert.deepEqual(project.inner.agent, DEFAULTS, "the project's .pi/settings.json overrides the global choice");
-  assert.deepEqual(closing.inner.agent, DEFAULTS, "a closing wrapper is left alone");
+  assert.deepEqual(open.agentSession.agent, { steeringMode: "all", followUpMode: "all" });
+  assert.deepEqual(project.agentSession.agent, DEFAULTS, "the project's .pi/settings.json overrides the global choice");
+  assert.deepEqual(closing.agentSession.agent, DEFAULTS, "a closing wrapper is left alone");
 
   await put({ steeringMode: "one-at-a-time" });
-  assert.deepEqual(open.inner.agent, { ...DEFAULTS, followUpMode: "all" });
+  assert.deepEqual(open.agentSession.agent, { ...DEFAULTS, followUpMode: "all" });
 });
 
 test("refuses an unknown mode, an empty choice, a foreign origin and a non-JSON body", async (t) => {

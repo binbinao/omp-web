@@ -75,7 +75,7 @@ test("a command appends on the file's leaf, not the leaf the wrapper last wrote"
   const { sessionId, sessionFile, session } = await openSession(t);
   const cliLeaf = appendFromCli(sessionFile);
   assert.equal(
-    session.inner.sessionManager.getEntry(cliLeaf),
+    session.agentSession.sessionManager.getEntry(cliLeaf),
     undefined,
     "precondition: the wrapper never saw the CLI's turns",
   );
@@ -92,7 +92,7 @@ test("a command appends on the file's leaf, not the leaf the wrapper last wrote"
 
   // The session still ends on the branch that holds the CLI's turns: what the page shows and
   // what the next send continues.
-  assert.equal(getRpcSession(sessionId)?.inner.sessionManager.getLeafId(), last.id);
+  assert.equal(getRpcSession(sessionId)?.agentSession.sessionManager.getLeafId(), last.id);
 });
 
 test("a wrapper the file has not moved past keeps serving its commands", async (t) => {
@@ -105,7 +105,7 @@ test("a wrapper the file has not moved past keeps serving its commands", async (
 
   // The wrapper's own appends leave the file ending where the wrapper ends: no eviction.
   assert.equal(getRpcSession(sessionId), session, "a healthy wrapper is not rebuilt");
-  assert.equal(session.inner.sessionManager.getLeafId(), readEntries(sessionFile).at(-1).id);
+  assert.equal(session.agentSession.sessionManager.getLeafId(), readEntries(sessionFile).at(-1).id);
 });
 
 test("a read-only command keeps the wrapper it has", async (t) => {

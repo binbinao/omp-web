@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getLiveRpcSession } from "@/lib/rpc-manager";
 import { isWebCardToolName, readWebCardModule, recalledWebCards, type WebCard, type WebCardModuleRef } from "@/lib/web-plugins";
 import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { piSession } from "@/lib/session-wrapper";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,8 @@ function sessionCards(sessionId: string | null, cwd: string | null): Map<string,
   // host, so no session holds cards.
   if (ompRuntimeEnabled()) return new Map();
   const live = sessionId ? getLiveRpcSession(sessionId) : undefined;
-  if (live) return live.ui.getWebCards();
+  const pi = piSession(live);
+  if (pi) return pi.ui.getWebCards();
   return cwd ? recalledWebCards(cwd) : new Map();
 }
 
@@ -29,7 +31,7 @@ export async function GET(request: Request) {
   if (requestId !== null) {
     const sessionId = url.searchParams.get("session");
     const live = ompRuntimeEnabled() ? undefined : (sessionId ? getLiveRpcSession(sessionId) : undefined);
-    const card = live?.ui.getCustomUiCardModule(requestId);
+    const card = piSession(live)?.ui.getCustomUiCardModule(requestId);
     if (!card) return NextResponse.json({ error: "No card for this request" }, { status: 404 });
     return moduleResponse(card);
   }

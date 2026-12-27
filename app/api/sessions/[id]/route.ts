@@ -25,6 +25,7 @@ import { readSessionToolSelection } from "@/lib/session-tool-selection";
 import { deleteSessions } from "@/lib/session-delete";
 import { attachTranscriptNotices, readSessionTranscriptNotices } from "@/lib/transcript-notices-server";
 import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { piSession } from "@/lib/session-wrapper";
 
 export async function GET(
   req: Request,
@@ -43,24 +44,23 @@ export async function GET(
     // processes writing one JSONL is unsupported, so post-turn reads must not
     // scan disk. Eviction is idle-only; mid-run the wrapper owns the write path.
     // The omp wrapper holds no in-memory SessionManager: its child process
-    // writes the session file, so under the omp runtime the file is the only
-    // read source, live session or not.
-    const omp = ompRuntimeEnabled();
-    let liveWrapper = omp ? undefined : getLiveRpcSession(id);
+    // writes the session file, so liveSessionManager() answers undefined and
+    // the file is the only read source, live session or not.
+    let liveWrapper = getLiveRpcSession(id);
     let wrapperRebuilt = false;
-    if (!omp && force && liveWrapper?.evictIfDiskAhead()) {
+    if (force && piSession(liveWrapper)?.evictIfDiskAhead() === true) {
       wrapperRebuilt = true;
       liveWrapper = undefined;
     }
-    const liveRpc = liveWrapper;
-    const resolvedPath = liveRpc ? null : await resolveSessionPath(id);
-    if (!liveRpc && !resolvedPath) {
+    const liveManager = liveWrapper?.liveSessionManager?.();
+    const resolvedPath = liveManager ? null : await resolveSessionPath(id);
+    if (!liveManager && !resolvedPath) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
-    const sm = liveRpc?.inner.sessionManager ?? openSessionManager(resolvedPath!);
+    const sm = liveManager ?? openSessionManager(resolvedPath!);
     perf?.span("open");
-    const filePath = liveRpc?.sessionFile || sm.getSessionFile() || resolvedPath || "";
+    const filePath = (liveManager ? liveWrapper?.sessionFile : undefined) || sm.getSessionFile() || resolvedPath || "";
     const entries = sm.getEntries();
     const leafId = sm.getLeafId();
     const summaryTree = searchParams.get("tree") === "summary";
@@ -79,7 +79,7 @@ export async function GET(
       entries: entries,
       cwd: sm.getHeader()?.cwd ?? "",
       leafId: leafId,
-      models: liveRpc?.inner.modelRuntime,
+      models: liveWrapper?.modelRuntime?.(),
     });
     const context = attachTranscriptNotices(buildSessionContext(entries, leafId, {
       deferThinking,
@@ -103,7 +103,7 @@ export async function GET(
     const snapshotRevision = computeSessionRevision({
       filePath,
       // The notices switch changes the messages without touching the file.
-      sourceId: `${liveRpc ? `runtime:${String(liveRpc.inner.sessionId)}` : "disk"}${transcriptNotices ? "+notices" : ""}`,
+      sourceId: `${liveManager ? `runtime:${String(liveWrapper?.sessionId)}` : "disk"}${transcriptNotices ? "+notices" : ""}`,
       entryCount: entries.length,
       latestEntryId: typeof latestEntry?.id === "string" ? latestEntry.id : null,
       leafId: leafId ?? null,

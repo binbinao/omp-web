@@ -5,6 +5,7 @@ import { getRpcSession, startRpcSession } from "@/lib/rpc-manager";
 import { invalidateSessionListCache, resolveSessionPath } from "@/lib/session-reader";
 import { errorMessage, httpErrorStatus } from "@/lib/errors";
 import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { piSession } from "@/lib/session-wrapper";
 
 export async function POST(
   _req: Request,
@@ -35,7 +36,14 @@ export async function POST(
     // globalThis keeps wrappers alive across dev hot reloads; older instances
     // may predate waitUntilReady(), but those have already completed startup.
     await session.waitUntilReady?.();
-    const result = await generateSessionTitle(session.inner as unknown as AgentSession);
+    const pi = piSession(session);
+    if (!pi) {
+      return NextResponse.json(
+        { error: "Session auto-naming is not available with the omp runtime" },
+        { status: 400 },
+      );
+    }
+    const result = await generateSessionTitle(pi.agentSession as unknown as AgentSession);
 
     if (!session.isAlive()) {
       return NextResponse.json(
@@ -44,7 +52,7 @@ export async function POST(
       );
     }
 
-    session.inner.setSessionName(result.title);
+    pi.agentSession.setSessionName(result.title);
     invalidateSessionListCache();
     return NextResponse.json({ title: result.title, usage: result.usage ?? null });
   } catch (error) {

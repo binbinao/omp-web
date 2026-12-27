@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { resolveSessionPath, openSessionManager, buildSessionContext, branchHolds } from "@/lib/session-reader";
 import { getLiveRpcSession } from "@/lib/rpc-manager";
 import { attachTranscriptNotices, readSessionTranscriptNotices } from "@/lib/transcript-notices-server";
-import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 
 export async function GET(
   req: Request,
@@ -24,14 +23,16 @@ export async function GET(
 
   try {
     // The omp wrapper has no in-memory SessionManager; its child writes the
-    // session file, so under the omp runtime every read comes from the file.
-    const liveRpc = ompRuntimeEnabled() ? undefined : getLiveRpcSession(id);
-    const filePath = liveRpc ? null : await resolveSessionPath(id);
-    if (!liveRpc && !filePath) {
+    // session file, so liveSessionManager() answers undefined and every read
+    // comes from the file.
+    const liveRpc = getLiveRpcSession(id);
+    const liveManager = liveRpc?.liveSessionManager?.();
+    const filePath = liveManager ? null : await resolveSessionPath(id);
+    if (!liveManager && !filePath) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
     }
 
-    const sm = liveRpc?.inner.sessionManager ?? openSessionManager(filePath!);
+    const sm = liveManager ?? openSessionManager(filePath!);
     // `before` is the oldest entry already on the client; fetch its ancestors
     // only (excludeLeaf) so prepending the page does not duplicate `before`.
     const entries = sm.getEntries();
@@ -45,7 +46,7 @@ export async function GET(
       entries: entries,
       cwd: sm.getHeader()?.cwd ?? "",
       leafId: branchLeafId,
-      models: liveRpc?.inner.modelRuntime,
+      models: liveRpc?.modelRuntime?.(),
     });
     const context = attachTranscriptNotices(buildSessionContext(entries, before ?? branchLeafId, {
       deferThinking,

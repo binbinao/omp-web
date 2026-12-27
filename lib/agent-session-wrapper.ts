@@ -51,6 +51,7 @@ import { isThinkingLevel } from "./thinking-levels";
 import { ExtensionUiHost } from "./extension-ui-host";
 import { recordSessionClosed } from "./rpc-session-lifecycle";
 import { isRecord } from "./is-record";
+import type { PiSessionWrapper, StartupModelTarget } from "./session-wrapper";
 
 // AgentSessionWrapper: one pi AgentSession as pi-web runs it (commands, events,
 // extension UI, idle shutdown). lib/rpc-manager.ts keeps the registry of live
@@ -125,7 +126,14 @@ type NewSessionOptionsLike = {
 };
 
 /** Starts a replacement session as the registry starts any (`startRpcSession()` in lib/rpc-manager.ts). */
-type StartNewSession = (sessionId: string, sessionFile: string, options: RpcSessionStartOptions) => Promise<AgentSessionWrapper>;
+type StartNewSession = (sessionId: string, sessionFile: string, options: RpcSessionStartOptions) => Promise<PiSessionWrapper>;
+
+type AgentSessionWithReplacedContext = AgentSessionLike & { createReplacedSessionContext: () => unknown };
+
+function hasReplacedSessionContext(session: AgentSessionLike): session is AgentSessionWithReplacedContext {
+  return "createReplacedSessionContext" in session
+    && typeof session.createReplacedSessionContext === "function";
+}
 
 /** How often a replaced source looks whether the command that replaced it has ended. */
 const REPLACED_SOURCE_POLL_MS = 50;
@@ -183,7 +191,6 @@ type AgentSessionWrapperOptions = {
   startNewSession?: StartNewSession;
 };
 
-type StartupModelTarget = { provider: string; id: string; thinkingLevel?: string };
 
 /** Startup notices kept for later streams: the loader's (capped), the model, then session_start errors. */
 const STARTUP_NOTICE_LIMIT = 20;
@@ -392,7 +399,8 @@ interface ActiveToolEvents {
   update?: SdkEvent<"tool_execution_update">;
 }
 
-export class AgentSessionWrapper {
+export class AgentSessionWrapper implements PiSessionWrapper {
+  readonly runtime = "pi" as const;
   // A Set, not an array: an SSE stream unsubscribes from inside emit() when it
   // closes on session_shutdown, and splicing an array mid-iteration made the
   // next stream miss that same event.
@@ -484,7 +492,7 @@ export class AgentSessionWrapper {
   private lastCommandAt: number | null = null;
 
   constructor(
-    public readonly inner: AgentSessionLike,
+    private readonly inner: AgentSessionLike,
     options: AgentSessionWrapperOptions = {},
   ) {
     this.exactSystemPrompt = options.exactSystemPrompt;
@@ -586,12 +594,25 @@ export class AgentSessionWrapper {
     return this.inner.sessionId;
   }
 
+  /** The pi SDK session this wrapper owns, exposed through `PiSessionWrapper`. */
+  get agentSession(): AgentSessionLike {
+    return this.inner;
+  }
+
   get sessionFile(): string {
     return this.inner.sessionFile ?? "";
   }
 
   get cwd(): string {
     return this.inner.sessionManager.getCwd();
+  }
+
+  liveSessionManager(): SessionManager {
+    return this.inner.sessionManager;
+  }
+
+  modelRuntime(): AgentSessionLike["modelRuntime"] {
+    return this.inner.modelRuntime;
   }
 
   get streamingMessage() {
@@ -2621,8 +2642,8 @@ export class AgentSessionWrapper {
       });
       await next.waitUntilReady();
       if (options?.setup) {
-        await options.setup(next.inner.sessionManager);
-        next.inner.refreshContext?.();
+        await options.setup(next.agentSession.sessionManager);
+        next.agentSession.refreshContext?.();
       }
       replaced = true;
       this.replacedBy = newSessionId;
@@ -2631,9 +2652,11 @@ export class AgentSessionWrapper {
       this.emitPiWeb({ type: "session_replaced", sessionId: this.sessionId, newSessionId });
       void this.shutdownAfterReplacingCommand();
       if (options?.withSession) {
-        const createContext = (next.inner as { createReplacedSessionContext?: () => unknown }).createReplacedSessionContext;
-        if (typeof createContext !== "function") throw new Error("The new session cannot give extensions its context");
-        await options.withSession(createContext.call(next.inner));
+        const nextSession = next.agentSession;
+        if (!hasReplacedSessionContext(nextSession)) {
+          throw new Error("The new session cannot give extensions its context");
+        }
+        await options.withSession(nextSession.createReplacedSessionContext());
       }
       return { cancelled: false };
     } finally {

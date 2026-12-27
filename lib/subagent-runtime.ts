@@ -58,7 +58,7 @@ import { isThinkingLevel } from "./thinking-levels";
 import { refusal } from "./errors";
 
 interface HostSession {
-  readonly inner: AgentSessionLike;
+  readonly agentSession: AgentSessionLike;
   readonly sessionFile: string;
   readonly cwd: string;
   isAlive(): boolean;
@@ -464,8 +464,8 @@ function isParentNotificationFor(message: unknown, run: SubagentRunIdentity): bo
 function canSteerAfterTurn(parent: HostSession, parentSessionId: string, message: unknown): boolean {
   const stopReason = (message as { stopReason?: unknown } | undefined)?.stopReason;
   if (stopReason === "error" || stopReason === "aborted") return false;
-  if (parent.inner.agent.signal?.aborted) return false;
-  if (parent.inner.agent.hasQueuedMessages()) return false;
+  if (parent.agentSession.agent.signal?.aborted) return false;
+  if (parent.agentSession.agent.hasQueuedMessages()) return false;
   const stored = getSubagentRuns().get(parentSessionId);
   return stored?.turnLimitReached !== true && stored?.turnsUsed !== true;
 }
@@ -562,7 +562,7 @@ function refuseReadOnlyWorktreeIsolation(parentContext: StartSubagentRequest["pa
 }
 
 function parentContextText(parent: HostSession): string {
-  return serializeParentContext(parent.inner.sessionManager.buildSessionContext().messages, SUBAGENT_CONTEXT_LIMIT);
+  return serializeParentContext(parent.agentSession.sessionManager.buildSessionContext().messages, SUBAGENT_CONTEXT_LIMIT);
 }
 
 /**
@@ -621,7 +621,7 @@ function recordResult(sessionManager: SessionManager, run: SubagentRunInfo): Sub
  * child passes it on (startRpcSession() takes it from an open parent otherwise).
  */
 function childModelRuntime(parent: HostSession): ModelRuntime {
-  return (parent.inner as unknown as { modelRuntime: ModelRuntime }).modelRuntime;
+  return (parent.agentSession as unknown as { modelRuntime: ModelRuntime }).modelRuntime;
 }
 
 export function createSubagentController(
@@ -786,7 +786,7 @@ export function createSubagentController(
       // Sized by the window of the model expected to read the copy, and refused before a worktree
       // or child session exists.
       const inputFiles = loadSubagentInputFiles(parent.cwd, request.inputFiles ?? [], subagentInputLimits(
-        expectedSubagentModel(parentModelRuntime, request.model, profile.model, parent.inner.model),
+        expectedSubagentModel(parentModelRuntime, request.model, profile.model, parent.agentSession.model),
       ));
       if (isolation === "worktree") {
         // Match /api/worktrees (#1972): worktree creation checks out the enclosing repository,
@@ -820,7 +820,7 @@ export function createSubagentController(
         task: appendSubagentInputFiles(request.task, inputFiles),
         inheritedParentContext,
       });
-      const parentCodemodeEnabled = parent.inner.getActiveToolNames().includes("codemode");
+      const parentCodemodeEnabled = parent.agentSession.getActiveToolNames().includes("codemode");
       const wantsCodemode = profile.codemode === "on"
         || (profile.codemode === "inherit" && parentCodemodeEnabled);
       if (promptPlan.chatOnly && profile.codemode === "on") {
@@ -968,11 +968,11 @@ export function createSubagentController(
       const thinking = callModel?.thinkingLevel
         ?? profile.thinking
         ?? profileModel?.thinkingLevel
-        ?? parent.inner.agent.state?.thinkingLevel;
+        ?? parent.agentSession.agent.state?.thinkingLevel;
       if (thinking && !isThinkingLevel(thinking)) {
         throw new Error(`Invalid subagent thinking level: ${thinking}`);
       }
-      const parentModel = parent.inner.model as ReturnType<ModelRuntime["getModel"]>;
+      const parentModel = parent.agentSession.model as ReturnType<ModelRuntime["getModel"]>;
       const { session: inner } = await createAgentSessionFromServices({
         services,
         sessionManager,
@@ -1047,7 +1047,7 @@ export function createSubagentController(
     // settled, and the second would replace the first's stored run and prompt the session twice.
     // Nothing below awaits before dispatchRun() stores this run.
     if (getSubagentRuns().has(request.sessionId)) throw new Error("Subagent is already running");
-    refuseWriteCapableChild(request.parentContext, existing.profile, () => wrapper.inner.getActiveToolNames());
+    refuseWriteCapableChild(request.parentContext, existing.profile, () => wrapper.agentSession.getActiveToolNames());
     // The run prompts the SDK session directly, past the wrapper's `send()`, so refuse here as
     // `send()` does: an isolated child's worktree is removed when its run ends, and a run in the
     // missing folder would only let the model's tools fail (and `write` recreate it outside git).
@@ -1070,18 +1070,18 @@ export function createSubagentController(
       worktreeExists: undefined,
       resumed: true,
     };
-    const manager = wrapper.inner.sessionManager;
+    const manager = wrapper.agentSession.sessionManager;
     // A spawn names the child after its description; a resume with a new one renames it (#1735),
     // through `setSessionName()` as pi's `/name` does, since the wrapper holds the session.
     const resumedDescription = request.description.trim();
     if (resumedDescription && resumedDescription !== manager.getSessionName()) {
-      wrapper.inner.setSessionName(resumedDescription);
+      wrapper.agentSession.setSessionName(resumedDescription);
     }
     return dispatchRun({
       initialRun,
       parentSessionId,
       manager,
-      inner: wrapper.inner as unknown as TurnLimitedSession,
+      inner: wrapper.agentSession as unknown as TurnLimitedSession,
       session: wrapper,
       task: request.task,
       // The profile's turn limit holds for a resumed run as for the first, from zero again.
@@ -1098,7 +1098,7 @@ export function createSubagentController(
     const wrapper = dependencies.getSession(sessionId);
     if (wrapper?.isAlive()) {
       const run = readSubagentRun(
-        wrapper.inner.sessionManager.getEntries(),
+        wrapper.agentSession.sessionManager.getEntries(),
         sessionId,
         wrapper.sessionFile,
       );
@@ -1117,7 +1117,7 @@ export function createSubagentController(
     if (!wrapper?.isAlive() || !wrapper.isRunning()) throw refusal("Subagent is not running", 409);
     if (getSubagentRuns().get(sessionId)?.turnLimitReached) throw refusal("Subagent reached its turn limit and is stopping; resume it to continue", 409);
     if (!message.trim()) throw refusal("Steering message is required", 400);
-    await wrapper.inner.steer(message.trim());
+    await wrapper.agentSession.steer(message.trim());
   }
 
   async function notifyParent(run: SubagentRunInfo): Promise<void> {
@@ -1150,7 +1150,7 @@ export function createSubagentController(
     }
     if (takeResultConsumed(run)) return;
     if (!parent.isAlive()) throw new Error(`Parent session is no longer available: ${run.parentSessionId}`);
-    const delivery = parent.inner.sendCustomMessage(parentNotificationMessage(run), { deliverAs: "followUp", triggerTurn: true });
+    const delivery = parent.agentSession.sendCustomMessage(parentNotificationMessage(run), { deliverAs: "followUp", triggerTurn: true });
     // pi starts the turn before its first await, and resolves only once that turn settled. From
     // here the parent's own run stands for this result: its end must not see the result as pending.
     if (parent.isRunning()) onTurnStarted();
@@ -1180,13 +1180,13 @@ export function createSubagentController(
         queueMicrotask(unsubscribe);
         resolve(outcome);
       };
-      const unsubscribe = parent.inner.subscribe((event) => {
+      const unsubscribe = parent.agentSession.subscribe((event) => {
         if (settled) return;
         if (event.type === "message_end" && isParentNotificationFor(event.message, run)) return finish("delivered");
         if (event.type !== "turn_end") return;
         if (takeResultConsumed(run)) return finish("consumed");
         if (!canSteerAfterTurn(parent, run.parentSessionId, event.message)) return;
-        parent.inner.sendCustomMessage(parentNotificationMessage(run), { deliverAs: "steer" }).catch((error) => {
+        parent.agentSession.sendCustomMessage(parentNotificationMessage(run), { deliverAs: "steer" }).catch((error) => {
           console.error("[pi-web] failed to steer subagent completion:", error instanceof Error ? error.message : error);
         });
       });
@@ -1212,7 +1212,7 @@ export function createSubagentController(
     }
     if (!wrapper?.isAlive() || !wrapper.isRunning()) throw refusal("Subagent is not running", 409);
     if (stored) stored.abortRequested = true;
-    await wrapper.inner.abort();
+    await wrapper.agentSession.abort();
   }
 
   function settleDirectTurn(sessionId: string, aborted: boolean): void {
@@ -1220,10 +1220,10 @@ export function createSubagentController(
     if (getSubagentRuns().has(sessionId)) return;
     const wrapper = dependencies.getSession(sessionId);
     if (!wrapper?.isAlive()) return;
-    const manager = wrapper.inner.sessionManager;
+    const manager = wrapper.agentSession.sessionManager;
     const run = readSubagentRun(manager.getEntries(), sessionId, wrapper.sessionFile);
     if (!run || (run.status !== "running" && run.status !== "queued")) return;
-    const text = wrapper.inner.getLastAssistantText()?.trim();
+    const text = wrapper.agentSession.getLastAssistantText()?.trim();
     const stop = aborted ? undefined : lastAssistantStop(manager);
     recordResult(manager, {
       ...run,

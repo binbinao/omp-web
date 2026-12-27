@@ -144,7 +144,7 @@ test("a rename waits for a start in flight and goes through the wrapper it regis
   const { id, path } = idleSessionOnDisk(t);
   const { registry, locks } = withRegistry(t, []);
   const names = [];
-  const wrapper = { isAlive: () => true, inner: { setSessionName: (name) => names.push(name) } };
+  const wrapper = { runtime: "pi", isAlive: () => true, agentSession: { setSessionName: (name) => names.push(name) } };
   let finishStart;
   locks.set(id, new Promise((resolve) => { finishStart = resolve; }));
 
@@ -164,9 +164,10 @@ test("a session shutting down is renamed on disk once its wrapper is disposed; o
   const { id, path } = idleSessionOnDisk(t);
   let disposed;
   const closing = {
+    runtime: "pi",
     isAlive: () => false,
     waitUntilDisposed: () => new Promise((resolve) => { disposed = () => resolve(true); }),
-    inner: { setSessionName: () => assert.fail("a closing session is not renamed in place") },
+    agentSession: { setSessionName: () => assert.fail("a closing session is not renamed in place") },
   };
   withRegistry(t, [[id, closing]]);
 
