@@ -867,7 +867,10 @@ export async function withinDeadline<T>(
 function isMcpResponse(value: unknown): value is McpResponse {
   if (value === null || typeof value !== "object") return false;
   const data = value as Partial<McpResponse>;
-  return typeof data.mcp === "object" && data.mcp !== null && typeof data.codemode === "object" && data.codemode !== null
+  // `codemode` is absent under the omp runtime (no Code mode there); pi's
+  // responses always carry it.
+  return typeof data.mcp === "object" && data.mcp !== null
+    && (data.codemode === undefined || (typeof data.codemode === "object" && data.codemode !== null))
     && Array.isArray(data.files) && Array.isArray(data.servers);
 }
 

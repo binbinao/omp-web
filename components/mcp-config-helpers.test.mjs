@@ -547,6 +547,11 @@ test("the overview is loaded for the panel's project, or for the global file alo
   assert.deepEqual(await loadMcpOverview(null, global.fetchImpl), { ok: true, data: overview });
   assert.equal(global.calls.length, 1);
   assert.equal(global.calls[0].input, "/api/mcp");
+
+  // The omp runtime's response has no `codemode`; the load must still succeed.
+  const omp = fakeFetch([{ status: 200, body: { mcp: { available: true }, files: [file("global")], servers: [] } }]);
+  const ompLoaded = await loadMcpOverview(null, omp.fetchImpl);
+  assert.deepEqual(ompLoaded.ok && ompLoaded.data, { mcp: { available: true }, files: [file("global")], servers: [] });
   // Always read fresh: the files change outside the page.
   assert.equal(global.calls[0].init.cache, "no-store");
   assert.equal(global.calls[0].init.method, undefined);
