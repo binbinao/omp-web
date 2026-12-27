@@ -4,6 +4,7 @@ import type { HttpProxySettingsResponse } from "@/lib/api-types";
 import { getGlobalSettingsPath, readGlobalSettings, updateGlobalSettings } from "@/lib/global-settings-file";
 import { parseHttpProxy, resolveHttpProxies, setHttpProxy } from "@/lib/http-dispatcher";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,11 @@ function errorResponse(error: unknown) {
 }
 
 export async function GET() {
+  // The UI hides the proxy form under omp; the marker is what it reads. omp
+  // sessions take their proxy from its own environment, not pi's settings.
+  if (ompRuntimeEnabled()) {
+    return NextResponse.json({ enabled: false, displayAddress: null, sources: { http: "direct", https: "direct" }, runtime: "omp" } satisfies HttpProxySettingsResponse, { headers: { "Cache-Control": "no-store" } });
+  }
   try {
     const proxyUrl = await readGlobalSettings(getGlobalSettingsPath(), (settings) => parseHttpProxy(settings.httpProxy));
     return proxyResponse(proxyUrl);
@@ -33,6 +39,9 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
+  if (ompRuntimeEnabled()) {
+    return NextResponse.json({ error: "The HTTP proxy is pi's own setting; omp takes its proxy from its environment", reason: "omp-runtime" }, { status: 409 });
+  }
   if (!isApiRequestAllowed(req)) {
     return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
   }

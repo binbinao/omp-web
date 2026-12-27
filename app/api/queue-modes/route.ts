@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getGlobalSettingsPath, readGlobalSettings, updateGlobalSettings } from "@/lib/global-settings-file";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { errorMessage } from "@/lib/errors";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { applyQueueModesToLiveSessions } from "@/lib/rpc-manager";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,11 @@ function errorResponse(error: unknown) {
 }
 
 export async function GET() {
+  // The UI hides these choices under omp; the marker is what the General
+  // section reads. pi keeps its own modes in its settings.json.
+  if (ompRuntimeEnabled()) {
+    return NextResponse.json({ steeringMode: "one-at-a-time", followUpMode: "one-at-a-time", runtime: "omp" });
+  }
   try {
     return NextResponse.json(await readModes());
   } catch (error) {
@@ -43,6 +49,9 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
+  if (ompRuntimeEnabled()) {
+    return NextResponse.json({ error: "Queue modes are pi's steering and follow-up modes; the omp runtime has none", reason: "omp-runtime" }, { status: 409 });
+  }
   if (!isApiRequestAllowed(req)) {
     return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
   }

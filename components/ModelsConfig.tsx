@@ -83,6 +83,7 @@ import { providerBadgeLabel } from "./enabled-models-helpers";
 import { OAuthPastePanel, oauthInfoLink } from "./OAuthPastePanel";
 import { localizeOAuthText } from "@/lib/oauth-login-text";
 import { ProviderIcon } from "./ProviderIcon";
+import { OmpModelsNotice } from "./OmpModelsNotice";
 import { ProviderUsageSummary } from "./ProviderUsageSummary";
 import { readJsonBody, readJsonOrThrow } from "@/lib/fetch-json";
 import { errorMessage } from "@/lib/errors";
@@ -2115,6 +2116,8 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, initialTar
   const [saveError, setSaveError] = useState<string | null>(null);
   // Set when models.json could not be read. Saving stays disabled: the draft
   // would not contain the file's providers, and a save replaces the whole file.
+  /** omp configures its own models; the panel becomes a read-only notice. */
+  const [ompRuntime, setOmpRuntime] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [savedOk, setSavedOk] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(() => initialTarget && initialTarget.type !== "add-provider"
@@ -2187,8 +2190,12 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, initialTar
 
   useEffect(() => {
     fetch("/api/models-config")
-      .then((r) => readJsonOrThrow<ModelsJson>(r))
+      .then((r) => readJsonOrThrow<ModelsJson & { runtime?: "omp" }>(r))
       .then((d) => {
+        if (d.runtime === "omp") {
+          setOmpRuntime(true);
+          return;
+        }
         const normalized = d.providers ? d : { ...d, providers: {} };
         setConfig(normalized);
         setSavedConfig(normalized);
@@ -2635,6 +2642,10 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, initialTar
       />
     );
   })();
+
+  if (ompRuntime) {
+    return <OmpModelsNotice embedded={embedded} cwd={cwd} onClose={onClose} />;
+  }
 
   return (
     <>

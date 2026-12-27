@@ -15,6 +15,17 @@ t (100–600, step 100; `aria-valuetext` adds the weight's name). The dropdown i
 - General's Network proxy switch writes pi's global `httpProxy` through `/api/http-proxy` and names any environment override. Switching on only opens the address field; Save writes the URL and applies it to new requests at once (streams already running finish on the old dispatcher). The browser is sent the address without credentials, so a saved address replaces the whole URL. Switching off removes the key. pi applies the same key at startup, as `HTTP_PROXY`/`HTTPS_PROXY` unless the environment sets them, so the environment wins here too.
 - ChatInput remeasures an existing draft when the interface font or weight changes. TerminalPanel subscribes in its existing lifetime effect, updates xterm's family and normal weight (its bold stays xterm's default 700, above every base weight) and refits, never restarting the terminal or its SSE stream for a font change.
 
+## General, Models and the pi-only sections under the omp runtime
+- Under omp, General hides what omp has no equivalent for: the steering/follow-up
+  queue-mode radios, the Notices section, the built-in tool switches, the
+  PowerShell switch and the HTTP proxy form. The sections' GET routes answer
+  with a `runtime: "omp"` marker (so the panel knows), and their write routes
+  refuse with 409 `reason: "omp-runtime"` — they never touch pi's settings.json.
+- Settings › Models becomes `components/OmpModelsNotice.tsx` (the
+  `models-config` GET carries the same marker): a read-only list of the models
+  omp reports, with a note that omp configures them in its own config.yml and
+  CLI. The top-bar model picker stays the place to choose a session's model.
+
 ## Plugins, subagents and skills under the omp runtime
 
 All three panels re-point at omp when `PI_WEB_AGENT_RUNTIME=omp`, detected the

@@ -18,6 +18,8 @@ export interface HttpProxySettingsResponse {
   enabled: boolean;
   displayAddress: string | null;
   sources: { http: string; https: string };
+  /** "omp" when the response is omp's stub; the form hides itself. */
+  runtime?: AgentRuntimeKind;
 }
 
 /** Code mode's one choice (ADR 0006): Automatic writes nothing, Always on adds `+codemode` to the global defaultTools. */
@@ -58,6 +60,8 @@ export interface ToolSettingsResponse {
   codemodeMode: CodemodeModeSetting;
   /** The global `codemode.inlineBudget`. */
   codemodeInlineBudget: CodemodeInlineBudgetSetting;
+  /** "omp" when the response is omp's stub; the tool switches hide themselves. */
+  runtime?: AgentRuntimeKind;
 }
 
 export interface SkillSearchResult {

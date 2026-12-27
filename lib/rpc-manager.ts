@@ -292,7 +292,9 @@ export function evictStaleRpcSession(sessionId: string, commandType: string): bo
  */
 export async function applyQueueModesToLiveSessions(): Promise<void> {
   await Promise.all(Array.from(getRegistry().values(), async (wrapper) => {
-    if (!wrapper.isAlive()) return;
+    // The omp wrapper has no in-memory AgentSession; only pi wrappers carry
+    // steering/follow-up modes to reload.
+    if (!wrapper.isAlive() || !wrapper.inner) return;
     const { settingsManager, agent } = wrapper.inner;
     try {
       await settingsManager.reload();

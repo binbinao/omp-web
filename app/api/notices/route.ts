@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getGlobalSettingsPath, readGlobalSettings, updateGlobalSettings } from "@/lib/global-settings-file";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { errorMessage } from "@/lib/errors";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { isRecord } from "@/lib/is-record";
 import { DEFAULT_NOTICE_SETTINGS, isNoticeSettingKey, type NoticeSettings } from "@/lib/transcript-notices";
 import { migrateNoticeSettings, noticeSettingsOf } from "@/lib/transcript-notices-server";
@@ -24,6 +25,10 @@ function errorResponse(error: unknown) {
 }
 
 export async function GET() {
+  // The UI hides the notices section under omp; the marker is what it reads.
+  if (ompRuntimeEnabled()) {
+    return NextResponse.json({ notices: { ...DEFAULT_NOTICE_SETTINGS }, runtime: "omp" });
+  }
   try {
     return NextResponse.json({ notices: await readNotices() });
   } catch (error) {
@@ -32,6 +37,9 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
+  if (ompRuntimeEnabled()) {
+    return NextResponse.json({ error: "Notices are pi's own; the omp runtime shows its own", reason: "omp-runtime" }, { status: 409 });
+  }
   if (!isApiRequestAllowed(req)) {
     return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
   }

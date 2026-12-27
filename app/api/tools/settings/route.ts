@@ -21,6 +21,7 @@ import {
 } from "@/lib/powershell-settings";
 import { SETTINGS_BUILTIN_TOOLS } from "@/lib/tool-presets";
 import { errorMessage } from "@/lib/errors";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +50,14 @@ async function readToolSettings(): Promise<ToolSettingsResponse> {
 }
 
 export async function GET() {
+  // The UI hides the built-in tool switches under omp; the marker is what the
+  // General section reads. pi keeps its tool set in its settings.json.
+  if (ompRuntimeEnabled()) {
+    return NextResponse.json({
+      isWindows: false, powerShellEnabled: false, builtinTools: [],
+      codemode: "automatic", codemodeMode: { value: "on" }, codemodeInlineBudget: {}, runtime: "omp",
+    } satisfies ToolSettingsResponse);
+  }
   try {
     return NextResponse.json(await readToolSettings());
   } catch (error) {
@@ -57,6 +66,9 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
+  if (ompRuntimeEnabled()) {
+    return NextResponse.json({ error: "Tool switches are pi's own; omp sessions pick their own tools", reason: "omp-runtime" }, { status: 409 });
+  }
   if (!isApiRequestAllowed(req)) {
     return mcpRefusalResponse(403, "request-denied", "Untrusted API request");
   }

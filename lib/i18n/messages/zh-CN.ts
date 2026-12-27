@@ -8,6 +8,7 @@ export const zhCNLocale: LocalePlugin = {
     "common.ok": "确定",
     "common.language": "语言",
     "common.models": "模型",
+    "models.ompNote": "omp 的模型由它自己配置（config.yml 与 CLI）；此面板只读。会话所用模型请从顶栏选择。",
     "common.skills": "技能",
     "common.agents": "子代理",
     "common.plugins": "插件",

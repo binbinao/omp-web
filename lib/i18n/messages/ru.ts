@@ -8,6 +8,7 @@ export const ruLocale: LocalePlugin = {
     "common.ok": "ОК",
     "common.language": "Язык",
     "common.models": "Модели",
+    "models.ompNote": "omp настраивает свои модели сам (config.yml и CLI); эта панель только для чтения. Модель сессии выбирается в верхней панели.",
     "common.skills": "Навыки",
     "common.agents": "Субагенты",
     "common.plugins": "Плагины",

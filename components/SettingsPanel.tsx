@@ -69,7 +69,7 @@ interface Props {
 }
 
 type QueueMode = "one-at-a-time" | "all";
-type QueueModes = { steeringMode: QueueMode; followUpMode: QueueMode };
+type QueueModes = { steeringMode: QueueMode; followUpMode: QueueMode; runtime?: "omp" };
 const QUEUE_MODE_SETTINGS = [
   ["steeringMode", "settings.steeringMode"],
   ["followUpMode", "settings.followUpMode"],
@@ -104,6 +104,8 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
   const notificationPreferences = useNotificationPreferences();
   const [pushRegistering, setPushRegistering] = useState(false);
   const [pushStatus, setPushStatus] = useState<{ kind: "ok" | "error"; message: string } | null>(null);
+  /** Set once any General route reports the omp runtime; hides pi-only sections. */
+  const [ompRuntime, setOmpRuntime] = useState(false);
   const [webAuthEnabled, setWebAuthEnabled] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
@@ -138,6 +140,7 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
       .then(async (response) => {
         const data = await readJsonOrThrow<ToolSettingsResponse>(response);
         if (!cancelled) setShellSettings(data);
+        if (!cancelled && data.runtime === "omp") setOmpRuntime(true);
       })
       .catch((cause) => {
         if (!cancelled) setShellError(errorMessage(cause));
@@ -149,8 +152,9 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
     let cancelled = false;
     void fetch("/api/notices")
       .then(async (response) => {
-        const data = await readJsonOrThrow<{ notices: NoticeSettings }>(response);
+        const data = await readJsonOrThrow<{ notices: NoticeSettings; runtime?: "omp" }>(response);
         if (!cancelled) setNotices(data.notices);
+        if (!cancelled && data.runtime === "omp") setOmpRuntime(true);
       })
       .catch((cause) => {
         if (!cancelled) setNoticesError(errorMessage(cause));
@@ -164,6 +168,7 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
       .then(async (response) => {
         const data = await readJsonOrThrow<QueueModes>(response);
         if (!cancelled) setQueueModes(data);
+        if (!cancelled && data.runtime === "omp") setOmpRuntime(true);
       })
       .catch((cause) => {
         if (!cancelled) setQueueModesError(errorMessage(cause));
@@ -431,7 +436,7 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
               </label>
             </div>
           </div>
-          {QUEUE_MODE_SETTINGS.map(([key, heading]) => (
+          {!ompRuntime && QUEUE_MODE_SETTINGS.map(([key, heading]) => (
             <div key={key} className="settings-chat-option settings-chat-switch-option" role="radiogroup" aria-label={t(heading)}>
               <span>{t(heading)}</span>
               <div className="settings-send-mode-options">
@@ -456,7 +461,7 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
         {queueModesError && <p role="alert" className="settings-general-error">{queueModesError}</p>}
       </section>
 
-      <section className="settings-general-section">
+      {!ompRuntime && <section className="settings-general-section">
         <h3 className="settings-general-heading">{t("settings.notices")}</h3>
         <div className="settings-chat-options">
           {NOTICE_SETTING_KEYS.map((key) => (
@@ -475,7 +480,7 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
         </div>
         <p id="settings-notices-description" className="settings-general-description">{t("settings.noticesDescription")}</p>
         {noticesError && <p role="alert" className="settings-general-error">{noticesError}</p>}
-      </section>
+      </section>}
 
       <section className="settings-general-section">
         <h3 className="settings-general-heading">{t("settings.sidebar")}</h3>
@@ -516,7 +521,7 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
         <p id="settings-files-placement-description" className="settings-general-description">{t("settings.filesPlacementDescription")}</p>
       </section>
 
-      {shellSettings && (
+      {shellSettings && !ompRuntime && (
         <section className="settings-general-section">
           <h3 className="settings-general-heading">{t("settings.builtinTools")}</h3>
           <p id="settings-builtin-tools-description" className="settings-general-description">{t("settings.builtinToolsDescription")}</p>
@@ -538,7 +543,7 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
         </section>
       )}
 
-      {shellSettings?.isWindows && (
+      {shellSettings?.isWindows && !ompRuntime && (
         <section className="settings-general-section">
           <h3 className="settings-general-heading">{t("settings.shellTool")}</h3>
           <p className="settings-general-description">{t("settings.shellToolDescription")}</p>
@@ -555,9 +560,9 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
         </section>
       )}
 
-      <section className="settings-general-section">
+      {!ompRuntime && <section className="settings-general-section">
         <HttpProxyForm label={t("settings.httpProxy")} />
-      </section>
+      </section>}
 
       <section className="settings-general-section">
         <h3 className="settings-general-heading">{t("settings.notifications")}</h3>

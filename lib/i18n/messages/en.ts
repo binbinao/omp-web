@@ -8,6 +8,7 @@ export const enMessages = {
   "common.ok": "OK",
   "common.language": "Language",
   "common.models": "Models",
+  "models.ompNote": "omp configures its own models (its config.yml and CLI); this panel is read-only. Pick a session's model from the top bar.",
   "common.skills": "Skills",
   "common.agents": "Sub-agents",
   "common.plugins": "Plugins",

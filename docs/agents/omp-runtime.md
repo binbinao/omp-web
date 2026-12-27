@@ -46,4 +46,9 @@ docs/agents/mcp-settings.md). Plugins, Sub-agents and Skills went the same way, 
 under omp: `/api/project-trust` reports always-trusted with nothing listed,
 and refuses to write decisions — omp has no trust concept
 (docs/agents/settings-ui.md, "Plugins, subagents and skills under the omp
-runtime"). No SDK-only settings still read pi's files.
+runtime"). The last pi-only settings — steering/follow-up queue modes,
+notices, the built-in tool switches, the HTTP proxy and the models.json
+editor — now hide their sections under omp (their GETs carry `runtime:
+"omp"` markers, their PUTs refuse with 409), and the Models section shows
+omp's own models read-only. Nothing in Settings reads or writes pi's files
+under omp.

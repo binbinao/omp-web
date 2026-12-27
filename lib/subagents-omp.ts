@@ -109,7 +109,7 @@ export function saveOmpAgent(
   const path = join(dir, `${name}.md`);
   const existing = existsSync(path) ? parseOmpAgentFile(readFileSync(path, "utf8")) : undefined;
   const frontmatter = [`name: ${name}`, `description: ${profile.description ?? ""}`];
-  if (profile.tools.length > 0) frontmatter.push(`tools: [${profile.tools.join(", ")}]`);
+  if ((profile.tools ?? []).length > 0) frontmatter.push(`tools: [${profile.tools!.join(", ")}]`);
   for (const key of existing?.unknownKeys ?? []) frontmatter.push(`${key}: ${existing!.frontmatter[key]}`);
   writeFileSync(path, `---\n${frontmatter.join("\n")}\n---\n\n${profile.systemPrompt.trim()}\n`);
   const written = parseOmpAgentFile(readFileSync(path, "utf8"))!;

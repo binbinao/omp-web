@@ -8,6 +8,7 @@ export const arLocale: LocalePlugin = {
     "common.ok": "موافق",
     "common.language": "اللغة",
     "common.models": "النماذج",
+    "models.ompNote": "يضبط omp نماذجه بنفسه (config.yml وCLI)؛ هذه اللوحة للقراءة فقط. اختر نموذج الجلسة من الشريط العلوي.",
     "common.skills": "المهارات",
     "common.agents": "Agents فرعية",
     "common.plugins": "المكوّنات الإضافية",

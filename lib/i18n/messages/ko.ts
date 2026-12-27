@@ -8,6 +8,7 @@ export const koLocale: LocalePlugin = {
     "common.ok": "확인",
     "common.language": "언어",
     "common.models": "모델",
+    "models.ompNote": "omp는 자체 모델(config.yml 및 CLI)을 직접 구성합니다. 이 패널은 읽기 전용입니다. 세션 모델은 상단 바에서 선택하세요.",
     "common.skills": "스킬",
     "common.agents": "서브 에이전트",
     "common.plugins": "플러그인",
