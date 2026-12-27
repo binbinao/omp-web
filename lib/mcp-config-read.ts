@@ -43,6 +43,7 @@ import { findWebPasswordField, resolvedConfigValues, WEB_PASSWORD_VARIABLE } fro
 import { realPathOrResolved, samePath } from "./paths";
 import { hasParentDirectorySegment, isPathWithinRoots, resolveRealRoots } from "./path-security";
 import { loadPiSdkInternals, type PiSdkInternals } from "./pi-sdk-internals";
+import { ompRuntimeEnabled } from "./omp-rpc/omp-runtime";
 import { freshFolderTrustBreadth, getProjectTrustStatus, hasTrustRelevantEntries } from "./project-trust";
 import { errorCode, errorMessage } from "./errors";
 import { isRecord } from "./is-record";
@@ -217,7 +218,7 @@ export function locateProjectMcpConfig(cwd: string, allowedRoots: Set<string>): 
     return { kind: "missing", path };
   }
   if (!isPathWithinRoots(realPath, resolveRealRoots(allowedRoots))) {
-    return { kind: "refused", path, realPath, reason: "link-outside", error: "a symbolic link outside the folders Pi Web may read" };
+    return { kind: "refused", path, realPath, reason: "link-outside", error: "a symbolic link outside the folders Omp Web may read" };
   }
   return { kind: "found", path, realPath };
 }
@@ -247,7 +248,7 @@ export function projectMcpConfigCreatePath(
     }
   }
   if (!isPathWithinRoots(realDir, resolveRealRoots(allowedRoots))) {
-    return { ok: false, reason: "link-outside", error: "a symbolic link outside the folders Pi Web may read" };
+    return { ok: false, reason: "link-outside", error: "a symbolic link outside the folders Omp Web may read" };
   }
   return { ok: true, realPath: join(realDir, "mcp.json") };
 }
@@ -771,7 +772,7 @@ function mcpAvailability(
     return {
       available: false,
       reason: "internals-unavailable",
-      error: "Pi Web cannot load the SDK's MCP modules",
+      error: "Omp Web cannot load the SDK's MCP modules",
       detail: internals.reason,
     };
   }
@@ -858,6 +859,31 @@ export interface McpOverviewOptions {
 export async function readMcpOverview(options: McpOverviewOptions): Promise<McpResponse> {
   const { agentDir, project, environment = process.env } = options;
   const internals = await loadPiSdkInternals();
+  // omp loads one global mcp.json and has no project file, no Code mode and no
+  // builtin switches: the panel lists that file alone, with none of pi's
+  // tool-exposure parts (docs/agents/mcp-settings.md, "omp runtime"). The
+  // operator's PI_WEB_DISABLE_MCP does not count either, since omp sessions
+  // connect MCP themselves whatever this process says.
+  if (ompRuntimeEnabled(environment)) {
+    const { files, servers } = readMcpServerConfigs({
+      agentDir,
+      project: undefined,
+      internals: internals.ok ? internals : undefined,
+    });
+    const listedFiles = files.filter((file) => !file.problems.some((item) => item.reason !== "auto-enable-codemode-invalid"));
+    return {
+      mcp: internals.ok
+        ? { available: true }
+        : {
+          available: false,
+          reason: "internals-unavailable",
+          error: "Omp Web cannot load the SDK's MCP modules",
+          detail: internals.reason,
+        },
+      files,
+      servers: withMcpStatuses(servers, listedFiles),
+    };
+  }
   let projectInfo: McpProjectInfo | undefined;
   if (project) {
     projectInfo = { cwd: project.cwd };

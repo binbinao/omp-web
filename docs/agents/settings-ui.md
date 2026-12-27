@@ -13,6 +13,56 @@
 - General's Network proxy switch writes pi's global `httpProxy` through `/api/http-proxy` and names any environment override. Switching on only opens the address field; Save writes the URL and applies it to new requests at once (streams already running finish on the old dispatcher). The browser is sent the address without credentials, so a saved address replaces the whole URL. Switching off removes the key. pi applies the same key at startup, as `HTTP_PROXY`/`HTTPS_PROXY` unless the environment sets them, so the environment wins here too.
 - ChatInput remeasures an existing draft when the interface font or weight changes. TerminalPanel subscribes in its existing lifetime effect, updates xterm's family and normal weight (its bold stays xterm's default 700, above every base weight) and refits, never restarting the terminal or its SSE stream for a font change.
 
+## Plugins, subagents and skills under the omp runtime
+
+All three panels re-point at omp when `PI_WEB_AGENT_RUNTIME=omp`, detected the
+shape-driven way (`PluginsResponse.runtime` / `SubagentSettingsResponse.runtime`
+/ `SkillsResponse.runtime` are `"omp"`; the MCP panel goes by the absent
+`codemode` instead).
+
+- **Plugins** (`components/OmpPluginsPanel.tsx`): `GET /api/plugins` returns
+  `readOmpPlugins()` (`lib/omp-rpc/omp-plugins.ts`) — `omp plugin list --json`
+  plus the enabled flags from `omp-plugins.lock.json` (marketplace entries
+  carry none) plus `omp plugin doctor --json` diagnostics; the top-level files
+  in `<agentDir>/extensions` are listed read-only. `POST` actions are omp's
+  own verbs — install/uninstall/upgrade/enable/disable, one global scope — run
+  through `runOmpPluginAction()`, which whitelists the action so a bad one can
+  never spawn a bare `omp` (its interactive TUI would hang). Project scope and
+  the pi extension actions are refused. `lib/omp-rpc/cli.ts` runs each command
+  with `PI_CODING_AGENT_DIR` pinned to the same agent dir the sessions use.
+- **Skills** (`components/OmpSkillsPanel.tsx`): `GET /api/skills` returns
+  `omp skill list --json` mapped to `SkillInfo` (`lib/omp-rpc/omp-skills.ts`):
+  omp's own discovery, `disableModelInvocation` = the `hide` frontmatter flag
+  (omp's model-invocation switch: hidden skills stay out of the system prompt,
+  confirmed against `omp render-system`). `PATCH` writes `hide: true|false`
+  into the listed skill's SKILL.md through the generalized
+  `setFrontmatterFlag()` (`lib/skill-frontmatter.ts`); the listing is the
+  allow-list. `GET /api/skills/content` serves listed files (or documents
+  under the skill's folder) the same way. Add runs `omp skill install` against
+  its Skillshare registry (`-g` = global), update runs `omp skill update`; the
+  panel shows neither pi's skills.sh GitHub flow nor its update checks.
+  `lib/omp-rpc/cli.ts`'s `runOmpCli()` pins `PI_CODING_AGENT_DIR` and takes a
+  `cwd` so project-scope installs run in the right folder. Tests isolate
+  omp's skill discovery with a throwaway `HOME`: every discovery root
+  (`.omp/agent/skills`, `.agents/skills`, Claude plugins, pi dirs) is
+  HOME-relative.
+- **Project trust** (`app/api/project-trust/route.ts`): omp has no trust
+  concept — its sessions decide on their own, and the web files allow-list
+  (`/api/files`) is the security boundary either way. The omp branch's GET
+  answers `requiresTrust: false, trusted: true, runtime: "omp"` with nothing
+  listed, which hides the restricted-mode banner and every trust notice; POST
+  refuses with `trust-not-required`. No panel change: the omp plugin/skill/
+  agent panels never call the trust dialog, and `McpConfig`'s notice keys on
+  the absent `project` field.
+- **Sub-agents** (`components/OmpAgentsPanel.tsx`): the profile routes
+  (`app/api/subagents/profiles/route.ts`, omp branches) read and write omp's
+  task agents (`lib/subagents-omp.ts`): `<agentDir>/agents/*.md` (user) and
+  `<cwd>/.omp/agents/*.md` (project), frontmatter `name`/`description`/`tools`
+  plus a prompt body; other keys round-trip. A row's switch is membership in
+  `task.disabledAgents`, read and written through `omp config get|set`.
+  `/api/subagents/settings` reports `runtime: "omp"` (no built-in switch, no
+  max concurrency) and refuses PUT.
+
 ## Plugins and skills
 - `/api/plugins` uses pi's `SettingsManager` + `DefaultPackageManager` for global/project package install, remove, update, enable and disable; disabling writes empty `extensions/skills/prompts/themes` arrays to the package entry. Remove drops the entry whose source matches the listed one exactly and then calls `remove()` (which uninstalls only npm and git sources), not `removeAndPersist()`: that takes CLI input, a local path relative to the cwd, while settings.json stores it relative to its own folder, so a relative local package never matched and stayed. A source the scope does not configure answers 404. `update()` reads a source the same way, so a local package's Update skips it: pi updates only npm and git sources. Every POST drops the provider routes' shared runtime, since a package can add or drop a provider ([models.md](models.md), Auth and model config). `/api/plugins/check` (`lib/plugin-updates.ts`) runs `npm view` in the selected folder, as pi does, so npm reads that project's `.npmrc` whether or not it is trusted, and `.npmrc` expands `${VAR}` from the child's environment into the registry it names. Its `npm` and `git` children therefore get `updateCheckEnvironment()`, the host environment without `PORT`, `NODE_ENV`, `NEXT_*` and `PI_WEB_PASSWORD` (ADR 0001).
 - **Standalone extensions** (top-level, from `extensions/` or a settings path; #2162) have a switch in their detail header, with the package switch's busy, message and Reload session flow. `enable-extension` / `disable-extension` do what `pi config` does (`toggleTopLevelResource()`): the pattern is the path relative to the resource's `baseDir`, else the scope's settings folder (agent dir or `.pi`); every `+`/`-`/`!` entry whose target is that pattern goes (a plain entry stays: it is what lists a settings path, and the TUI's user-scope toggle dropping it loses the extension) and one `+pattern` / `-pattern` is appended to that scope's `extensions` through `setExtensionPaths()` / `setProjectExtensionPaths()`. The route resolves the listing first and writes only a path it lists for that scope (404 otherwise); a project one needs trust like a project package. They have no group switch: the Extensions group mixes both scopes.

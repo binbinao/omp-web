@@ -1043,7 +1043,7 @@ export class ExtensionUiHost {
       get theme() { return extensionUiTheme(); },
       getAllThemes: () => [],
       getTheme: () => undefined,
-      setTheme: () => ({ success: false, error: "Theme switching is not supported in Pi Web extension UI yet" }),
+      setTheme: () => ({ success: false, error: "Theme switching is not supported in Omp Web extension UI yet" }),
       getToolsExpanded: () => false,
       setToolsExpanded: () => {},
     };

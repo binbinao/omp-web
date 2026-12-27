@@ -203,7 +203,7 @@ test("a fresh folder with a link to nothing under .pi is not offered the step, a
   assert.equal(existsSync(projectPath(fresh)), false);
 });
 
-test("a fresh folder holding a project Pi Web never opened is not offered the step, and the step refuses it", async () => {
+test("a fresh folder holding a project Omp Web never opened is not offered the step, and the step refuses it", async () => {
   // A repository cloned into the folder: trusting the folder would load its extensions with no dialog.
   const cloned = join(fresh, "cloned-repo");
   await mkdir(join(cloned, ".pi", "extensions"), { recursive: true });

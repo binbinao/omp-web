@@ -354,7 +354,7 @@ export function McpConfig({
       return;
     }
     setLoad({ state: "loaded", data: result.data, ...(result.projectError ? { projectError: result.projectError } : {}) });
-    setSelected((current) => pickMcpSelection(mcpServerGroups(result.data, Boolean(cwd)), current));
+    setSelected((current) => pickMcpSelection(mcpServerGroups(result.data, Boolean(cwd)), current, Boolean(result.data.codemode)));
   }, [cwd]);
 
   // A new trust decision for the folder (the trust dialog trusted it, or read
@@ -474,7 +474,7 @@ export function McpConfig({
       data,
       ...(current.state === "loaded" && current.projectError ? { projectError: current.projectError } : {}),
     }));
-    setSelected((current) => pickMcpSelection(mcpServerGroups(data, Boolean(cwd)), select ?? current));
+    setSelected((current) => pickMcpSelection(mcpServerGroups(data, Boolean(cwd)), select ?? current, Boolean(data.codemode)));
   }, [cwd]);
 
   // Sign in: the route starts the flow (or joins the one under way for the
@@ -960,7 +960,10 @@ export function McpConfigView({
   const problems = data ? mcpFileProblems(data.files) : [];
   const counts = mcpGroupCounts(servers);
   const globalFile = data?.files.find((file) => file.scope === "global");
-  const autoEnable = data ? mcpEffectiveAutoEnableCodemode(data) : undefined;
+  // No Code mode under the omp runtime: nothing codemode-shaped gates the detail pane.
+  const autoEnable: McpAutoEnableCodemode | undefined = data
+    ? (data.codemode ? mcpEffectiveAutoEnableCodemode(data) : { value: true })
+    : undefined;
   const emptyKey = data ? mcpEmptyDetailKey(servers.length, data.files) : undefined;
   // Every control waits while a change, a Code mode save or a load is on its way, so the listing a click
   // acts on is the one shown, and one write's answer never replaces what another just saved.
@@ -1061,14 +1064,16 @@ export function McpConfigView({
             ) : data && context ? (
               <>
                 {/* First, so the 190px phone sidebar always shows it, however many servers follow. */}
-                <div className="config-sidebar-group">
-                  <McpCodemodeRow
-                    codemode={data.codemode}
-                    active={!adding && selected === MCP_CODEMODE_SELECTION}
-                    rowRef={selectedRowRef}
-                    onSelect={onSelect}
-                  />
-                </div>
+                {data.codemode ? (
+                  <div className="config-sidebar-group">
+                    <McpCodemodeRow
+                      codemode={data.codemode}
+                      active={!adding && selected === MCP_CODEMODE_SELECTION}
+                      rowRef={selectedRowRef}
+                      onSelect={onSelect}
+                    />
+                  </div>
+                ) : null}
                 {groups.map((group) => {
                   const block = writeBlock(group.scope);
                   return (
@@ -1112,7 +1117,7 @@ export function McpConfigView({
                 onSubmit={onAddSubmit}
                 onTrustProject={onTrust}
               />
-            ) : selected === MCP_CODEMODE_SELECTION ? (
+            ) : selected === MCP_CODEMODE_SELECTION && data.codemode ? (
               <McpCodemodeDetail
                 codemode={data.codemode}
                 autoEnable={autoEnable}
@@ -1435,7 +1440,8 @@ function McpServerDetail({
 }: {
   server: McpServerInfo;
   context: McpRowContext;
-  codemode: McpCodemodeInfo;
+  /** Absent under the omp runtime, which has no Code mode. */
+  codemode?: McpCodemodeInfo;
   toolSearchDisabled: McpResponse["toolSearchDisabled"];
   autoEnable: McpAutoEnableCodemode;
   /** Why this server cannot be changed here. */
@@ -1486,7 +1492,7 @@ function McpServerDetail({
   const connects = server.invalidError === undefined;
   const http = server.transport === "http" || (server.transport === undefined && server.url !== undefined);
   const stdio = !http && (server.transport === "stdio" || server.command !== undefined);
-  const reachNotice = server.exposure ? mcpExposureReachNotice(server.exposure, { codemode, toolSearchDisabled }, autoEnable) : undefined;
+  const reachNotice = server.exposure && codemode ? mcpExposureReachNotice(server.exposure, { codemode, toolSearchDisabled }, autoEnable) : undefined;
   const exposureId = useId();
   const inProjectNoteId = useId();
   const key = mcpServerKey(server);

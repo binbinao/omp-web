@@ -6,12 +6,16 @@ import {
   writeBuiltInSubagentsEnabled,
   writeSubagentMaxConcurrent,
 } from "@/lib/subagent-settings";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { errorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
+    // omp's task agents are always available and queue themselves: no switch
+    // and no concurrency knob. The panel hides both rows on this flag.
+    if (ompRuntimeEnabled()) return NextResponse.json({ enabled: true, maxConcurrent: 10, runtime: "omp" });
     const settings = readSubagentSettings();
     return NextResponse.json({ enabled: settings.builtInEnabled, maxConcurrent: settings.maxConcurrent });
   } catch (error) {
@@ -31,6 +35,12 @@ export async function PUT(req: Request) {
   }
 
   try {
+    if (ompRuntimeEnabled()) {
+      return NextResponse.json(
+        { error: "omp has no built-in subagents switch or max concurrency" },
+        { status: 400 },
+      );
+    }
     const body = await req.json() as { enabled?: unknown; maxConcurrent?: unknown };
     if (body.enabled === undefined && body.maxConcurrent === undefined) {
       return NextResponse.json({ error: "enabled or maxConcurrent is required" }, { status: 400 });

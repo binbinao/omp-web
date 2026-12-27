@@ -5,6 +5,8 @@ import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-acces
 import { isExistingPathWithinRoots } from "@/lib/path-security";
 import { readRegularFileText } from "@/lib/regular-file";
 import { loadSkillsWithInstallInfo } from "@/lib/skills-service";
+import { listedOmpSkillPaths } from "@/lib/omp-rpc/omp-skills";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { errorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +29,30 @@ export async function GET(req: Request) {
   if (!filePath) return NextResponse.json({ error: "filePath required" }, { status: 400 });
 
   try {
+    // omp's allow-list is its own skill listing, not the folder allow-list.
+    if (ompRuntimeEnabled()) {
+      const listed = await listedOmpSkillPaths();
+      const skill = listed.get(filePath);
+      if (!skill) return NextResponse.json({ error: "Skill not found" }, { status: 404 });
+      let target = skill.filePath;
+      if (document !== null) {
+        const refuse = (status: number, error: string) => NextResponse.json({ error }, { status });
+        if (path.isAbsolute(document) || /[\\:\0]/.test(document) || document.split("/").includes("..")) {
+          return refuse(400, "Document path must stay inside the skill folder");
+        }
+        if (!MARKDOWN_FILE.test(document)) return refuse(415, "Only Markdown documents can be opened");
+        target = path.join(skill.baseDir, document);
+        if (!existsSync(target)) return refuse(404, "Skill document not found");
+        if (!isExistingPathWithinRoots(target, new Set([skill.baseDir]))) return refuse(403, "Document is outside the skill folder");
+        if (!MARKDOWN_FILE.test(realpathSync(target))) return refuse(415, "Only Markdown documents can be opened");
+        const stats = statSync(target);
+        if (!stats.isFile()) return refuse(400, "Skill document is not a regular file");
+        if (stats.size > SKILL_CONTENT_MAX_BYTES) return refuse(413, "Skill document is larger than 1 MiB");
+      }
+      const content = readRegularFileText(target, SKILL_CONTENT_MAX_BYTES);
+      if (content === undefined) return NextResponse.json({ error: "Skill file not found" }, { status: 404 });
+      return NextResponse.json({ content });
+    }
     const allowedRoots = await getAllowedFileRoots();
     if (!isExistingFilePathAllowed(cwd, allowedRoots)) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });

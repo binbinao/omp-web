@@ -37,3 +37,13 @@ efforts as its thinking levels. A new session hands the composer's pick and leve
 after the handshake (`startOmpRpcSession()` in `lib/rpc-manager.ts`), so the session runs the model
 the page showed. Only omp's own level names are accepted (`ompThinkingLevel()` in
 `lib/omp-rpc/command-map.ts`): an unknown level is pi-web's 400, not omp's generic failure.
+
+Settings is re-pointed at omp panel by panel: MCP reads and writes omp's
+global `mcp.json` in the omp agent directory (`settingsAgentDir()` in
+`lib/omp-rpc/omp-runtime.ts`, formerly `mcpConfigAgentDir()`), lists no project
+file and no Code mode (`readMcpOverview()`'s omp branch,
+docs/agents/mcp-settings.md). Plugins, Sub-agents and Skills went the same way, and project trust is gone
+under omp: `/api/project-trust` reports always-trusted with nothing listed,
+and refuses to write decisions — omp has no trust concept
+(docs/agents/settings-ui.md, "Plugins, subagents and skills under the omp
+runtime"). No SDK-only settings still read pi's files.

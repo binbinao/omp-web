@@ -9,6 +9,9 @@
  * The environment is read at every session start, not at import: a running dev server can be
  * pointed at the other runtime without a rebuild, and tests can flip it per request.
  */
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { ompAgentDirOverride, resolveOmpAgentDir } from "./paths";
+
 export type AgentRuntimeKind = "pi" | "omp";
 
 /** `omp` (trimmed, any case) selects the omp RPC runtime; anything else keeps pi's own. */
@@ -26,6 +29,15 @@ export function ompRuntimeEnabled(env: NodeJS.ProcessEnv = process.env): boolean
   return resolveAgentRuntimeKind(env) === "omp";
 }
 
+/**
+ * The agent directory the settings routes read and write (MCP, subagent
+ * profiles): omp's own under the omp runtime, pi's otherwise. The omp side
+ * honors `PI_WEB_OMP_AGENT_DIR` first, then the directory
+ * `resolveOmpAgentDir()` derives, as the session transport does.
+ */
+export function settingsAgentDir(env: NodeJS.ProcessEnv = process.env): string {
+  return ompRuntimeEnabled(env) ? (ompAgentDirOverride(env) ?? resolveOmpAgentDir(env)) : getAgentDir();
+}
 export interface OmpRuntimeSettings {
   binary?: string;
   agentDir?: string;

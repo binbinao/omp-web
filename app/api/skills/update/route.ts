@@ -3,6 +3,8 @@ import { runNpx } from "@/lib/npx";
 import type { SkillInstallScope } from "@/lib/api-types";
 import { buildSkillUpdateArgs } from "@/lib/skill-updates";
 import { loadSkillsWithInstallInfo } from "@/lib/skills-service";
+import { updateOmpSkill } from "@/lib/omp-rpc/omp-skills";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +23,12 @@ export async function POST(req: Request) {
       : undefined;
     if (!cwd || !pkg || !scope) {
       return NextResponse.json({ error: "cwd, package, and scope are required" }, { status: 400 });
+    }
+    // omp updates through its own registry CLI; no install metadata to gate on.
+    if (ompRuntimeEnabled()) {
+      const { code, error } = await updateOmpSkill(pkg, scope === "global", cwd);
+      if (code !== 0) return NextResponse.json({ error: error || "Update failed" }, { status: 400 });
+      return NextResponse.json({ success: true, output: "" });
     }
     const allowedRoots = await getAllowedFileRoots();
     if (!isExistingFilePathAllowed(cwd, allowedRoots)) {

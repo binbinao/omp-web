@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { PluginScope } from "@/lib/api-types";
 import { cwdAccessRefusal } from "@/lib/file-access";
 import { checkPluginUpdates } from "@/lib/plugin-updates";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { errorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,8 @@ export async function POST(req: Request) {
       source?: unknown;
       scope?: unknown;
     };
+    // omp's own upgrade covers its plugins; the panel lists none as checkable.
+    if (ompRuntimeEnabled()) return NextResponse.json({ updates: [] });
     const cwd = typeof body.cwd === "string" ? body.cwd : "";
     const refused = await cwdAccessRefusal(cwd);
     if (refused) return refused;

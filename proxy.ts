@@ -128,7 +128,7 @@ function routeRequest(request: NextRequest): NextResponse {
       status: 401,
       headers: {
         "Cache-Control": "no-store",
-        ...(isOwnPageRequest(request) ? {} : { "WWW-Authenticate": 'Basic realm="Pi Web", charset="UTF-8"' }),
+        ...(isOwnPageRequest(request) ? {} : { "WWW-Authenticate": 'Basic realm="Omp Web", charset="UTF-8"' }),
       },
     });
   }

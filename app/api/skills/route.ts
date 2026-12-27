@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { existsSync, readFileSync, writeFileSync } from "fs";
-import type { SkillInfo, SkillToggleResult } from "@/lib/api-types";
+import type { SkillInfo, SkillToggleResult, SkillsResponse } from "@/lib/api-types";
 import { loadSkillsWithInstallInfo } from "@/lib/skills-service";
-import { setDisableModelInvocation } from "@/lib/skill-frontmatter";
+import { setDisableModelInvocation, setFrontmatterFlag } from "@/lib/skill-frontmatter";
+import { listedOmpSkillPaths, readOmpSkills } from "@/lib/omp-rpc/omp-skills";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { cwdAccessRefusal } from "@/lib/file-access";
 import { errorCode, errorMessage } from "@/lib/errors";
 
@@ -12,6 +14,16 @@ export const dynamic = "force-dynamic";
 // Uses DefaultResourceLoader (same logic as AgentSession startup) so settings.json
 // skill paths, package skills, and .agents/skills directories are all included.
 export async function GET(req: Request) {
+  // omp's skills are its own discovery, listed through its CLI: no cwd
+  // allow-list, no trust gate. The panel dispatches on `runtime`.
+  if (ompRuntimeEnabled()) {
+    try {
+      const { skills, diagnostics } = await readOmpSkills();
+      return NextResponse.json({ skills, diagnostics, projectResourcesLoaded: true, runtime: "omp" } satisfies SkillsResponse & { runtime: "omp" });
+    } catch (e) {
+      return NextResponse.json({ error: String(e) }, { status: 500 });
+    }
+  }
   const { searchParams } = new URL(req.url);
   const cwd = searchParams.get("cwd") ?? "";
 
@@ -27,6 +39,27 @@ export async function GET(req: Request) {
 type ToggleRefusal = Omit<SkillToggleResult, "filePath"> & { status: number; error: string };
 
 const READ_ONLY_CODES = new Set(["EACCES", "EPERM", "EROFS"]);
+
+/** The omp half of a toggle: `hide` is omp's model-invocation switch. */
+async function toggleOmpSkillFile(
+  filePath: string,
+  disableModelInvocation: boolean,
+  listed: Map<string, SkillInfo>,
+): Promise<ToggleRefusal | null> {
+  if (!listed.has(filePath) || !existsSync(filePath)) {
+    return { status: 404, error: "Skill not found" };
+  }
+  const content = readFileSync(filePath, "utf8");
+  const updated = setFrontmatterFlag(content, "hide", disableModelInvocation);
+  if (updated === content) return null;
+  try {
+    writeFileSync(filePath, updated, "utf8");
+  } catch (e) {
+    const code = e instanceof Error && READ_ONLY_CODES.has((e as NodeJS.ErrnoException).code ?? "") ? (e as NodeJS.ErrnoException).code : undefined;
+    return { status: 409, error: "Skill file is read-only", ...(code ? { code: code as "read_only" } : {}) };
+  }
+  return null;
+}
 
 /** Edits one loaded skill's file, or returns the status and message that refused it. */
 function toggleSkillFile(
@@ -82,6 +115,21 @@ export async function PATCH(req: Request) {
       if (!Array.isArray(filePaths) || !filePaths.every((item) => typeof item === "string" && item)) {
         return NextResponse.json({ error: "filePaths must be a list of paths" }, { status: 400 });
       }
+      if (ompRuntimeEnabled()) {
+        const listed = await listedOmpSkillPaths();
+        const results: SkillToggleResult[] = [];
+        for (const target of new Set(filePaths as string[])) {
+          try {
+            const refused = await toggleOmpSkillFile(target, disableModelInvocation, listed);
+            if (!refused) results.push({ filePath: target });
+            else if (refused.code) results.push({ filePath: target, error: refused.error, code: refused.code });
+            else results.push({ filePath: target, error: refused.error });
+          } catch (e) {
+            results.push({ filePath: target, error: errorMessage(e) });
+          }
+        }
+        return NextResponse.json({ results });
+      }
       const refusedCwd = await cwdAccessRefusal(cwd);
       if (refusedCwd) return refusedCwd;
       const { skills } = await loadSkillsWithInstallInfo(cwd!);
@@ -100,6 +148,15 @@ export async function PATCH(req: Request) {
     }
 
     if (typeof filePath !== "string" || !filePath) return NextResponse.json({ error: "filePath required" }, { status: 400 });
+    if (ompRuntimeEnabled()) {
+      const listed = await listedOmpSkillPaths();
+      const refused = await toggleOmpSkillFile(filePath, disableModelInvocation, listed);
+      if (refused) {
+        const { status, ...answer } = refused;
+        return NextResponse.json(answer, { status });
+      }
+      return NextResponse.json({ success: true });
+    }
     const refusedCwd = await cwdAccessRefusal(cwd);
     if (refusedCwd) return refusedCwd;
     const { skills } = await loadSkillsWithInstallInfo(cwd!);

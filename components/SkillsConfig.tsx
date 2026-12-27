@@ -50,10 +50,11 @@ import { itemsToSwitch, projectTrustReloadKey } from "./settings-ui-helpers";
 import { MarkdownBody } from "./MarkdownBody";
 import type { Translate } from "@/lib/i18n/types";
 import { readJsonOrThrow } from "@/lib/fetch-json";
+import { OmpSkillsPanel } from "./OmpSkillsPanel";
 import { errorMessage } from "@/lib/errors";
 
 type SkillScope = "global" | "project" | "path";
-function sourceLabel(skill: Skill): SkillScope {
+export function sourceLabel(skill: Skill): SkillScope {
   const src = skill.sourceInfo?.source;
   const scope = skill.sourceInfo?.scope;
   if (scope === "user" || src === "user") return "global";
@@ -61,7 +62,7 @@ function sourceLabel(skill: Skill): SkillScope {
   return "path";
 }
 
-function scopeLabel(scope: SkillScope, t: Translate): string {
+export function scopeLabel(scope: SkillScope, t: Translate): string {
   if (scope === "project") return t("skills.scope.project");
   if (scope === "global") return t("skills.scope.global");
   return t("skills.scope.path");
@@ -662,14 +663,18 @@ export function SkillsConfig({
   onClose,
   embedded = false,
   trust,
+  sessionId = null,
 }: {
   cwd: string;
   onClose: () => void;
   embedded?: boolean;
   /** The page's trust status for `cwd`; a new decision loads the list again. */
   trust?: ProjectTrustStatus | null;
+  /** The session the omp view's "Reload session" button talks to. */
+  sessionId?: string | null;
 }) {
   const { t } = useI18n();
+  const [ompRuntime, setOmpRuntime] = useState(false);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [diagnostics, setDiagnostics] = useState<SkillsResponse["diagnostics"]>([]);
   const [loading, setLoading] = useState(true);
@@ -696,6 +701,7 @@ export function SkillsConfig({
       const d = await readJsonOrThrow<Partial<SkillsResponse>>(res);
       const list = d.skills ?? [];
       setSkills(list);
+      setOmpRuntime(d.runtime === "omp");
       setDiagnostics(d.diagnostics ?? []);
       setProjectResourcesLoaded(d.projectResourcesLoaded ?? true);
       setSelected((current) => {
@@ -903,6 +909,12 @@ export function SkillsConfig({
 
   const selectedSkill = skills.find((s) => s.filePath === selected) ?? null;
   const bulkBusy = loading || toggling.size > 0 || updatingSkill !== null;
+
+  // omp's skills: a different panel, without pi's install metadata, update
+  // checks or skills.sh GitHub flow (docs/agents/settings-ui.md).
+  if (ompRuntime) {
+    return <OmpSkillsPanel embedded={embedded} cwd={cwd} sessionId={sessionId} onClose={onClose} />;
+  }
 
   return (
     <ConfigPanelShell embedded={embedded} title={t("common.skills")} subtitle={shortenPath(cwd)} closeLabel={t("i18n.close")} onClose={onClose}>

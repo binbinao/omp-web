@@ -47,6 +47,7 @@ import {
   ConfigSwitch,
   ConfigTrustNotice,
 } from "./SettingsUi";
+import { OmpPluginsPanel } from "./OmpPluginsPanel";
 import { itemsToSwitch, projectTrustReloadKey, scopeLabel } from "./settings-ui-helpers";
 import type { Translate } from "@/lib/i18n/types";
 import { readJsonOrThrow } from "@/lib/fetch-json";
@@ -944,6 +945,11 @@ export function PluginsConfig({
     }
   }, [loadPlugins, onReloaded, sessionId, t]);
 
+  // omp's plugins: a different panel, without pi's scopes, resource lists or
+  // update checks (docs/agents/settings-ui.md).
+  if (data?.runtime === "omp") {
+    return <OmpPluginsPanel embedded={embedded} cwd={cwd} sessionId={sessionId} onClose={onClose} onReloaded={onReloaded} />;
+  }
   const addBusy = busyKey?.startsWith("install:") ?? false;
   const availableUpdateCount = Object.values(updateStatuses).filter(
     (status) => status.state === "update-available",

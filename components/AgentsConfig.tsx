@@ -9,6 +9,7 @@ import { displayPathWithin, shortenPath } from "@/lib/display-path";
 import type { ModelsData } from "@/lib/models-cache";
 import { THINKING_LEVELS } from "@/lib/thinking-levels";
 import { editableProfile, profileKey, profileModelBase, withSortedTools, type EditableProfile } from "./agents-config-helpers";
+import { OmpAgentsPanel } from "./OmpAgentsPanel";
 import { isSubagentProfileOverridden } from "@/lib/subagent-profile-precedence";
 import type { SubagentProfile, SubagentScope, SubagentWritableScope } from "@/lib/subagents";
 import {
@@ -159,6 +160,7 @@ export function AgentsConfig({
   const [toggling, setToggling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [builtInEnabled, setBuiltInEnabled] = useState(false);
+  const [ompRuntime, setOmpRuntime] = useState(false);
   const [maxConcurrent, setMaxConcurrent] = useState(10);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsSaving, setSettingsSaving] = useState(false);
@@ -232,6 +234,7 @@ export function AgentsConfig({
         const data = await readJsonOrThrow<Partial<SubagentSettingsResponse>>(response);
         if (typeof data.enabled !== "boolean") throw new Error(`HTTP ${response.status}`);
         setBuiltInEnabled(data.enabled);
+        setOmpRuntime(data.runtime === "omp");
         if (typeof data.maxConcurrent === "number") setMaxConcurrent(data.maxConcurrent);
       } catch (cause) {
         if (controller.signal.aborted) return;
@@ -468,6 +471,21 @@ export function AgentsConfig({
       setReloading(false);
     }
   };
+
+  // omp's task agents: a different panel, without pi's built-in switch,
+  // concurrency knob or model/thinking fields (docs/agents/subagents.md).
+  if (ompRuntime) {
+    return (
+      <OmpAgentsPanel
+        embedded={embedded}
+        cwd={cwd}
+        sessionId={sessionId}
+        onClose={onClose}
+        onReloaded={onReloaded}
+        onDirtyChange={onDirtyChange}
+      />
+    );
+  }
 
   return (
     <ConfigPanelShell embedded={embedded} title={t("common.agents")} subtitle={shortenPath(cwd)} closeLabel={t("agents.close")} onClose={onClose}>

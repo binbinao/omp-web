@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
-import { getAgentDir, type McpServerConfig } from "@earendil-works/pi-coding-agent";
+import type { McpServerConfig } from "@earendil-works/pi-coding-agent";
 import type { McpErrorResponse, McpRefusalReason, McpScope } from "./api-types";
 import { isMcpDisabledByOperator, MCP_DISABLE_VARIABLE } from "./builtin-extensions";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "./file-access";
@@ -9,6 +9,7 @@ import { readMcpServerDefinition, readMcpServerEntry } from "./mcp-config-read";
 import { findWebPasswordField } from "./mcp-transport";
 import { loadPiSdkInternals, type PiSdkInternals } from "./pi-sdk-internals";
 import { getProjectTrustStatus } from "./project-trust";
+import { settingsAgentDir, ompRuntimeEnabled } from "./omp-rpc/omp-runtime";
 import { hasJsonContentType, isApiRequestAllowed } from "./request-security";
 import { errorMessage } from "./errors";
 import { isRecord } from "./is-record";
@@ -136,9 +137,11 @@ export async function validateMcpProject(value: unknown): Promise<McpRequestProj
  * still works. `doing` ends the operator's message ("so Pi Web …").
  */
 export async function mcpInternalsOrRefusal(doing: string): Promise<PiSdkInternals | McpEntryRefusal> {
-  if (isMcpDisabledByOperator()) return mcpEntryRefusal(409, "mcp-off", `${MCP_DISABLE_VARIABLE} is set, so Pi Web ${doing}`);
+  // Under the omp runtime the operator's switch does not count: omp sessions
+  // connect MCP themselves whatever this process says.
+  if (!ompRuntimeEnabled() && isMcpDisabledByOperator()) return mcpEntryRefusal(409, "mcp-off", `${MCP_DISABLE_VARIABLE} is set, so Omp Web ${doing}`);
   const internals = await loadPiSdkInternals();
-  if (!internals.ok) return mcpEntryRefusal(409, "mcp-off", `Pi Web cannot load the SDK's MCP modules: ${internals.reason}`);
+  if (!internals.ok) return mcpEntryRefusal(409, "mcp-off", `Omp Web cannot load the SDK's MCP modules: ${internals.reason}`);
   return internals;
 }
 
@@ -161,7 +164,7 @@ export function readMcpScope(value: unknown): McpScope | undefined {
 export function mcpProjectTrustRefusal(
   cwd: string,
   agentDir: string,
-  untrustedMessage = "The project is not trusted, so Pi Web does not start its MCP servers",
+  untrustedMessage = "The project is not trusted, so Omp Web does not start its MCP servers",
 ): McpEntryRefusal | undefined {
   try {
     const status = getProjectTrustStatus(cwd, agentDir);
@@ -201,17 +204,20 @@ export async function readConnectableMcpEntry(req: Request): Promise<McpConnecta
   }
 
   let project: McpRequestProject | undefined;
-  if (body.cwd !== undefined && body.cwd !== null) {
+  if ((body.cwd !== undefined && body.cwd !== null) && !ompRuntimeEnabled()) {
     const result = await validateMcpProject(body.cwd);
     if (isMcpEntryRefusal(result)) return result;
     project = result;
   }
-  if (scope === "project" && !project) return mcpEntryRefusal(400, "invalid-request", "A project server needs the project's cwd");
+  if (scope === "project") {
+    if (ompRuntimeEnabled()) return mcpEntryRefusal(400, "invalid-request", "omp has no project mcp.json: its MCP servers live in one global file");
+    if (!project) return mcpEntryRefusal(400, "invalid-request", "A project server needs the project's cwd");
+  }
 
   const internals = await mcpInternalsOrRefusal("connects no MCP server");
   if (isMcpEntryRefusal(internals)) return internals;
 
-  const agentDir = getAgentDir();
+  const agentDir = settingsAgentDir();
   if (scope === "project" && project) {
     const refused = mcpProjectTrustRefusal(project.cwd, agentDir);
     if (refused) return refused;
@@ -231,7 +237,7 @@ export async function readConnectableMcpEntry(req: Request): Promise<McpConnecta
     if (typeof resolved === "string") return mcpEntryRefusal(409, "server-invalid", resolved, { name });
     const { config, configKey } = resolved;
     if (findWebPasswordField(config, internals)) {
-      return mcpEntryRefusal(409, "web-password", `"${name}" references PI_WEB_PASSWORD, so Pi Web does not connect it`, { name });
+      return mcpEntryRefusal(409, "web-password", `"${name}" references PI_WEB_PASSWORD, so Omp Web does not connect it`, { name });
     }
     return {
       scope,

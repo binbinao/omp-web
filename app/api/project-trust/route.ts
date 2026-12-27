@@ -9,6 +9,7 @@ import { readProjectMcpServers } from "@/lib/mcp-config-read";
 import { isMcpEntryRefusal, mcpEntryRefusalResponse, mcpRefusalResponse, validateMcpProject } from "@/lib/mcp-entry-request";
 import { invalidateModelsCache } from "@/lib/models-cache";
 import { getProjectTrustStatus, trustProject } from "@/lib/project-trust";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { destroyRpcSessionsForCwd, hasBusyRpcSessionForCwd } from "@/lib/rpc-manager";
 import { errorMessage } from "@/lib/errors";
@@ -45,6 +46,20 @@ async function listProjectMcpServers(agentDir: string, cwd: string, allowedRoots
 // the files only, like GET /api/mcp: no server is spawned, no value resolved,
 // no `!command` run, and env and header values never leave the server.
 export async function GET(req: Request) {
+  // omp has no project trust: its sessions decide on their own, and the web
+  // files allow-list (`/api/files`) is the security boundary either way. The
+  // page's banner and every trust notice key on `requiresTrust`, so this
+  // status hides them all; there is nothing to list or to read.
+  if (ompRuntimeEnabled()) {
+    return NextResponse.json({
+      requiresTrust: false,
+      trusted: true,
+      decision: true,
+      inherited: false,
+      runtime: "omp",
+      mcpServers: [],
+    } satisfies ProjectTrustResponse);
+  }
   const result = await validateCwd(new URL(req.url).searchParams.get("cwd"));
   if ("response" in result) return result.response;
   const agentDir = getAgentDir();
@@ -66,6 +81,10 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   if (!isApiRequestAllowed(req)) return mcpRefusalResponse(403, "request-denied", "Untrusted API request");
   if (!hasJsonContentType(req)) return mcpRefusalResponse(415, "content-type", "Content-Type must be application/json");
+  // There is nothing to trust under omp, so nothing to write a decision for.
+  if (ompRuntimeEnabled()) {
+    return mcpRefusalResponse(409, "trust-not-required", "omp has no project trust; there is nothing to trust");
+  }
   try {
     // A body that is not JSON names no cwd.
     const body = await req.json().catch(() => null) as { cwd?: unknown } | null;

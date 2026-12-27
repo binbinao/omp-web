@@ -8,6 +8,14 @@ import {
   type SubagentProfile,
   type SubagentWritableScope,
 } from "@/lib/subagents";
+import { ompRuntimeEnabled, settingsAgentDir } from "@/lib/omp-rpc/omp-runtime";
+import {
+  deleteOmpAgent,
+  listOmpAgents,
+  readDisabledOmpAgents,
+  saveOmpAgent,
+  setOmpAgentDisabled,
+} from "@/lib/subagents-omp";
 import { writeDisabledBuiltInSubagent } from "@/lib/subagent-settings";
 import { errorMessage } from "@/lib/errors";
 
@@ -33,6 +41,16 @@ function validateToggleScope(scope: unknown): SubagentWritableScope | "builtin" 
 
 export async function GET(req: Request) {
   try {
+    // omp's task agents: `<agentDir>/agents` and `<cwd>/.omp/agents`, listed
+    // like the pi panel lists profile sources (no trust gate on the listing).
+    if (ompRuntimeEnabled()) {
+      const cwd = typeof new URL(req.url).searchParams.get("cwd") === "string"
+        ? (new URL(req.url).searchParams.get("cwd") as string)
+        : "";
+      if (!cwd || !existsSync(cwd)) throw new Error("Valid cwd required");
+      const disabled = await readDisabledOmpAgents();
+      return NextResponse.json({ profiles: listOmpAgents(cwd, settingsAgentDir(), disabled) });
+    }
     const cwd = await validateCwd(new URL(req.url).searchParams.get("cwd"));
     return NextResponse.json({ profiles: listSubagentProfileSources(cwd) });
   } catch (error) {
@@ -48,11 +66,17 @@ export async function PUT(req: Request) {
       scope?: unknown;
       profile?: Omit<SubagentProfile, "scope" | "filePath">;
     };
-    const cwd = await validateCwd(body.cwd);
-    const scope = validateScope(body.scope);
     if (!body.profile || typeof body.profile.name !== "string") {
       return NextResponse.json({ error: "profile required" }, { status: 400 });
     }
+    if (ompRuntimeEnabled()) {
+      const cwd = typeof body.cwd === "string" && body.cwd && existsSync(body.cwd) ? body.cwd : "";
+      if (!cwd) throw new Error("Valid cwd required");
+      const scope = validateScope(body.scope);
+      return NextResponse.json({ profile: saveOmpAgent(cwd, settingsAgentDir(), scope, body.profile) });
+    }
+    const cwd = await validateCwd(body.cwd);
+    const scope = validateScope(body.scope);
     return NextResponse.json({ profile: saveSubagentProfile(cwd, scope, body.profile) });
   } catch (error) {
     const message = errorMessage(error);
@@ -63,10 +87,20 @@ export async function PUT(req: Request) {
 export async function PATCH(req: Request) {
   try {
     const body = await req.json() as { cwd?: unknown; scope?: unknown; name?: unknown; enabled?: unknown };
-    const cwd = await validateCwd(body.cwd);
-    const scope = validateToggleScope(body.scope);
     if (typeof body.name !== "string") return NextResponse.json({ error: "name required" }, { status: 400 });
     if (typeof body.enabled !== "boolean") return NextResponse.json({ error: "enabled required" }, { status: 400 });
+    if (ompRuntimeEnabled()) {
+      // A task agent's switch is its membership in `task.disabledAgents`.
+      const cwd = typeof body.cwd === "string" && body.cwd && existsSync(body.cwd) ? body.cwd : "";
+      if (!cwd) throw new Error("Valid cwd required");
+      const scope = validateScope(body.scope);
+      await setOmpAgentDisabled(body.name, !body.enabled);
+      const source = listOmpAgents(cwd, settingsAgentDir(), new Set()).find((profile) => profile.scope === scope && profile.name === body.name);
+      if (!source) return NextResponse.json({ error: "Agent profile not found" }, { status: 404 });
+      return NextResponse.json({ profile: { ...source, enabled: body.enabled } });
+    }
+    const cwd = await validateCwd(body.cwd);
+    const scope = validateToggleScope(body.scope);
     const name = body.name;
     const source = listSubagentProfileSources(cwd).find((profile) =>
       profile.scope === scope && profile.name.toLowerCase() === name.toLowerCase()
@@ -111,9 +145,16 @@ export async function PATCH(req: Request) {
 export async function DELETE(req: Request) {
   try {
     const body = await req.json() as { cwd?: unknown; scope?: unknown; name?: unknown };
+    if (typeof body.name !== "string") return NextResponse.json({ error: "name required" }, { status: 400 });
+    if (ompRuntimeEnabled()) {
+      const cwd = typeof body.cwd === "string" && body.cwd && existsSync(body.cwd) ? body.cwd : "";
+      if (!cwd) throw new Error("Valid cwd required");
+      const scope = validateScope(body.scope);
+      deleteOmpAgent(cwd, settingsAgentDir(), scope, body.name);
+      return NextResponse.json({ ok: true });
+    }
     const cwd = await validateCwd(body.cwd);
     const scope = validateScope(body.scope);
-    if (typeof body.name !== "string") return NextResponse.json({ error: "name required" }, { status: 400 });
     deleteSubagentProfile(cwd, scope, body.name);
     return NextResponse.json({ ok: true });
   } catch (error) {

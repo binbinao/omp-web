@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAgentDir, type McpExposure } from "@earendil-works/pi-coding-agent";
+import type { McpExposure } from "@earendil-works/pi-coding-agent";
 import type {
   McpActionItemResult,
   McpActionResponse,
@@ -48,6 +48,7 @@ import { holdRemovedEntry, returnRemovedEntry, takeRemovedEntry } from "@/lib/mc
 import type { PiSdkInternals } from "@/lib/pi-sdk-internals";
 import { invalidateModelsCache } from "@/lib/models-cache";
 import { freshFolderTrustBreadth, getProjectTrustStatus, trustFreshFolderAndWrite } from "@/lib/project-trust";
+import { settingsAgentDir, ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { errorMessage } from "@/lib/errors";
 import { isRecord } from "@/lib/is-record";
@@ -104,15 +105,17 @@ async function validateProject(value: unknown): Promise<Project | Refusal> {
 // GET /api/mcp?cwd=<absolute project folder>
 export async function GET(req: Request) {
   const value = new URL(req.url).searchParams.get("cwd");
+  // omp loads one global mcp.json and has no project file: a cwd names nothing
+  // and is not checked against the allowed roots.
   let project: Project | undefined;
-  if (value !== null) {
+  if (value !== null && !ompRuntimeEnabled()) {
     const result = await validateProject(value);
     if (result instanceof Refusal) return result.response();
     project = result;
   }
 
   try {
-    return NextResponse.json((await readMcpOverview({ agentDir: getAgentDir(), project })) satisfies McpResponse);
+    return NextResponse.json((await readMcpOverview({ agentDir: settingsAgentDir(), project })) satisfies McpResponse);
   } catch (error) {
     return mcpRefusalResponse(500, "internal", errorMessage(error));
   }
@@ -191,7 +194,7 @@ function outcomeRefusal(outcome: McpEnabledOutcome<"web-password">, path: string
     case "not-an-object":
       return new Refusal(409, "entry-not-object", `${path} defines MCP server "${name}" as something other than an object, so it has nothing to switch`, { path, name });
     case "refused":
-      return new Refusal(409, "web-password", `"${name}" references PI_WEB_PASSWORD, so Pi Web does not turn it on`, { name });
+      return new Refusal(409, "web-password", `"${name}" references PI_WEB_PASSWORD, so Omp Web does not turn it on`, { name });
     default:
       return undefined;
   }
@@ -271,7 +274,7 @@ async function switchServerInProject(
   const global = readMcpServerConfig({ agentDir, internals, scope: "global", name });
   if (typeof global === "string") return mcpRefusalResponse(409, "server-invalid", global, { name });
   if (enabled && findWebPasswordField(global.config, internals)) {
-    return mcpRefusalResponse(409, "web-password", `"${name}" references PI_WEB_PASSWORD, so Pi Web does not turn it on`, { name });
+    return mcpRefusalResponse(409, "web-password", `"${name}" references PI_WEB_PASSWORD, so Omp Web does not turn it on`, { name });
   }
   try {
     const { value: outcome, path } = await setMcpServerEnabledInProject(target, name, enabled);
@@ -586,7 +589,7 @@ export async function POST(req: Request) {
   if (!isRecord(body)) return mcpRefusalResponse(400, "invalid-request", "Expected a JSON object");
 
   let project: Project | undefined;
-  if (body.cwd !== undefined && body.cwd !== null) {
+  if ((body.cwd !== undefined && body.cwd !== null) && !ompRuntimeEnabled()) {
     const result = await validateProject(body.cwd);
     if (result instanceof Refusal) return result.response();
     project = result;
@@ -594,7 +597,7 @@ export async function POST(req: Request) {
 
   const internals = await mcpWritable();
   if (internals instanceof Refusal) return internals.response();
-  const agentDir = getAgentDir();
+  const agentDir = settingsAgentDir();
 
   try {
     switch (body.action) {

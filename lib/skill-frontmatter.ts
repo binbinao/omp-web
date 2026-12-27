@@ -2,8 +2,12 @@ import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import { COLLECTION_STYLE_BLOCK, EVENT_MAPPING, EVENT_SCALAR, parseEvents } from "js-yaml";
 
 const KEY = "disable-model-invocation";
-const KEY_LINE = `(?:${KEY}|"${KEY}"|'${KEY}')[ \\t]*:`;
 const NEWLINE = "\\r\\n|\\n|\\r";
+
+/** A frontmatter key as a regex alternative, its plain and quoted spellings. */
+function keyLine(key: string): string {
+  return `(?:${key}|"${key}"|'${key}')[ \\t]*:`;
+}
 
 /** The lines a root key's value goes on over: indented deeper than the key, blank lines between. */
 function continuation(indent: string): string {
@@ -20,7 +24,7 @@ function rootIndent(head: string): string {
   const root = parseEvents(head, {})[1];
   if (!root || (root.type === EVENT_SCALAR && root.valueStart === root.valueEnd)) return "";
   if (root.type !== EVENT_MAPPING || root.style !== COLLECTION_STYLE_BLOCK) {
-    throw new Error(`Cannot edit ${KEY}: unsupported frontmatter formatting`);
+    throw new Error(`Cannot edit frontmatter: unsupported frontmatter formatting`);
   }
   const lineStart = Math.max(head.lastIndexOf("\n", root.start - 1), head.lastIndexOf("\r", root.start - 1)) + 1;
   return head.slice(lineStart, root.start);
@@ -57,47 +61,62 @@ function startsWithFrontmatterFence(content: string): boolean {
  * makes the whole file unparseable, and the skill loader then drops the skill.
  */
 export function setDisableModelInvocation(content: string, disable: boolean): string {
+  return setFrontmatterFlag(content, KEY, disable);
+}
+
+/**
+ * Toggle one frontmatter key with a surgical line edit that preserves the
+ * original YAML formatting of every other field.
+ *
+ * The key is detected by presence rather than truthiness: an explicit
+ * `key: false` must be updated in place. Prepending a second key (as a
+ * truthiness check would) creates a duplicate YAML key that makes the whole
+ * file unparseable, and the skill loader then drops the skill.
+ */
+export function setFrontmatterFlag(content: string, key: string, enable: boolean): string {
   const { frontmatter } = parseFrontmatter<Record<string, unknown>>(content);
-  const hasKey = Object.prototype.hasOwnProperty.call(frontmatter, KEY);
-  if (!disable && !hasKey) return content;
+  const hasKey = Object.prototype.hasOwnProperty.call(frontmatter, key);
+  if (!enable && !hasKey) return content;
+  const pattern = keyLine(key);
+  const fail = (why: string): never => {
+    throw new Error(`Cannot edit ${key}: ${why}`);
+  };
 
   // Only edit inside the frontmatter block, so a body line that happens to
   // document the key is never touched.
   const block = findFrontmatterBlock(content);
 
-  if (disable) {
+  if (enable) {
     if (hasKey) {
-      if (!block) throw new Error(`Cannot edit ${KEY}: unsupported frontmatter formatting`);
+      if (!block) return fail("unsupported frontmatter formatting");
       const head = content.slice(block.openingEnd, block.closingStart);
       const indent = rootIndent(head);
-      const keyLine = new RegExp(`(^|${NEWLINE})(${indent}${KEY_LINE})[^\\r\\n]*(?:${continuation(indent)})*`);
-      if (!keyLine.test(head)) throw new Error(`Cannot edit ${KEY}: unsupported frontmatter formatting`);
-      const updated = head.replace(keyLine, "$1$2 true");
+      const line = new RegExp(`(^|${NEWLINE})(${indent}${pattern})[^\\r\\n]*(?:${continuation(indent)})*`);
+      if (!line.test(head)) return fail("unsupported frontmatter formatting");
+      const updated = head.replace(line, "$1$2 true");
       return content.slice(0, block.openingEnd) + updated + content.slice(block.closingStart);
     }
     if (!block) {
-      if (startsWithFrontmatterFence(content)) {
-        throw new Error(`Cannot edit ${KEY}: unsupported frontmatter formatting`);
-      }
+      if (startsWithFrontmatterFence(content)) return fail("unsupported frontmatter formatting");
       // No frontmatter block at all — create one.
       const bom = content.startsWith("\uFEFF") ? "\uFEFF" : "";
       const body = bom ? content.slice(1) : content;
-      return `${bom}---\n${KEY}: true\n---\n${body}`;
+      return `${bom}---\n${key}: true\n---\n${body}`;
     }
     return (
       content.slice(0, block.openingEnd) +
-      `${rootIndent(content.slice(block.openingEnd, block.closingStart))}${KEY}: true${block.newline}` +
+      `${rootIndent(content.slice(block.openingEnd, block.closingStart))}${key}: true${block.newline}` +
       content.slice(block.openingEnd)
     );
   }
 
-  if (!block) throw new Error(`Cannot edit ${KEY}: unsupported frontmatter formatting`);
+  if (!block) return fail("unsupported frontmatter formatting");
   const head = content.slice(block.openingEnd, block.closingStart);
   // Keep the preceding newline, when present, and consume the key line's own
   // newline so the surrounding frontmatter retains exactly one line break.
   const indent = rootIndent(head);
-  const keyLine = new RegExp(`(^|${NEWLINE})${indent}${KEY_LINE}[^\\r\\n]*(?:${continuation(indent)})*(?:${NEWLINE}|$)`);
-  if (!keyLine.test(head)) throw new Error(`Cannot edit ${KEY}: unsupported frontmatter formatting`);
-  const updated = head.replace(keyLine, "$1");
+  const line = new RegExp(`(^|${NEWLINE})${indent}${pattern}[^\\r\\n]*(?:${continuation(indent)})*(?:${NEWLINE}|$)`);
+  if (!line.test(head)) return fail("unsupported frontmatter formatting");
+  const updated = head.replace(line, "$1");
   return content.slice(0, block.openingEnd) + updated + content.slice(block.closingStart);
 }

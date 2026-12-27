@@ -1,5 +1,20 @@
 # Settings › MCP: reads, panel and writes
 
+## omp runtime: one global file, no Code mode
+
+With `PI_WEB_AGENT_RUNTIME=omp` the panel re-points at omp's own MCP file
+(`mcpConfigAgentDir()` in `lib/omp-rpc/omp-runtime.ts`: `PI_WEB_OMP_AGENT_DIR`,
+else `resolveOmpAgentDir()`): omp loads that one global `mcp.json` and no
+project file, so `readMcpOverview()` returns an omp branch with no `project`,
+`codemode`, `toolSearchDisabled` or `hostInactive` — the Code mode pane and the
+This-project rows disappear, and the detail pane's auto-enable gate never
+applies. The routes ignore `cwd` (no allowed-roots check) and refuse a
+project-scope write or Test ("omp has no project mcp.json"). `PI_WEB_DISABLE_MCP`
+does not count (`mcpInternalsOrRefusal()`), since omp sessions connect MCP
+themselves. Everything else — the file-only reads, masking, the locked atomic
+writer, undo, add, Test and sign-in — runs against omp's file and agent dir
+exactly as it does against pi's.
+
 ## Settings › MCP reads (`lib/mcp-config-read.ts`)
 - `GET /api/mcp` reads files only: it never spawns a server, opens a connection or resolves a value, so it lists an untrusted project as safely as the global file. Nothing on its path may call `createDefaultTransport()`, `resolveConfigValueOrThrow()` / `resolveHeadersOrThrow()`, `connection.oauthSettings()` (each runs `!command` values) or `McpOAuthCredentialStore` (a read creates `mcp-auth.json` and a lock). The signed-in hint is a raw parse of `mcp-auth.json`, keyed as the SDK keys it (`mcpOAuthStoreKeys()`: `mcp__<name>|<URL>` since pi 1.0, else the record older versions kept under `String(new URL(url))`, which the first server of the URL takes over), tokens meaning `tokens.access_token`; an unreadable file leaves `signedIn` unset, not false. Unlike `mcp.json`, no byte-order mark is stripped: the SDK's store (`parseStates()`) strips none, so a file with one is unreadable to it too. `trust.json` is still read under the store's `lockSync` (a transient `trust.json.lock` directory), the Code mode preference under the settings lock.
 - Each file is read on its own, never through `loadMcpConfig()`, which skips an untrusted project's file and merges by name, hiding the global entry a project entry replaces. Parse as the SDK does (`JSON.parse` with a single leading UTF-8 BOM stripped, `{ mcpServers: {} }`, `autoEnableCodemode` a boolean); with the internals loaded each entry is checked with the SDK's `validateMcpServerConfig()`, and an invalid one is still listed with its reason. Without them (MCP off) entries are listed with `validated: false`, a leading `!` marks a command and any mention of `PI_WEB_PASSWORD` counts. A global entry is `shadowedByProject` only when the project's entry would load (the SDK skips an invalid one and keeps the global). A contract test checks that on a trusted merge the per-file reader gives exactly `loadMcpConfig()`'s servers. Beyond the validator, `refuseAsLoaderDoes()` refuses what `loadMcpConfig()` skips, in its order (global file first): a name whose namespace an earlier loaded entry has (`a-b` beside `a_b`; the later one) and, in the project file, an entry with a `url` and `auth` (a repository must not choose where a provider's token goes); `readConnectableMcpEntry()` refuses both too (409 `server-invalid`). An HTTP entry's `auth.provider` is reported as `authProvider` (it sends that pi provider's token, so `usesOAuth` is false and the Sign-in row points to Settings › Models), its `description` as written.

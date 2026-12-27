@@ -1,6 +1,7 @@
 import type { McpExposure, ResourceDiagnostic } from "@earendil-works/pi-coding-agent";
 import type { McpImportNote } from "./mcp-import-core";
 import type { SubagentProfile } from "./subagents";
+import type { AgentRuntimeKind } from "./omp-rpc/omp-runtime";
 
 export interface SubagentProfilesResponse {
   profiles: SubagentProfile[];
@@ -9,6 +10,8 @@ export interface SubagentProfilesResponse {
 export interface SubagentSettingsResponse {
   enabled: boolean;
   maxConcurrent: number;
+  /** "omp" under the omp runtime, where there is no switch or concurrency knob; pi responses omit it. */
+  runtime?: AgentRuntimeKind;
 }
 
 export interface HttpProxySettingsResponse {
@@ -109,6 +112,8 @@ export interface SkillsResponse {
   skills: SkillInfo[];
   diagnostics: ResourceDiagnostic[];
   projectResourcesLoaded: boolean;
+  /** "omp" when the response lists omp's own skills; pi responses omit it. */
+  runtime?: AgentRuntimeKind;
 }
 
 export interface SkillContentResponse {
@@ -561,7 +566,8 @@ export interface McpProjectInfo {
 
 export interface McpResponse {
   mcp: McpAvailability;
-  codemode: McpCodemodeInfo;
+  /** Absent under the omp runtime, which has no Code mode (`readMcpOverview()`'s omp branch). */
+  codemode?: McpCodemodeInfo;
   /**
    * Present when `-builtin:tool-search` (or a pattern matching it), in the
    * global or a trusted project's `extensions`, turns tool search off, so
@@ -809,7 +815,10 @@ export interface ProjectMcpListing {
  * the folder. Read from the file only, as `/api/mcp` reads it; nothing is
  * resolved or run.
  */
-export interface ProjectTrustResponse extends ProjectTrustStatus, ProjectMcpListing {}
+export interface ProjectTrustResponse extends ProjectTrustStatus, ProjectMcpListing {
+  /** "omp" under the omp runtime: always trusted, nothing listed. */
+  runtime?: AgentRuntimeKind;
+}
 
 /**
  * GET /api/project-trust when `trust.json` cannot be read (500): the listing
@@ -899,6 +908,8 @@ export interface PluginsResponse {
   totals: PluginResourceCounts;
   diagnostics: PluginDiagnostic[];
   projectResourcesLoaded: boolean;
+  /** "omp" when the response lists omp's own plugins; pi responses omit it. */
+  runtime?: AgentRuntimeKind;
 }
 
 /** One package of a bulk enable/disable; `error` means it was left as it was. */

@@ -27,6 +27,8 @@ import type {
   PluginsResponse,
   PluginToggleResult,
 } from "@/lib/api-types";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { readOmpPlugins, runOmpPluginAction, type OmpPluginAction } from "@/lib/omp-rpc/omp-plugins";
 import { errorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
@@ -479,6 +481,15 @@ async function readPlugins(cwd: string): Promise<PluginsResponse> {
 }
 
 export async function GET(req: Request) {
+  // omp's plugins are its own: one list, no project file, no allowed-roots
+  // check. The cwd the panel sends names nothing.
+  if (ompRuntimeEnabled()) {
+    try {
+      return NextResponse.json(await readOmpPlugins());
+    } catch (error) {
+      return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
+    }
+  }
   const { searchParams } = new URL(req.url);
   const cwd = searchParams.get("cwd") ?? "";
 
@@ -494,6 +505,56 @@ export async function GET(req: Request) {
 // POST /api/plugins body: { action, source?, scope?, cwd }
 // enable/disable also take { packages: [{ source, scope }] } in place of
 // source/scope and add per-package `results` to the response.
+/** The omp half of POST /api/plugins: every action through omp's own CLI, one global scope. */
+async function ompPluginPost(body: {
+  action?: PluginAction;
+  source?: string;
+  scope?: PluginScope;
+  packages?: unknown;
+}): Promise<NextResponse> {
+  try {
+    if (!body.action) return NextResponse.json({ error: "action required" }, { status: 400 });
+    // Only omp's own verbs reach its CLI; anything else (pi-only or unknown)
+    // is refused here, never handed to omp as a bare command.
+    const ompActions: ReadonlySet<string> = new Set(["install", "remove", "update", "enable", "disable"]);
+    if (!ompActions.has(body.action)) {
+      return NextResponse.json({ error: `unsupported action: ${body.action}` }, { status: 400 });
+    }
+    // The whitelist above narrowed the runtime value; the static union keeps the pi-only verbs.
+    const action = body.action as OmpPluginAction;
+    if (body.scope !== undefined && body.scope !== null && toPluginScope(body.scope) === "project") {
+      return NextResponse.json({ error: "omp plugins are global: it has no project scope" }, { status: 400 });
+    }
+    if (body.packages !== undefined) {
+      if (body.action !== "enable" && body.action !== "disable") {
+        return NextResponse.json({ error: "packages is only supported by enable and disable" }, { status: 400 });
+      }
+      const packages = readPackageList(body.packages);
+      if (!packages) {
+        return NextResponse.json({ error: "packages must be a list of { source, scope }" }, { status: 400 });
+      }
+      const results: PluginToggleResult[] = [];
+      for (const pkg of packages) {
+        const { error } = await runOmpPluginAction(action, pkg.source);
+        results.push({ source: pkg.source, scope: pkg.scope, ...(error ? { error } : {}) });
+      }
+      return NextResponse.json({ ...(await readOmpPlugins()), results } satisfies PluginsBulkResponse);
+    }
+    const source = typeof body.source === "string" ? body.source.trim() : "";
+    if (body.action !== "update" && !source) {
+      return NextResponse.json({ error: "source required" }, { status: 400 });
+    }
+    const { code, error } = await runOmpPluginAction(action, source || undefined);
+    if (code !== 0) {
+      const status = body.action === "remove" && /not installed/i.test(error) ? 404 : 400;
+      return NextResponse.json({ error }, { status });
+    }
+    return NextResponse.json(await readOmpPlugins());
+  } catch (error) {
+    return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
+  }
+}
+
 // enable-extension/disable-extension take { path, scope }: a standalone
 // extension's path as the listing reports it.
 export async function POST(req: Request) {
@@ -513,6 +574,7 @@ export async function POST(req: Request) {
       path?: unknown;
       cwd?: string;
     };
+    if (ompRuntimeEnabled()) return await ompPluginPost(body);
     if (!body.cwd) return NextResponse.json({ error: "cwd required" }, { status: 400 });
     if (!body.action) return NextResponse.json({ error: "action required" }, { status: 400 });
     const allowedRoots = await getAllowedFileRoots();

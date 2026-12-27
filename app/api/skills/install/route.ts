@@ -5,6 +5,8 @@ import { runNpx } from "@/lib/npx";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { getProjectTrustStatus } from "@/lib/project-trust";
+import { installOmpSkill } from "@/lib/omp-rpc/omp-skills";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,15 @@ export async function POST(req: Request) {
   try {
     const { package: pkg, scope, cwd } = await req.json() as { package?: string; scope?: string; cwd?: string };
     if (!pkg?.trim()) return NextResponse.json({ error: "package required" }, { status: 400 });
+
+    // omp installs from its own Skillshare registry (or a directory), no
+    // trust gate: the CLI's own errors surface as the refusal.
+    if (ompRuntimeEnabled()) {
+      const isGlobal = scope === "global";
+      const { code, error } = await installOmpSkill(pkg.trim(), isGlobal, typeof cwd === "string" && cwd ? cwd : undefined);
+      if (code !== 0) return NextResponse.json({ error: error || "Install failed" }, { status: 400 });
+      return NextResponse.json({ success: true, output: "" });
+    }
 
     const isGlobal = scope !== "project";
     if (!isGlobal) {

@@ -373,9 +373,9 @@ export function mcpEmptyDetailKey(serverCount: number, files: readonly McpConfig
  * else the first server (the project's first), else none, which shows the
  * empty state. Code mode is always there.
  */
-export function pickMcpSelection(groups: readonly McpServerGroup[], current: string | null): string | null {
+export function pickMcpSelection(groups: readonly McpServerGroup[], current: string | null, hasCodemode = true): string | null {
   const keys = groups.flatMap((group) => group.servers.map(mcpServerKey));
-  if (current === MCP_CODEMODE_SELECTION || (current !== null && keys.includes(current))) return current;
+  if ((hasCodemode && current === MCP_CODEMODE_SELECTION) || (current !== null && keys.includes(current))) return current;
   return keys[0] ?? null;
 }
 
@@ -513,7 +513,7 @@ export function mcpExposureReachNotice(
   data: Pick<McpResponse, "codemode" | "toolSearchDisabled">,
   autoEnable: McpAutoEnableCodemode,
 ): McpNoticeText | undefined {
-  if (exposure === "codemode") return mcpCodemodeReachNotice(data.codemode, autoEnable);
+  if (exposure === "codemode") return data.codemode ? mcpCodemodeReachNotice(data.codemode, autoEnable) : undefined;
   if (exposure !== "deferred" || !data.toolSearchDisabled) return undefined;
   const path = data.toolSearchDisabled.settingsPath;
   return path ? { key: "mcp.exposure.toolSearchDisabled", params: { path } } : { key: "mcp.exposure.toolSearchDisabledUnknown" };
@@ -583,6 +583,7 @@ export function mcpCodemodeProjectOverrideNotice(codemode: McpCodemodeInfo): Mcp
 
 /** The overview after a save: the stored preference, and no read error, since the file was just read. */
 export function withMcpCodemodePreference(data: McpResponse, preference: McpCodemodePreference): McpResponse {
+  if (!data.codemode) return data;
   const codemode: McpCodemodeInfo = { ...data.codemode, preference };
   delete codemode.preferenceError;
   return { ...data, codemode };
@@ -640,6 +641,7 @@ export function mcpCodemodeModeNotices(codemode: McpCodemodeInfo): McpNoticeText
 
 /** The overview after a mode save: the stored value, keeping the file and the project's own. */
 export function withMcpCodemodeMode(data: McpResponse, stored: CodemodeModeSetting): McpResponse {
+  if (!data.codemode) return data;
   const current = data.codemode.mode;
   if (!current) return data;
   const mode: McpCodemodeMode = {
@@ -652,6 +654,7 @@ export function withMcpCodemodeMode(data: McpResponse, stored: CodemodeModeSetti
 
 /** The overview after a budget save: the stored value, keeping the default, the limit and the project's own. */
 export function withMcpCodemodeInlineBudget(data: McpResponse, stored: CodemodeInlineBudgetSetting): McpResponse {
+  if (!data.codemode) return data;
   const current = data.codemode.inlineBudget;
   if (!current) return data;
   const inlineBudget: McpCodemodeInlineBudget = {
