@@ -46,7 +46,13 @@ docs/agents/mcp-settings.md). Plugins, Sub-agents and Skills went the same way, 
 under omp: `/api/project-trust` reports always-trusted with nothing listed,
 and refuses to write decisions — omp has no trust concept
 (docs/agents/settings-ui.md, "Plugins, subagents and skills under the omp
-runtime"). The last pi-only settings — steering/follow-up queue modes,
+runtime"). The session facade's `running` means a turn in progress (streaming,
+pending async work or compaction), never "the child process exists", so a
+page refresh does not leave the composer stuck; a prompt that hits the child
+mid-turn is retried as `steer`, omp's queued-message verb, instead of failing
+with a lost message. The session list carries a `runtime` marker and the
+sidebar hides Rename and Fork under omp, whose routes refuse both.
+The last pi-only settings — steering/follow-up queue modes,
 notices, the built-in tool switches, the HTTP proxy and the models.json
 editor — now hide their sections under omp (their GETs carry `runtime:
 "omp"` markers, their PUTs refuse with 409), and the Models section shows

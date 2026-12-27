@@ -22,7 +22,7 @@ import {
   type OmpCommandPlan,
 } from './command-map'
 import { OmpEventProjector, extensionUiAwaitsAnswer } from './event-projection'
-import { OmpTransport, type OmpSpawn } from './transport'
+import { OmpRpcError, OmpTransport, type OmpSpawn } from './transport'
 import {
   projectAbortQueue,
   projectAvailableCommands,
@@ -147,12 +147,17 @@ export class OmpSession {
   }
 
   get running(): boolean {
-    return this.#transport.running && !this.#closing
+    // A turn in progress, not "the child exists": the transport stays alive for
+    // the whole session, and a permanently-true flag would leave the page's
+    // state (composer, Process details) stuck after every refresh.
+    const state = this.#state;
+    if (state) return state.isStreaming === true || state.hasPendingAsyncWork === true || state.isCompacting === true;
+    return false;
   }
 
-  /** What the page calls a live session. */
+  /** What the page calls a live session: the child exists, whatever runs. */
   isAlive(): boolean {
-    return this.running
+    return this.#transport.running && !this.#closing
   }
 
   /** Whether a run is streaming right now. */
@@ -250,7 +255,19 @@ export class OmpSession {
    */
   async #sendRun(plan: Extract<OmpCommandPlan, { kind: 'rpc' }>): Promise<Record<string, unknown>> {
     const id = 'web-run-' + ++this.#runSeq
-    const ack = (await this.#rpc(plan.command, plan.params, { id })) as { agentInvoked?: boolean } | undefined
+    let ack: { agentInvoked?: boolean } | undefined
+    try {
+      ack = (await this.#rpc(plan.command, plan.params, { id })) as { agentInvoked?: boolean } | undefined
+    } catch (error) {
+      // A prompt sent while the child still finishes its turn (its own
+      // post-stream work): omp answers "already processing" and the message
+      // would be lost. Its sanctioned queueing verb is steer, so retry there.
+      if (plan.command === 'prompt' && error instanceof OmpRpcError && /already processing|currently processing/i.test(error.message)) {
+        ack = (await this.#rpc('steer', plan.params, { id })) as { agentInvoked?: boolean } | undefined
+      } else {
+        throw error
+      }
+    }
     if (ack && ack.agentInvoked === false) {
       // The prompt was answered locally (a slash command, say) and no prompt_result follows.
       this.#emitRunOutcome('completed')
@@ -458,6 +475,6 @@ export class OmpSession {
       params?: Record<string, unknown>,
       options?: { id?: string },
     ) => Promise<unknown>
-    return await send.call(this.#transport, command, params, options)
+    return send.call(this.#transport, command, params, options)
   }
 }

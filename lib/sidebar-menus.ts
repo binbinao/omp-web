@@ -96,8 +96,9 @@ export function sessionMenuItems(
   row: { context: SessionRowContext; status: SidebarFamilyStatus },
   t: Translate,
   run: (id: SessionMenuActionId, shiftKey: boolean) => void,
+  omp = false,
 ): SidebarMenuEntry[] {
-  return sessionMenuEntries(row.context, row.status).map((entry, index): SidebarMenuEntry => {
+  return sessionMenuEntries(row.context, row.status, omp).map((entry, index): SidebarMenuEntry => {
     if (entry.kind === "separator") return { type: "separator", id: `separator-${index}` };
     const label = t(SESSION_ACTION_LABEL_KEYS[entry.id]);
     return {

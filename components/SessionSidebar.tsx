@@ -747,6 +747,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   // The session list and who runs (hooks/useSessionCatalog.ts).
   const {
     allSessions, setAllSessions, loading, sessionDetailsLoaded, detailsSettled, error,
+    runtime,
     runningSessionIds, awaitingInputSessionIds, subagentsActiveSessionIds,
     loadSessions, runningObservedAtRef, serverClockRef, currentSuppressedCompletionSessionIdsRef,
   } = useSessionCatalog({
@@ -2438,7 +2439,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     const row = menuRow;
     menuTitle = sessionRowTitle(row.family.root);
     menuLabel = t("sidebar.sessionActions");
-    menuEntries = sessionMenuItems(row, t, (id, shiftKey) => runSessionAction(id, row, shiftKey));
+    menuEntries = sessionMenuItems(row, t, (id, shiftKey) => runSessionAction(id, row, shiftKey), runtime === "omp");
   } else if (menu?.kind === "group") {
     // The project as the tree has it now: pinned, unpinned, renamed or moved in another window while the menu is open.
     const project = projectByKey.get(menu.project.key) ?? menu.project;

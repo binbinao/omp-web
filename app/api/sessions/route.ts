@@ -14,6 +14,7 @@ import {
   withSubagentDisplayStatus,
 } from "@/lib/rpc-manager";
 import { startServerPerf } from "@/lib/perf";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,9 @@ export async function GET(req: Request) {
     ]);
     perf?.span("scan+projects");
     const sessions = withSubagentDisplayStatus(mergeSessionLists(persistedSessions, runtimeSessions));
+    // The sidebar reads the marker to hide what omp has no equivalent for
+    // (session Rename and Fork; the routes refuse both).
+    const runtime = ompRuntimeEnabled() ? "omp" : undefined;
     return perf?.attach(NextResponse.json(
       {
         sessions,
@@ -44,6 +48,7 @@ export async function GET(req: Request) {
         runningSessionIds: getRunningRpcSessionIds(),
         awaitingInputSessionIds: getAwaitingInputRpcSessionIds(),
         completionNotificationSuppressedSessionIds: getCompletionNotificationSuppressedRpcSessionIds(),
+        ...(runtime ? { runtime } : {}),
       },
       { headers: { "Cache-Control": "no-store" } },
     )) ?? NextResponse.json(
@@ -53,6 +58,7 @@ export async function GET(req: Request) {
         runningSessionIds: getRunningRpcSessionIds(),
         awaitingInputSessionIds: getAwaitingInputRpcSessionIds(),
         completionNotificationSuppressedSessionIds: getCompletionNotificationSuppressedRpcSessionIds(),
+        ...(runtime ? { runtime } : {}),
       },
       { headers: { "Cache-Control": "no-store" } },
     );

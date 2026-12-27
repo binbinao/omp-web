@@ -77,6 +77,8 @@ export function useSessionCatalog({ refreshKey, noteUiRevision, onSessionsLoaded
     const timer = setTimeout(() => setDetailsLate(true), FIRST_DETAILS_WAIT_MS);
     return () => clearTimeout(timer);
   }, [detailsAtOnce, loading, detailsSettled]);
+  /** The list's `runtime` marker: the sidebar hides omp-less actions with it. */
+  const [runtime, setRuntime] = useState<"pi" | "omp">("pi");
   const [runningSessionIds, setRunningSessionIds] = useState<Set<string>>(() => new Set());
   const [awaitingInputSessionIds, setAwaitingInputSessionIds] = useState<Set<string>>(() => new Set());
   // Sessions whose subagents can still report back with a run there: not done yet (#1434).
@@ -112,9 +114,11 @@ export function useSessionCatalog({ refreshKey, noteUiRevision, onSessionsLoaded
         runningSessionIds?: string[];
         awaitingInputSessionIds?: string[];
         completionNotificationSuppressedSessionIds?: string[];
+        runtime?: "omp";
       };
       if (loadId !== sessionLoadIdRef.current) return false;
       sessionListVersionRef.current = data.sessionListVersion;
+      setRuntime(data.runtime ?? "pi");
       setAllSessions(data.sessions);
       keepListedSessions(data.sessions);
       alongside?.();
@@ -303,6 +307,7 @@ export function useSessionCatalog({ refreshKey, noteUiRevision, onSessionsLoaded
 
   return {
     allSessions, setAllSessions, loading, sessionDetailsLoaded, detailsSettled, error,
+    runtime,
     runningSessionIds, awaitingInputSessionIds, subagentsActiveSessionIds,
     loadSessions,
     /** When the running sets were last observed, on this page's clock (see the sidebar's markers). */

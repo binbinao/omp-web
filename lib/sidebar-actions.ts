@@ -49,38 +49,36 @@ export type SessionMenuEntry =
 export function sessionMenuEntries(
   context: Extract<SidebarRow, { kind: "session" }>["context"],
   status: SidebarFamilyStatus,
+  omp = false,
 ): SessionMenuEntry[] {
   if (status.transient) return [];
-  const openNewTab: SessionMenuEntry = { kind: "action", id: "open-new-tab", shortcut: "T" };
-  const copyId: SessionMenuEntry = { kind: "action", id: "copy-id", shortcut: "C" };
-  if (context === "archive") {
-    return [
-      { kind: "action", id: "unarchive", shortcut: "A" },
-      { kind: "action", id: "pin", shortcut: "P" },
-      { kind: "action", id: "rename", shortcut: "R" },
-      { kind: "action", id: "fork", shortcut: "F" },
-      { kind: "action", id: "insert-into-chat", shortcut: "I" },
-      copyId,
-      openNewTab,
-      { kind: "separator" },
-      { kind: "action", id: "delete", shortcut: "D" },
-    ];
-  }
-  return [
+  // The omp runtime has no rename or fork (the routes refuse both), so the
+  // menu drops the dead items instead of erroring when one is picked.
+  const entries = (context === "archive" ? [
+    { kind: "action", id: "unarchive", shortcut: "A" },
+    { kind: "action", id: "pin", shortcut: "P" },
+    { kind: "action", id: "rename", shortcut: "R" },
+    { kind: "action", id: "fork", shortcut: "F" },
+    { kind: "action", id: "insert-into-chat", shortcut: "I" },
+    { kind: "action", id: "copy-id", shortcut: "C" },
+    { kind: "action", id: "open-new-tab", shortcut: "T" },
+    { kind: "separator" },
+    { kind: "action", id: "delete", shortcut: "D" },
+  ] : [
     { kind: "action", id: context === "pinned" ? "unpin" : "pin", shortcut: "P" },
     { kind: "action", id: "rename", shortcut: "R" },
     { kind: "action", id: "fork", shortcut: "F" },
     { kind: "action", id: status.unread ? "mark-read" : "mark-unread", shortcut: "U" },
-    // A running family would come straight back: archiving waits for the run.
     status.running
-      ? { kind: "action", id: "archive", shortcut: "A", disabledReason: "running" }
+      ? { kind: "action", id: "archive", shortcut: "A", disabledReason: "running" as const }
       : { kind: "action", id: "archive", shortcut: "A" },
     { kind: "action", id: "insert-into-chat", shortcut: "I" },
-    copyId,
-    openNewTab,
+    { kind: "action", id: "copy-id", shortcut: "C" },
+    { kind: "action", id: "open-new-tab", shortcut: "T" },
     { kind: "separator" },
     { kind: "action", id: "delete", shortcut: "D" },
-  ];
+  ]) as SessionMenuEntry[];
+  return omp ? entries.filter((entry) => !(entry.kind === "action" && (entry.id === "rename" || entry.id === "fork"))) : entries;
 }
 
 export type ProjectNameActionId = "rename-project" | "reset-project-name";
