@@ -34,7 +34,7 @@ function put(body, headers = { host: "localhost", "Content-Type": "application/j
 const ALL_OFF = { cacheMisses: false, cacheWarming: false, compactionCosts: false, reasoningDrops: false };
 
 test("switches one of pi's notices in the global settings, keeping other keys", async () => {
-  assert.deepEqual(await (await GET()).json(), { notices: ALL_OFF });
+  assert.deepEqual(await (await GET()).json(), { notices: ALL_OFF, capabilities: { write: true } });
   // Off without a settings file is pi's default already: no file appears.
   assert.deepEqual(await (await put({ key: "cacheMisses", shown: false })).json(), { notices: ALL_OFF });
   await assert.rejects(readFile(settingsPath, "utf8"), { code: "ENOENT" });
@@ -60,6 +60,7 @@ test("reads and replaces the legacy showCacheMissNotices as pi migrates it", asy
   // The legacy switch fills every key, those already in notices win.
   assert.deepEqual(await (await GET()).json(), {
     notices: { cacheMisses: true, cacheWarming: false, compactionCosts: true, reasoningDrops: true },
+    capabilities: { write: true },
   });
   await put({ key: "reasoningDrops", shown: false });
   assert.deepEqual(JSON.parse(await readFile(settingsPath, "utf8")), {

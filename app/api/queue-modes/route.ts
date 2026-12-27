@@ -1,10 +1,9 @@
-import { existsSync } from "node:fs";
 import { NextResponse } from "next/server";
-import { getGlobalSettingsPath, readGlobalSettings, updateGlobalSettings } from "@/lib/global-settings-file";
-import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { errorMessage } from "@/lib/errors";
-import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
-import { applyQueueModesToLiveSessions } from "@/lib/rpc-manager";
+import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
+import { getSettingsAdapter } from "@/lib/settings";
+import { settingsRefusalResponse } from "@/lib/settings/http";
+import { SettingsRefusal } from "@/lib/settings/types";
 
 export const dynamic = "force-dynamic";
 
@@ -16,42 +15,26 @@ export const dynamic = "force-dynamic";
 // still overrides them, as in pi. pi reads an older file's `queueMode` as
 // `steeringMode` (SettingsManager.migrateSettings) and drops it.
 
-type QueueMode = "one-at-a-time" | "all";
-type QueueModes = { steeringMode: QueueMode; followUpMode: QueueMode };
-const KEYS = ["steeringMode", "followUpMode"] as const;
-
-function queueMode(value: unknown): QueueMode {
-  return value === "all" ? "all" : "one-at-a-time";
-}
-
-async function readModes(): Promise<QueueModes> {
-  return readGlobalSettings(getGlobalSettingsPath(), (settings) => ({
-    steeringMode: queueMode("steeringMode" in settings ? settings.steeringMode : settings.queueMode),
-    followUpMode: queueMode(settings.followUpMode),
-  }));
-}
-
 function errorResponse(error: unknown) {
   return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
 }
 
 export async function GET() {
-  // The UI hides these choices under omp; the marker is what the General
-  // section reads. pi keeps its own modes in its settings.json.
-  if (ompRuntimeEnabled()) {
-    return NextResponse.json({ steeringMode: "one-at-a-time", followUpMode: "one-at-a-time", runtime: "omp" });
-  }
+  const settings = await getSettingsAdapter("queueModes");
   try {
-    return NextResponse.json(await readModes());
+    return NextResponse.json({
+      ...(await settings.read()),
+      capabilities: settings.capabilities,
+    });
   } catch (error) {
+    if (error instanceof SettingsRefusal) return settingsRefusalResponse(error);
     return errorResponse(error);
   }
 }
 
 export async function PUT(req: Request) {
-  if (ompRuntimeEnabled()) {
-    return NextResponse.json({ error: "Queue modes are pi's steering and follow-up modes; the omp runtime has none", reason: "omp-runtime" }, { status: 409 });
-  }
+  const settings = await getSettingsAdapter("queueModes");
+  if (settings.unsupportedWrite) return settingsRefusalResponse(settings.unsupportedWrite);
   if (!isApiRequestAllowed(req)) {
     return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
   }
@@ -64,34 +47,10 @@ export async function PUT(req: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  const update: Partial<QueueModes> = {};
-  for (const key of KEYS) {
-    const value = (body as Record<string, unknown> | null)?.[key];
-    if (value === undefined) continue;
-    if (value !== "one-at-a-time" && value !== "all") {
-      return NextResponse.json({ error: `${key} must be "one-at-a-time" or "all"` }, { status: 400 });
-    }
-    update[key] = value;
-  }
-  if (Object.keys(update).length === 0) {
-    return NextResponse.json({ error: "Nothing to change: give steeringMode or followUpMode" }, { status: 400 });
-  }
   try {
-    // pi's defaults with no settings file: nothing to create.
-    if (Object.values(update).includes("all") || existsSync(getGlobalSettingsPath())) {
-      await updateGlobalSettings(getGlobalSettingsPath(), (settings) => {
-        for (const key of KEYS) {
-          const mode = update[key];
-          if (mode === "all") settings[key] = "all";
-          else if (mode) delete settings[key];
-        }
-        if (update.steeringMode) delete settings.queueMode;
-      });
-    }
-    // The TUI applies its choice to the running session at once; here every open one.
-    await applyQueueModesToLiveSessions();
-    return NextResponse.json(await readModes());
+    return NextResponse.json(await settings.write(body));
   } catch (error) {
+    if (error instanceof SettingsRefusal) return settingsRefusalResponse(error);
     return errorResponse(error);
   }
 }

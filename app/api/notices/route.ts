@@ -1,12 +1,9 @@
-import { existsSync } from "node:fs";
 import { NextResponse } from "next/server";
-import { getGlobalSettingsPath, readGlobalSettings, updateGlobalSettings } from "@/lib/global-settings-file";
-import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { errorMessage } from "@/lib/errors";
-import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
-import { isRecord } from "@/lib/is-record";
-import { DEFAULT_NOTICE_SETTINGS, isNoticeSettingKey, type NoticeSettings } from "@/lib/transcript-notices";
-import { migrateNoticeSettings, noticeSettingsOf } from "@/lib/transcript-notices-server";
+import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
+import { getSettingsAdapter } from "@/lib/settings";
+import { settingsRefusalResponse } from "@/lib/settings/http";
+import { SettingsRefusal } from "@/lib/settings/types";
 
 export const dynamic = "force-dynamic";
 
@@ -16,30 +13,26 @@ export const dynamic = "force-dynamic";
 // legacy `showCacheMissNotices`. A project's .pi/settings.json still
 // overrides each key, as in pi.
 
-async function readNotices(): Promise<NoticeSettings> {
-  return readGlobalSettings(getGlobalSettingsPath(), (settings) => ({ ...DEFAULT_NOTICE_SETTINGS, ...noticeSettingsOf(settings) }));
-}
-
 function errorResponse(error: unknown) {
   return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
 }
 
 export async function GET() {
-  // The UI hides the notices section under omp; the marker is what it reads.
-  if (ompRuntimeEnabled()) {
-    return NextResponse.json({ notices: { ...DEFAULT_NOTICE_SETTINGS }, runtime: "omp" });
-  }
+  const settings = await getSettingsAdapter("notices");
   try {
-    return NextResponse.json({ notices: await readNotices() });
+    return NextResponse.json({
+      ...(await settings.read()),
+      capabilities: settings.capabilities,
+    });
   } catch (error) {
+    if (error instanceof SettingsRefusal) return settingsRefusalResponse(error);
     return errorResponse(error);
   }
 }
 
 export async function PUT(req: Request) {
-  if (ompRuntimeEnabled()) {
-    return NextResponse.json({ error: "Notices are pi's own; the omp runtime shows its own", reason: "omp-runtime" }, { status: 409 });
-  }
+  const settings = await getSettingsAdapter("notices");
+  if (settings.unsupportedWrite) return settingsRefusalResponse(settings.unsupportedWrite);
   if (!isApiRequestAllowed(req)) {
     return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
   }
@@ -52,22 +45,10 @@ export async function PUT(req: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  const { key, shown } = isRecord(body) ? body : {};
-  if (!isNoticeSettingKey(key)) {
-    return NextResponse.json({ error: "key must be one of pi's notices settings" }, { status: 400 });
-  }
-  if (typeof shown !== "boolean") {
-    return NextResponse.json({ error: "shown must be a boolean" }, { status: 400 });
-  }
   try {
-    // Off with no settings file is already pi's default: nothing to create.
-    if (!shown && !existsSync(getGlobalSettingsPath())) return NextResponse.json({ notices: { ...DEFAULT_NOTICE_SETTINGS } });
-    await updateGlobalSettings(getGlobalSettingsPath(), (settings) => {
-      migrateNoticeSettings(settings);
-      settings.notices = { ...(isRecord(settings.notices) ? settings.notices : {}), [key]: shown };
-    });
-    return NextResponse.json({ notices: await readNotices() });
+    return NextResponse.json(await settings.write(body));
   } catch (error) {
+    if (error instanceof SettingsRefusal) return settingsRefusalResponse(error);
     return errorResponse(error);
   }
 }

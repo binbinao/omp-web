@@ -42,10 +42,11 @@ const piSettings = join(home, ".pi", "agent", "settings.json");
 mkdirSync(join(home, ".pi", "agent"), { recursive: true });
 writeFileSync(piSettings, JSON.stringify({ steeringMode: "one-at-a-time" }));
 
-test("queue-modes: GET carries the omp marker, PUT refuses and leaves pi's file alone", async () => {
+test("queue-modes: GET carries the omp capability, PUT refuses and leaves pi's file alone", async () => {
   const get = await queueModes.GET();
   const body = await get.json();
-  assert.equal(body.runtime, "omp");
+  assert.equal(body.runtime, undefined);
+  assert.deepEqual(body.capabilities, { write: false });
   assert.equal(body.steeringMode, "one-at-a-time");
 
   const write = await queueModes.PUT(put("/api/queue-modes", { steeringMode: "all" }));
@@ -54,32 +55,35 @@ test("queue-modes: GET carries the omp marker, PUT refuses and leaves pi's file 
   assert.equal(JSON.parse(await (await import("node:fs/promises")).readFile(piSettings, "utf8")).steeringMode, "one-at-a-time");
 });
 
-test("notices: GET carries the marker, PUT refuses", async () => {
+test("notices: GET carries the capability, PUT refuses", async () => {
   const get = await notices.GET();
-  assert.equal((await get.json()).runtime, "omp");
+  assert.deepEqual((await get.json()).capabilities, { write: false });
   const write = await notices.PUT(post("/api/notices", { key: "cacheMisses", shown: true }));
   assert.equal(write.status, 409);
 });
 
-test("tools settings: GET carries the marker, PUT refuses", async () => {
+test("tools settings: GET carries the capability, PUT refuses", async () => {
   const get = await tools.GET();
-  assert.equal((await get.json()).runtime, "omp");
+  assert.deepEqual((await get.json()).capabilities, { write: false });
   const write = await tools.PUT(put("/api/tools/settings", { builtinTools: ["read"] }));
   assert.equal(write.status, 409);
 });
 
-test("models-config: GET carries the marker, PUT refuses", async () => {
+test("models-config: GET carries the capability, PUT refuses", async () => {
   const get = await modelsConfig.GET();
   const body = await get.json();
-  assert.equal(body.runtime, "omp");
+  assert.equal(body.runtime, undefined);
+  assert.deepEqual(body.capabilities, { configWrite: false });
   assert.deepEqual(body.providers, {});
   const write = await modelsConfig.PUT(put("/api/models-config", { providers: {} }));
   assert.equal(write.status, 409);
 });
 
-test("http-proxy: GET carries the marker, PUT refuses", async () => {
+test("http-proxy: GET carries the capability, PUT refuses", async () => {
   const get = await httpProxy.GET();
-  assert.equal((await get.json()).runtime, "omp");
+  const body = await get.json();
+  assert.equal(body.runtime, undefined);
+  assert.deepEqual(body.capabilities, { write: false });
   const write = await httpProxy.PUT(put("/api/http-proxy", { enabled: true, httpProxy: "http://127.0.0.1:9" }));
   assert.equal(write.status, 409);
 });

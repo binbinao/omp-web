@@ -92,7 +92,10 @@ export function HttpProxyForm({ label }: { label: string }) {
     .join(" ");
   const addressError = error === "proxy-required" || error === "invalid-proxy";
 
+  if (settings && settings.capabilities?.write === false) return null;
+
   return (
+    <section className="settings-general-section">
     <form onSubmit={(event) => {
       event.preventDefault();
       if (changed) void saveProxy({ enabled: true, httpProxy: address.trim() });
@@ -142,5 +145,6 @@ export function HttpProxyForm({ label }: { label: string }) {
       {sourceNote && <p id="settings-proxy-source" className="settings-general-description">{sourceNote}</p>}
       {error && <p id="settings-proxy-error" role="alert" className="settings-general-error">{t(ERROR_KEYS[error])}</p>}
     </form>
+    </section>
   );
 }

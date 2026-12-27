@@ -15,6 +15,7 @@ process.env.PI_CODING_AGENT_DIR = agentDir;
 const skillDir = join(skillsDir, "preview");
 const skillPath = join(skillDir, "SKILL.md");
 const skillContent = "---\nname: preview\ndescription: Preview skill\n---\n\n# Preview\n\n- formatted\n";
+const SKILLS_CAPABILITIES = { write: true, install: true, update: true, projectScope: true };
 await mkdir(join(skillDir, "references", "nested"), { recursive: true });
 await writeFile(skillPath, skillContent);
 const documents = {
@@ -98,32 +99,32 @@ async function assertError(response, status) {
 test("omission returns the original loaded file including frontmatter", async () => {
   const response = await getContent();
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { content: skillContent });
+  assert.deepEqual(await response.json(), { content: skillContent, capabilities: SKILLS_CAPABILITIES });
 });
 
 test("reads nested Markdown documents and treats filename characters literally", async () => {
   for (const [document, content] of Object.entries({ ...documents, "SKILL.md": skillContent })) {
     const response = await getContent(skillPath, { document });
     assert.equal(response.status, 200, document);
-    assert.deepEqual(await response.json(), { content });
+    assert.deepEqual(await response.json(), { content, capabilities: SKILLS_CAPABILITIES });
   }
   const normalized = await getContent(skillPath, { document: "./references//nested/./guide.md" });
   assert.equal(normalized.status, 200);
-  assert.deepEqual(await normalized.json(), { content: documents["references/nested/guide.md"] });
+  assert.deepEqual(await normalized.json(), { content: documents["references/nested/guide.md"], capabilities: SKILLS_CAPABILITIES });
 });
 
 test("URLSearchParams decodes transport once, never recursively", async () => {
   const base = contentUrl().toString();
   const decoded = await GET(new Request(`${base}&document=references%2Fnested%2Fguide.md`));
   assert.equal(decoded.status, 200);
-  assert.deepEqual(await decoded.json(), { content: documents["references/nested/guide.md"] });
+  assert.deepEqual(await decoded.json(), { content: documents["references/nested/guide.md"], capabilities: SKILLS_CAPABILITIES });
   for (const encoded of ["%2e%2e%2foutside.md", "%2Fetc%2Fsecret.md", "references%5Cother.md", "%00.md"]) {
     await assertError(await GET(new Request(`${base}&document=${encoded}`)), 400);
   }
   // Double encoding names an actual literal %2e%2e%2f filename, not traversal.
   const literal = await GET(new Request(`${base}&document=%252e%252e%252foutside.md`));
   assert.equal(literal.status, 200);
-  assert.deepEqual(await literal.json(), { content: documents["%2e%2e%2foutside.md"] });
+  assert.deepEqual(await literal.json(), { content: documents["%2e%2e%2foutside.md"], capabilities: SKILLS_CAPABILITIES });
 });
 
 test("rejects parent, absolute, Windows, URL, backslash and NUL paths", async () => {
@@ -163,7 +164,7 @@ test("permits contained symlinks but refuses file, directory and prefix-sibling 
   for (const document of ["inside.md", "inside-dir/other.markdown"]) {
     const response = await getContent(skillPath, { document });
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { content: documents["references/other.markdown"] });
+    assert.deepEqual(await response.json(), { content: documents["references/other.markdown"], capabilities: SKILLS_CAPABILITIES });
   }
   for (const document of ["escape.md", "escape-dir/secret.md", "prefix-dir/secret.md"]) {
     await assertError(await getContent(skillPath, { document }), 403);
@@ -173,7 +174,7 @@ test("permits contained symlinks but refuses file, directory and prefix-sibling 
 test("permits a symlink skill root without granting broader file access", async () => {
   const response = await getContent(linkedSkillPath, { document: "reference.md" });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { content: "# Linked reference\n" });
+  assert.deepEqual(await response.json(), { content: "# Linked reference\n", capabilities: SKILLS_CAPABILITIES });
   await assertError(await getContent(linkedSkillPath, { document: "escape.md" }), 403);
   assert.equal(isExistingFilePathAllowed(linkedDir, await getAllowedFileRoots()), false);
 });

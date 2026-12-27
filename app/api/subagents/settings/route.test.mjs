@@ -33,7 +33,11 @@ function request(body, contentType = "application/json") {
 test("settings route defaults off and persists both switch states", async () => {
   let response = await GET();
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { enabled: false, maxConcurrent: 10 });
+  assert.deepEqual(await response.json(), {
+    enabled: false,
+    maxConcurrent: 10,
+    capabilities: { settingsWrite: true, profilesWrite: true, projectScope: true },
+  });
 
   response = await PUT(request({ enabled: true }));
   assert.equal(response.status, 200);

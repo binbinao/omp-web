@@ -1,6 +1,7 @@
 "use client";
 
 import type { MessageKey } from "@/lib/i18n/types";
+import type { ModelsCapabilities } from "@/lib/api-types";
 import { isEnvironmentVariableLabel, LLAMA_CPP_PROVIDER_ID } from "@/lib/provider-listing";
 import { useState, useEffect, useCallback, useId, useMemo, useRef, type ButtonHTMLAttributes, type DragEvent } from "react";
 import { useBackToClose } from "@/hooks/useBackToClose";
@@ -2117,7 +2118,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, initialTar
   // Set when models.json could not be read. Saving stays disabled: the draft
   // would not contain the file's providers, and a save replaces the whole file.
   /** omp configures its own models; the panel becomes a read-only notice. */
-  const [ompRuntime, setOmpRuntime] = useState(false);
+  const [configReadOnly, setConfigReadOnly] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [savedOk, setSavedOk] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(() => initialTarget && initialTarget.type !== "add-provider"
@@ -2190,10 +2191,10 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, initialTar
 
   useEffect(() => {
     fetch("/api/models-config")
-      .then((r) => readJsonOrThrow<ModelsJson & { runtime?: "omp" }>(r))
+      .then((r) => readJsonOrThrow<ModelsJson & { capabilities?: ModelsCapabilities }>(r))
       .then((d) => {
-        if (d.runtime === "omp") {
-          setOmpRuntime(true);
+        if (d.capabilities?.configWrite === false) {
+          setConfigReadOnly(true);
           return;
         }
         const normalized = d.providers ? d : { ...d, providers: {} };
@@ -2643,7 +2644,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, initialTar
     );
   })();
 
-  if (ompRuntime) {
+  if (configReadOnly) {
     return <OmpModelsNotice embedded={embedded} cwd={cwd} onClose={onClose} />;
   }
 

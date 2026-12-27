@@ -3,14 +3,48 @@ import type { McpImportNote } from "./mcp-import-core";
 import type { SubagentProfile } from "./subagents";
 import type { AgentRuntimeKind } from "./omp-rpc/omp-runtime";
 
+/** What a Settings resource can do under the selected runtime, independent of its name. */
+export interface InertSettingsCapabilities {
+  write: boolean;
+}
+
+export interface SkillsCapabilities {
+  write: boolean;
+  install: boolean;
+  update: boolean;
+  projectScope: boolean;
+}
+
+export interface PluginsCapabilities {
+  write: boolean;
+  projectScope: boolean;
+}
+
+export interface SubagentsCapabilities {
+  settingsWrite: boolean;
+  profilesWrite: boolean;
+  projectScope: boolean;
+}
+
+export interface ModelsCapabilities {
+  configWrite: boolean;
+}
+
+export interface TrustCapabilities {
+  write: boolean;
+}
+
 export interface SubagentProfilesResponse {
   profiles: SubagentProfile[];
+  capabilities?: SubagentsCapabilities;
 }
 
 export interface SubagentSettingsResponse {
   enabled: boolean;
   maxConcurrent: number;
-  /** "omp" under the omp runtime, where there is no switch or concurrency knob; pi responses omit it. */
+  /** Present on GET responses; the settings panel reads this instead of the runtime name. */
+  capabilities?: SubagentsCapabilities;
+  /** Transitional marker for the specialized OmpAgentsPanel; remove with the panel merge. */
   runtime?: AgentRuntimeKind;
 }
 
@@ -18,8 +52,8 @@ export interface HttpProxySettingsResponse {
   enabled: boolean;
   displayAddress: string | null;
   sources: { http: string; https: string };
-  /** "omp" when the response is omp's stub; the form hides itself. */
-  runtime?: AgentRuntimeKind;
+  /** Present on GET responses; the proxy form hides itself when writing is unavailable. */
+  capabilities?: InertSettingsCapabilities;
 }
 
 /** Code mode's one choice (ADR 0006): Automatic writes nothing, Always on adds `+codemode` to the global defaultTools. */
@@ -60,8 +94,8 @@ export interface ToolSettingsResponse {
   codemodeMode: CodemodeModeSetting;
   /** The global `codemode.inlineBudget`. */
   codemodeInlineBudget: CodemodeInlineBudgetSetting;
-  /** "omp" when the response is omp's stub; the tool switches hide themselves. */
-  runtime?: AgentRuntimeKind;
+  /** Present on GET responses; the tool switches hide themselves when writing is unavailable. */
+  capabilities?: InertSettingsCapabilities;
 }
 
 export interface SkillSearchResult {
@@ -116,7 +150,8 @@ export interface SkillsResponse {
   skills: SkillInfo[];
   diagnostics: ResourceDiagnostic[];
   projectResourcesLoaded: boolean;
-  /** "omp" when the response lists omp's own skills; pi responses omit it. */
+  capabilities?: SkillsCapabilities;
+  /** Transitional marker for the specialized OmpSkillsPanel; remove with the panel merge. */
   runtime?: AgentRuntimeKind;
 }
 
@@ -820,8 +855,7 @@ export interface ProjectMcpListing {
  * resolved or run.
  */
 export interface ProjectTrustResponse extends ProjectTrustStatus, ProjectMcpListing {
-  /** "omp" under the omp runtime: always trusted, nothing listed. */
-  runtime?: AgentRuntimeKind;
+  capabilities?: TrustCapabilities;
 }
 
 /**
@@ -912,7 +946,8 @@ export interface PluginsResponse {
   totals: PluginResourceCounts;
   diagnostics: PluginDiagnostic[];
   projectResourcesLoaded: boolean;
-  /** "omp" when the response lists omp's own plugins; pi responses omit it. */
+  capabilities?: PluginsCapabilities;
+  /** Transitional marker for the specialized OmpPluginsPanel; remove with the panel merge. */
   runtime?: AgentRuntimeKind;
 }
 

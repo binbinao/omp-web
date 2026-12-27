@@ -51,11 +51,12 @@ function liveSession(cwd, alive = true) {
 }
 
 const DEFAULTS = { steeringMode: "one-at-a-time", followUpMode: "one-at-a-time" };
+const PI_GET = { ...DEFAULTS, capabilities: { write: true } };
 
 test("chooses pi's steeringMode and followUpMode in the global settings, keeping other keys", async (t) => {
   withSessions(t, []);
   await rm(settingsPath, { force: true });
-  assert.deepEqual(await (await GET()).json(), DEFAULTS);
+  assert.deepEqual(await (await GET()).json(), PI_GET);
   // pi's default without a settings file: no file appears.
   assert.deepEqual(await (await put({ steeringMode: "one-at-a-time" })).json(), DEFAULTS);
   await assert.rejects(readFile(settingsPath, "utf8"), { code: "ENOENT" });
@@ -69,7 +70,7 @@ test("chooses pi's steeringMode and followUpMode in the global settings, keeping
   // One key per choice: the other stays as it was.
   assert.deepEqual(await (await put({ followUpMode: "all" })).json(), { steeringMode: "all", followUpMode: "all" });
   assert.deepEqual(JSON.parse(await readFile(settingsPath, "utf8")), { defaultModel: "m", steeringMode: "all", followUpMode: "all" });
-  assert.deepEqual(await (await GET()).json(), { steeringMode: "all", followUpMode: "all" });
+  assert.deepEqual(await (await GET()).json(), { steeringMode: "all", followUpMode: "all", capabilities: { write: true } });
 
   // "one-at-a-time" is pi's default: the key goes.
   assert.deepEqual(await (await put({ steeringMode: "one-at-a-time" })).json(), { ...DEFAULTS, followUpMode: "all" });
@@ -80,7 +81,7 @@ test("chooses pi's steeringMode and followUpMode in the global settings, keeping
 test("reads an older file's queueMode as pi does, and drops it on a steering choice", async (t) => {
   withSessions(t, []);
   await writeFile(settingsPath, JSON.stringify({ queueMode: "all" }));
-  assert.deepEqual(await (await GET()).json(), { ...DEFAULTS, steeringMode: "all" });
+  assert.deepEqual(await (await GET()).json(), { ...DEFAULTS, steeringMode: "all", capabilities: { write: true } });
   // A follow-up choice leaves the steering key alone, migrated or not.
   await put({ followUpMode: "all" });
   assert.deepEqual(JSON.parse(await readFile(settingsPath, "utf8")), { queueMode: "all", followUpMode: "all" });

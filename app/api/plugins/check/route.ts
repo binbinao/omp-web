@@ -1,43 +1,22 @@
 import { NextResponse } from "next/server";
-import type { PluginScope } from "@/lib/api-types";
-import { cwdAccessRefusal } from "@/lib/file-access";
-import { checkPluginUpdates } from "@/lib/plugin-updates";
-import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { errorMessage } from "@/lib/errors";
+import { getSettingsAdapter } from "@/lib/settings";
+import { settingsRefusalResponse } from "@/lib/settings/http";
+import { SettingsRefusal } from "@/lib/settings/types";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
+  const settings = await getSettingsAdapter("plugins");
   try {
     const body = await req.json() as {
       cwd?: unknown;
       source?: unknown;
       scope?: unknown;
     };
-    // omp's own upgrade covers its plugins; the panel lists none as checkable.
-    if (ompRuntimeEnabled()) return NextResponse.json({ updates: [] });
-    const cwd = typeof body.cwd === "string" ? body.cwd : "";
-    const refused = await cwdAccessRefusal(cwd);
-    if (refused) return refused;
-
-    const source = typeof body.source === "string" ? body.source : undefined;
-    const scope = body.scope === "global" || body.scope === "project"
-      ? body.scope as PluginScope
-      : undefined;
-    if ((source && !scope) || (!source && scope)) {
-      return NextResponse.json({ error: "source and scope must be provided together" }, { status: 400 });
-    }
-
-    const updates = await checkPluginUpdates(cwd, source && scope ? { source, scope } : undefined);
-    if (source && scope && updates.length === 0) {
-      return NextResponse.json({ error: "Configured package not found" }, { status: 404 });
-    }
-
-    return NextResponse.json({ updates });
+    return NextResponse.json(await settings.checkUpdates(body));
   } catch (error) {
-    return NextResponse.json(
-      { error: errorMessage(error) },
-      { status: 500 },
-    );
+    if (error instanceof SettingsRefusal) return settingsRefusalResponse(error);
+    return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
   }
 }

@@ -37,7 +37,7 @@ test("reports and switches Code mode on every platform", async () => {
   await writeFile(settingsPath, JSON.stringify({ defaultModel: "m" }));
   const initial = await GET();
   assert.equal(initial.status, 200);
-  assert.deepEqual(await initial.json(), { isWindows, powerShellEnabled: false, builtinTools: DEFAULTS, codemode: "automatic", codemodeMode: { value: "on" }, codemodeInlineBudget: {} });
+  assert.deepEqual(await initial.json(), { isWindows, powerShellEnabled: false, builtinTools: DEFAULTS, codemode: "automatic", codemodeMode: { value: "on" }, codemodeInlineBudget: {}, capabilities: { write: true } });
 
   const enabled = await put({ codemode: "always" });
   assert.equal(enabled.status, 200);

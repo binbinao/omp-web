@@ -147,6 +147,7 @@ test("a folder without a project file lists no servers and says the file does no
     inherited: false,
     mcpFile: { scope: "project", path: join(fresh, ".pi", "mcp.json"), exists: false, problems: [] },
     mcpServers: [],
+    capabilities: { write: true },
   });
 });
 

@@ -1,5 +1,39 @@
 # Settings panels: plugins, skills and shared blocks
 
+## Settings adapters (`lib/settings/`)
+
+Every tree-backed settings route selects one resource adapter through
+`getSettingsAdapter(resource)` (`lib/settings/index.ts`, lazy per resource) instead of reading
+`ompRuntimeEnabled()` itself. The selector and the adapters are the only callers of
+`ompRuntimeEnabled()` / `settingsAgentDir()` for settings; `lib/omp-rpc/omp-runtime.ts` stays the
+low-level runtime selector.
+
+- `lib/settings/types.ts`: resource interfaces, `SettingsRefusal` (status / reason / extra body
+  the routes map with `settingsRefusalResponse()`), and the adapter map.
+- `lib/settings/skills.ts`, `lib/settings/plugins.ts`, `lib/settings/subagents.ts`,
+  `lib/settings/models.ts`, `lib/settings/preferences.ts`, `lib/settings/trust.ts`:
+  resource implementations (`createPi*` / `createOmp*`). The four pi-only preferences
+  (`queueModes`, `notices`, `toolSettings`, `httpProxy`) share `inertSettings(defaults, refusal)`:
+  omp reads fresh defaults and refuses every write. Omp CLI/fs functions take injectable
+  dependencies so adapter tests don't need the real CLI.
+- `lib/api-types.ts` holds the capability types every covered GET returns as `capabilities`:
+  `InertSettingsCapabilities { write }`, `SkillsCapabilities { write, install, update, projectScope }`,
+  `PluginsCapabilities { write, projectScope }`, `SubagentsCapabilities { settingsWrite, profilesWrite,
+  projectScope }`, `ModelsCapabilities { configWrite }`, `TrustCapabilities { write }`. Capability
+  values per runtime: pi writes/installs/updates all true; omp preferences `write: false`, plugins
+  `projectScope: false`, subagents `settingsWrite: false`, models `configWrite: false`, trust
+  `write: false`; skills all true.
+- Responses: `SettingsPanel` and `ModelsConfig` (plus `HttpProxyForm`) read capabilities rather
+  than the runtime name. `SkillsConfig`, `PluginsConfig` and `AgentsConfig` still select their
+  dedicated `Omp*Panel` from the transitional `runtime: "omp"` field on `GET /api/skills`,
+  `/api/plugins` and `/api/subagents/settings`; remove that marker with the panel merge.
+  `SessionSidebar`'s `runtime` comes from `/api/sessions` (rename/fork policy), not Settings.
+- `MCP` (`app/api/mcp/**`), `web-plugins` and the session/agent endpoints are deliberately
+  outside this seam; MCP's global-file / project-scope differences need their own adapter.
+- Statuses and refusal texts are preserved per resource (e.g. `subagents/settings` PUT stays 400,
+  `plugins` project scope 400, `trust` 409 `trust-not-required`); routes still keep HTTP
+  security / Content-Type / JSON validation.
+
 ## General appearance
 - The General page has one width, on `.settings-general > *` (480px): descriptions, theme tiles, sliders, switch rows and boxed rows all fill it, so both edges line up. A block takes no `max-width` or side padding of its own.
 - `components/FontSettings.tsx` offers separate interface/chat and monospace (code, tool output, terminal) font-name lists in the Fonts & layout section after Appearance, together with chat font size (which also sets the terminal's, hence its "Chat & terminal font size" label; client-platform.md) and content width; the Chat section keeps only behavior switches. Every row there has one shape: a header line (label, value, reset button in a fixed 28px column) over a full-width slider, so values and resets line up. A font row puts its family dropdown between label and value, and its slider is the weigh
@@ -18,20 +52,23 @@ t (100–600, step 100; `aria-valuetext` adds the weight's name). The dropdown i
 ## General, Models and the pi-only sections under the omp runtime
 - Under omp, General hides what omp has no equivalent for: the steering/follow-up
   queue-mode radios, the Notices section, the built-in tool switches, the
-  PowerShell switch and the HTTP proxy form. The sections' GET routes answer
-  with a `runtime: "omp"` marker (so the panel knows), and their write routes
-  refuse with 409 `reason: "omp-runtime"` — they never touch pi's settings.json.
+  PowerShell switch and the HTTP proxy form. Their GET routes return
+  `capabilities: { write: false }` through the settings adapters (and no `runtime`
+  marker), and their write routes refuse with 409 `reason: "omp-runtime"` —
+  they never touch pi's settings.json.
 - Settings › Models becomes `components/OmpModelsNotice.tsx` (the
-  `models-config` GET carries the same marker): a read-only list of the models
-  omp reports, with a note that omp configures them in its own config.yml and
-  CLI. The top-bar model picker stays the place to choose a session's model.
+  `models-config` GET carries `capabilities: { configWrite: false }`): a read-only
+  list of the models omp reports, with a note that omp configures them in its own
+  config.yml and CLI. The top-bar model picker stays the place to choose a
+  session's model.
 
 ## Plugins, subagents and skills under the omp runtime
 
-All three panels re-point at omp when `PI_WEB_AGENT_RUNTIME=omp`, detected the
-shape-driven way (`PluginsResponse.runtime` / `SubagentSettingsResponse.runtime`
-/ `SkillsResponse.runtime` are `"omp"`; the MCP panel goes by the absent
-`codemode` instead).
+The three panels still re-point at omp when `PI_WEB_AGENT_RUNTIME=omp` through the
+transitional shape marker (`PluginsResponse.runtime` / `SubagentSettingsResponse.runtime`
+/ `SkillsResponse.runtime` are `"omp"`; the MCP panel goes by the absent `codemode`
+instead). The routes and backends behind them are selected by the settings adapters;
+the marker is UI-only and goes away when the panels merge.
 
 - **Plugins** (`components/OmpPluginsPanel.tsx`): `GET /api/plugins` returns
   `readOmpPlugins()` (`lib/omp-rpc/omp-plugins.ts`) — `omp plugin list --json`

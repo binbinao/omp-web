@@ -41,12 +41,14 @@ test("reads hand edits and reports each protocol's source without exposing crede
   });
   assert.deepEqual(await (await GET()).json(), {
     enabled: false, displayAddress: null, sources: { http: "HTTP_PROXY", https: "HTTP_PROXY" },
+    capabilities: { write: true },
   });
   await writeFile(settingsPath, JSON.stringify({ httpProxy: "http://user:password@file.example:8080" }));
   const response = await GET();
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.deepEqual(await response.json(), {
     enabled: true, displayAddress: "http://file.example:8080", sources: { http: "HTTP_PROXY", https: "settings" },
+    capabilities: { write: true },
   });
   delete process.env.HTTP_PROXY;
   process.env.https_proxy = "http://https-env.example";

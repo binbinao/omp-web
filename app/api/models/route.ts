@@ -1,95 +1,13 @@
 import { existsSync } from "fs";
 import { stat } from "fs/promises";
 import { resolve } from "path";
-import { getAgentDir, type SettingsManager } from "@earendil-works/pi-coding-agent";
-import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
-import {
-  loadModelsWithCache,
-  withModelRuntimeError,
-  withSafeModelLoadFailure,
-  type ModelsData,
-} from "@/lib/models-cache";
-import { orderSelectorModels, resolveVisibleModels, selectInitialModelScope } from "@/lib/model-scope";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
-import { createSettingsManagerForCwd, getModelRuntimeForCwd } from "@/lib/model-runtime";
-import { ompModelsData, probeOmpCatalog } from "@/lib/omp-rpc/omp-catalog";
-import { ompRuntimeEnabled, ompRuntimeSettings } from "@/lib/omp-rpc/omp-runtime";
-import { providerDisplayNames, withDeferredProviderModels } from "@/lib/deferred-provider-models";
-import { inferRemovedWorktree } from "@/lib/worktree";
+import { withSafeModelLoadFailure, type ModelsData } from "@/lib/models-cache";
 import { cwdMissingBody } from "@/lib/missing-cwd";
+import { getSettingsAdapter } from "@/lib/settings";
+import { inferRemovedWorktree } from "@/lib/worktree";
 
 export const dynamic = "force-dynamic";
-
-async function loadModels(cwd: string, scopeAll = false): Promise<ModelsData> {
-  const nameMap = new Map<string, string>();
-  let modelList: { id: string; name: string; provider: string; providerName: string }[] = [];
-  let defaultModel: { provider: string; modelId: string } | null = null;
-  const thinkingLevels: Record<string, string[]> = {};
-  const thinkingLevelMaps: Record<string, Record<string, string | null>> = {};
-
-  const agentDir = getAgentDir();
-  // Gate untrusted project extensions and settings before picking or building
-  // a ModelRuntime (`createSettingsManagerForCwd`, `getModelRuntimeForCwd`).
-  const settings: SettingsManager = createSettingsManagerForCwd(cwd, agentDir);
-  const modelRuntime = await getModelRuntimeForCwd(cwd, settings, agentDir);
-  const modelError = modelRuntime.getError();
-  const providerNames = providerDisplayNames(modelRuntime);
-  // `enabledModels` supports globs and fuzzy patterns, so resolve it the same
-  // way the CLI does instead of comparing pattern strings literally (#307).
-  const scope = await resolveVisibleModels(
-    withDeferredProviderModels(modelRuntime),
-    scopeAll ? undefined : settings.getEnabledModels(),
-  );
-  const { visible, thinkingLevelPins, warnings } = scope;
-  modelList = orderSelectorModels(scope).map((m) => ({
-    id: m.id,
-    name: m.name,
-    provider: m.provider,
-    // The selector groups by provider id, but labels the group with its display
-    // name; models.json providers get theirs from `name` too.
-    providerName: providerNames.get(m.provider) ?? m.provider,
-    input: m.input,
-  }));
-  for (const m of visible) {
-    const key = `${m.provider}:${m.id}`;
-    nameMap.set(key, m.name);
-    thinkingLevels[key] = getSupportedThinkingLevels(m);
-    if (m.thinkingLevelMap) thinkingLevelMaps[key] = m.thinkingLevelMap;
-  }
-
-  const defaultProvider = settings.getDefaultProvider();
-  const defaultModelId = settings.getDefaultModel();
-  const initial = selectInitialModelScope(scope, {
-    ...(defaultProvider && defaultModelId
-      ? { defaultModel: { provider: defaultProvider, modelId: defaultModelId } }
-      : {}),
-  });
-  if (initial.model) {
-    defaultModel = { provider: initial.model.provider, modelId: initial.model.id };
-  }
-  const defaultThinkingLevel = initial.thinkingLevel
-    ?? (initial.model
-      ? settings.getModelThinkingLevel(initial.model.provider, initial.model.id)
-      : undefined)
-    ?? settings.getDefaultThinkingLevel()
-    ?? null;
-
-  return withModelRuntimeError(
-    {
-      models: Object.fromEntries(nameMap),
-      modelList,
-      defaultModel,
-      defaultThinkingLevel,
-      savedDefaultThinkingLevel: settings.getDefaultThinkingLevel() ?? null,
-      thinkingLevels,
-      thinkingLevelMaps,
-      thinkingLevelPins,
-      ...(warnings.length > 0 ? { modelScopeWarnings: warnings } : {}),
-      isScoped: scopeAll ? false : scope.scopedModels.length > 0,
-    },
-    modelError,
-  );
-}
 
 const EMPTY_MODELS: ModelsData = {
   models: {},
@@ -102,14 +20,6 @@ const EMPTY_MODELS: ModelsData = {
   thinkingLevelPins: {},
   isScoped: false,
 };
-
-/**
- * The model list for the omp runtime: a throwaway child reads omp's own catalog and ends, saving no
- * session, and `ompModelsData()` projects it onto the shape above (lib/omp-rpc/omp-catalog.ts).
- */
-async function loadOmpModels(cwd: string): Promise<ModelsData> {
-  return ompModelsData(await probeOmpCatalog({ cwd, ...ompRuntimeSettings() }));
-}
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -142,15 +52,20 @@ export async function GET(req: Request) {
     return Response.json({ error: "Access denied" }, { status: 403 });
   }
 
+  const settings = await getSettingsAdapter("models");
   try {
-    const cacheKey = scopeAll ? `${cwd}#all` : cwd;
     // pi's settings and `enabledModels` scope belong to pi's own runtime; an omp session is asked
     // what it can run instead, and answers from its config.
-    const data = await loadModelsWithCache(cacheKey, () =>
-      ompRuntimeEnabled() ? loadOmpModels(cwd) : loadModels(cwd, scopeAll));
-    return Response.json(missingCwd ? { ...data, missingCwd } : data);
+    const data = await settings.listModels({ cwd, scopeAll });
+    return Response.json({
+      ...(missingCwd ? { ...data, missingCwd } : data),
+      capabilities: settings.capabilities,
+    });
   } catch {
     const data = withSafeModelLoadFailure(EMPTY_MODELS);
-    return Response.json(missingCwd ? { ...data, missingCwd } : data);
+    return Response.json({
+      ...(missingCwd ? { ...data, missingCwd } : data),
+      capabilities: settings.capabilities,
+    });
   }
 }

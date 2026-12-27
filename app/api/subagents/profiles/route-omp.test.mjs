@@ -130,7 +130,12 @@ test("DELETE removes the task agent file", async () => {
 test("the settings route reports the omp runtime and refuses writes", async () => {
   const get = await call(settings.GET, url("/api/subagents/settings"));
   assert.equal(get.status, 200);
-  assert.deepEqual(get.body, { enabled: true, maxConcurrent: 10, runtime: "omp" });
+  assert.deepEqual(get.body, {
+    enabled: true,
+    maxConcurrent: 10,
+    runtime: "omp",
+    capabilities: { settingsWrite: false, profilesWrite: true, projectScope: true },
+  });
 
   const put = await call(settings.PUT, url("/api/subagents/settings"), "PUT", { maxConcurrent: 5 });
   assert.equal(put.status, 400);

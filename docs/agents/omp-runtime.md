@@ -9,7 +9,10 @@ shared `SessionWrapper` shape `lib/rpc-manager.ts` registers), `lib/omp-rpc/even
 and `lib/omp-rpc/state-projection.ts` (omp frames and state in pi-web's shapes),
 `lib/omp-rpc/command-map.ts` (browser command, or refusal), `lib/omp-rpc/omp-runtime.ts` (which
 runtime and where), `lib/omp-rpc/omp-catalog.ts` (omp's own model catalogue for `/api/models`),
-and the omp branch of `startRpcSession` in `lib/rpc-manager.ts`.
+`lib/settings/` (the one selector and pi/omp adapters for settings resources, `/api/models` and
+`/api/project-trust`), and the omp branch of `startRpcSession` in `lib/rpc-manager.ts`. The
+remaining direct `ompRuntimeEnabled()` callers are session policy (rename / fork / auto-name /
+`set_tools`), MCP (its own file scope) and `web-plugins` (pi session cards).
 
 ## Session interface (`lib/session-wrapper.ts`)
 

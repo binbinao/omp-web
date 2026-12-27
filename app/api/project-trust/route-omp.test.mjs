@@ -37,7 +37,8 @@ test("GET reports always-trusted under the omp runtime", async () => {
   assert.equal(body.requiresTrust, false);
   assert.equal(body.trusted, true);
   assert.equal(body.decision, true);
-  assert.equal(body.runtime, "omp");
+  assert.equal(body.runtime, undefined);
+  assert.deepEqual(body.capabilities, { write: false });
   assert.deepEqual(body.mcpServers, []);
 });
 

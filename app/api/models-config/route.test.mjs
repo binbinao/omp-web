@@ -31,6 +31,12 @@ function put(body) {
   });
 }
 
+async function getBody() {
+  const body = await (await GET()).json();
+  delete body.capabilities;
+  return body;
+}
+
 test("a models.json with a syntax error is reported instead of read as empty, and a save cannot replace it", async () => {
   const original = '{ "providers": { "acme": { "models": [ } } }';
   await writeFile(modelsPath, original);
@@ -50,7 +56,10 @@ test("a commented models.json loads with its providers", async () => {
 
   const response = await GET();
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { providers: { acme: { models: [{ id: "a" }] } } });
+  assert.deepEqual(await response.json(), {
+    providers: { acme: { models: [{ id: "a" }] } },
+    capabilities: { configWrite: true },
+  });
 });
 
 test("invalid context overrides are rejected without changing the saved configuration", async () => {
@@ -60,7 +69,7 @@ test("invalid context overrides are rejected without changing the saved configur
   invalid.providers["openai-codex"].modelOverrides["gpt-6-astra"].contextWindow = 0;
   const response = await PUT(put(invalid));
   assert.equal(response.status, 400);
-  assert.deepEqual(await (await GET()).json(), config);
+  assert.deepEqual(await getBody(), config);
 });
 
 test("saved login-model context overrides reach the SDK; resetting restores the catalog without changing credentials", async () => {
@@ -71,7 +80,7 @@ test("saved login-model context overrides reach the SDK; resetting restores the 
   const options = { authPath, modelsPath, modelsStorePath: join(testAgentDir, "models-store.json"), refreshOnCreate: false };
   const config = { providers: { "openai-codex": { modelOverrides: { "gpt-6-astra": { contextWindow: "500000", maxTokens: 128000 } } } } };
   assert.equal((await PUT(put(config))).status, 200);
-  const saved = await (await GET()).json();
+  const saved = await getBody();
   assert.equal(saved.providers["openai-codex"].modelOverrides["gpt-6-astra"].contextWindow, 500000);
   const runtime = await ModelRuntime.create(options);
   assert.equal(runtime.getModel("openai-codex", "gpt-6-astra").contextWindow, 500000);
@@ -99,7 +108,7 @@ test("a hand-edited override pi accepts does not block saving an unrelated provi
   edited.providers.relay.models.push({ id: "b" });
   const response = await PUT(put(edited));
   assert.equal(response.status, 200);
-  assert.deepEqual(await (await GET()).json(), edited);
+  assert.deepEqual(await getBody(), edited);
 });
 
 test("model-level endpoints round-trip through Save, override only that model, and can return to inheritance", async () => {
@@ -113,7 +122,7 @@ test("model-level endpoints round-trip through Save, override only that model, a
   } } };
   const options = { authPath: join(testAgentDir, "auth.json"), modelsPath, modelsStorePath: join(testAgentDir, "models-store.json"), refreshOnCreate: false };
   assert.equal((await PUT(put(config))).status, 200);
-  assert.deepEqual(await (await GET()).json(), config);
+  assert.deepEqual(await getBody(), config);
   const runtime = await ModelRuntime.create(options);
   assert.equal(runtime.getError(), undefined);
   assert.equal(runtime.getModel("relay", "one").baseUrl, "https://synthetic.invalid/v1");
@@ -121,7 +130,7 @@ test("model-level endpoints round-trip through Save, override only that model, a
   assert.equal(runtime.getModel("relay", "two").api, "anthropic-messages");
   delete config.providers.relay.models[0].baseUrl;
   assert.equal((await PUT(put(config))).status, 200);
-  assert.deepEqual(await (await GET()).json(), config);
+  assert.deepEqual(await getBody(), config);
   const reset = await ModelRuntime.create(options);
   assert.equal(reset.getModel("relay", "one").baseUrl, "https://synthetic.invalid");
   assert.equal(reset.getModel("relay", "one").api, "openai-responses");
@@ -143,7 +152,7 @@ test("a provider entry pi would not load is refused, and deleting it lets Save t
 
   delete edited.providers["new-provider"];
   assert.equal((await PUT(put(edited))).status, 200);
-  assert.deepEqual(await (await GET()).json(), edited);
+  assert.deepEqual(await getBody(), edited);
 });
 
 test("a model's sampling params round-trip through Save into pi's model, keeping its other fields (#2007)", async () => {
@@ -159,7 +168,7 @@ test("a model's sampling params round-trip through Save into pi's model, keeping
     }],
   } } };
   assert.equal((await PUT(put(config))).status, 200);
-  assert.deepEqual(await (await GET()).json(), config);
+  assert.deepEqual(await getBody(), config);
   const runtime = await ModelRuntime.create(options);
   assert.equal(runtime.getError(), undefined);
   const model = runtime.getModel("relay", "qwen-thinking");
@@ -169,7 +178,7 @@ test("a model's sampling params round-trip through Save into pi's model, keeping
 
   delete config.providers.relay.models[0].samplingParams;
   assert.equal((await PUT(put(config))).status, 200);
-  assert.deepEqual(await (await GET()).json(), config);
+  assert.deepEqual(await getBody(), config);
 });
 
 test("sampling params pi would refuse are refused without changing the file, as pi's loader does (#2007)", async () => {
@@ -201,7 +210,7 @@ test("a symlinked models.json keeps its link: Save writes through it to its targ
 
   const draft = { providers: { relay: { models: [{ id: "a" }, { id: "b" }] } } };
   assert.equal((await PUT(put(draft))).status, 200);
-  assert.deepEqual(await (await GET()).json(), draft);
+  assert.deepEqual(await getBody(), draft);
   assert.equal((await lstat(modelsPath)).isSymbolicLink(), true);
   assert.deepEqual(JSON.parse(await readFile(targetPath, "utf8")), draft);
 });
