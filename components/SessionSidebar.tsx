@@ -1,6 +1,7 @@
 "use client";
 
 import type { MessageKey } from "@/lib/i18n/types";
+import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import { useEffect, useImperativeHandle, useLayoutEffect, useState, useCallback, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, type RefObject, type UIEvent as ReactUIEvent } from "react";
 import type { SessionInfo } from "@/lib/types";
 import { listSessionFamilies, type SessionFamily, isHiddenRelation } from "@/lib/session-family";
@@ -289,7 +290,7 @@ interface Props {
   hiddenFinishedSessionIds?: Set<string>;
   onRunningSessionIdsChange?: (ids: Set<string>) => void;
   onSessionsChange?: (sessions: SessionInfo[]) => void;
-  onRuntimeChange?: (runtime: "pi" | "omp") => void;
+  onRuntimeChange?: (runtime: AgentRuntimeKind) => void;
   /**
    * Whether the sidebar is on screen (`sidebarOpen` in AppShell). A closed one
    * still mounts everything — its rows and the file explorer keep their state for

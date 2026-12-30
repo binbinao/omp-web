@@ -13,7 +13,10 @@ runtime and where), `lib/omp-rpc/omp-catalog.ts` (omp's own model catalogue for 
 `lib/settings/` (the one selector and pi/omp adapters for settings resources, `/api/models` and
 `/api/project-trust`), and the omp branch of `startRpcSession` in `lib/rpc-manager.ts`. The
 remaining direct `ompRuntimeEnabled()` callers are session policy (rename / fork / auto-name /
-`set_tools`), MCP (its own file scope) and `web-plugins` (pi session cards).
+`set_tools`), MCP (its own file scope), `web-plugins` (pi session cards), and the pi-only
+`app/api/auth/*`, `app/api/models/default`, `app/api/models/enabled`, `app/api/models/refresh` and
+`app/api/provider-usage/query` routes (guarded with a 409 `omp-runtime` refusal via
+`ompRuntimeRefusal()` in `lib/settings/http.ts`).
 
 ## Session interface (`lib/session-wrapper.ts`)
 

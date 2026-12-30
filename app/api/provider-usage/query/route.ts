@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { isProviderUsageId, queryProviderUsage } from "@/lib/provider-usage";
 import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { ompRuntimeRefusal } from "@/lib/settings/http";
 
 export const dynamic = "force-dynamic";
 
@@ -9,10 +10,7 @@ export async function POST(request: Request) {
   if (!isApiRequestAllowed(request)) return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
   if (!hasJsonContentType(request)) return NextResponse.json({ error: "Content-Type must be application/json" }, { status: 415 });
   if (ompRuntimeEnabled()) {
-    return NextResponse.json(
-      { error: "Provider usage queries use pi's auth.json and are unavailable under omp", reason: "omp-runtime" },
-      { status: 409 },
-    );
+    return ompRuntimeRefusal("Provider usage queries use pi's auth.json and are unavailable under omp");
   }
 
   let body: { providerId?: unknown };

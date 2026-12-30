@@ -252,7 +252,6 @@ export class OmpAgentSessionWrapper implements SessionWrapper {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = new Promise<boolean>((resolve) => {
       timer = setTimeout(() => resolve(false), timeoutMs);
-      timer.unref?.();
     });
     return Promise.race([this.#disposed.then(() => true), timedOut]).finally(() => clearTimeout(timer));
   }

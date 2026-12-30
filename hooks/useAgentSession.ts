@@ -1,6 +1,7 @@
 "use client";
 
 import type { AgentWireEvent } from "@/lib/agent-events";
+import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import { useExtensionUi, type ExtensionUiDialogRequest } from "./useExtensionUi";
 import { useNoticeQueue } from "./useNoticeQueue";
 import { useSessionEventStream, type EventStreamGraceCheck } from "./useSessionEventStream";
@@ -240,7 +241,7 @@ export interface UseAgentSessionOptions {
   onNewSessionChoicesChange?: (choices: NewSessionChoices) => void;
   /** The page's translator, for the notices the hook writes itself. */
   t: Translate;
-  runtime?: "pi" | "omp";
+  runtime?: AgentRuntimeKind;
 }
 
 // Session id -> user entry being edited. ChatWindow remounts per session, so a

@@ -21,8 +21,8 @@ test("OmpPluginsPanel wires openDetail() on Add button and item click for mobile
   assert.match(pluginsPanel, /<ConfigSidebarItem[\s\S]*?onClick=\{\(\) => \{[\s\S]*?openDetail\(\);[\s\S]*?\}\}>/);
 });
 
-test("SkillsConfig passes onReloaded to OmpSkillsPanel", () => {
-  assert.match(skillsConfig, /<OmpSkillsPanel[^>]*onReloaded=\{onReloaded\}/);
+test("SkillsConfig renders OmpSkillsPanel without pi-only sessionId or onReloaded props", () => {
+  assert.match(skillsConfig, /<OmpSkillsPanel embedded=\{embedded\} cwd=\{cwd\} onClose=\{onClose\} \/>/);
 });
 
 test("OmpModelsNotice uses composite React key providerName:id", () => {
@@ -41,7 +41,7 @@ const { OmpAgentsPanel } = await jiti.import("./OmpAgentsPanel.tsx");
 const { OmpPluginsPanel } = await jiti.import("./OmpPluginsPanel.tsx");
 
 test("OmpSkillsPanel, OmpAgentsPanel, and OmpPluginsPanel do not render unsupported reload triggers", () => {
-  const props = { cwd: "/project", sessionId: "s1", onClose: () => {} };
+  const props = { embedded: false, cwd: "/project", onClose: () => {} };
   for (const [name, Component] of [
     ["OmpSkillsPanel", OmpSkillsPanel],
     ["OmpAgentsPanel", OmpAgentsPanel],

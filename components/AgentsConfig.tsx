@@ -479,9 +479,7 @@ export function AgentsConfig({
       <OmpAgentsPanel
         embedded={embedded}
         cwd={cwd}
-        sessionId={sessionId}
         onClose={onClose}
-        onReloaded={onReloaded}
         onDirtyChange={onDirtyChange}
       />
     );

@@ -1,6 +1,7 @@
 "use client";
 
 import type { MessageKey } from "@/lib/i18n/types";
+import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import React, {
   memo,
   useRef,
@@ -152,7 +153,7 @@ interface Props {
   onRecallQueue?: () => void;
   slashCommands?: SlashCommandInfo[];
   slashCommandsLoading?: boolean;
-  runtime?: "pi" | "omp";
+  runtime?: AgentRuntimeKind;
   /**
    * An extension's dialog or panel is open over the chat. Its layer sits under the composer's
    * menus, so the history, `/` and `@` menus hide meanwhile and come back once it closes: typing

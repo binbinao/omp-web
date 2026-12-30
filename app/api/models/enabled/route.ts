@@ -28,14 +28,12 @@ import { withDeferredProviderModels } from "@/lib/deferred-provider-models";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
 import { invalidateModelsCache } from "@/lib/models-cache";
 import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { ompRuntimeRefusal } from "@/lib/settings/http";
 
 export const dynamic = "force-dynamic";
 
 function ompEnabledModelsRefusal() {
-  return Response.json(
-    { error: "Enabled models are managed by omp itself; this endpoint writes pi's settings.json only", reason: "omp-runtime" },
-    { status: 409 },
-  );
+  return ompRuntimeRefusal("Enabled models are managed by omp itself; this endpoint writes pi's settings.json only");
 }
 
 interface RequestContext {

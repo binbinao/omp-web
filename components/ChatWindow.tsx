@@ -1,5 +1,6 @@
 "use client";
 import type { Translate } from "@/lib/i18n/types";
+import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import { registerAbortHandler } from "@/hooks/useKeyboardShortcuts";
 import { getSideChatHistoryState, isHiddenRelation, SIDE_BOUNDARY_MESSAGE_TYPE } from "@/lib/session-family";
 import Image from "next/image";
@@ -158,7 +159,7 @@ interface Props {
   unlockAudio?: () => void;
   /** Keeps the completion sound's audio running until the returned release is called. */
   holdAudio?: () => () => void;
-  runtime?: "pi" | "omp";
+  runtime?: AgentRuntimeKind;
 }
 const CHAT_MINIMAP_WIDTH = 36;
 const CHAT_COLUMN_PADDING = 16;

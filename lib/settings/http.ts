@@ -8,3 +8,8 @@ export function settingsRefusalResponse(error: SettingsRefusal): NextResponse {
     { status: error.status },
   );
 }
+
+/** Shared 409 refusal for pi-only routes when the omp runtime is active. */
+export function ompRuntimeRefusal(message: string): NextResponse {
+  return NextResponse.json({ error: message, reason: "omp-runtime" }, { status: 409 });
+}

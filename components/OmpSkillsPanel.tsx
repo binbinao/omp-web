@@ -57,9 +57,7 @@ export function OmpSkillsPanel({
 }: {
   embedded: boolean;
   cwd: string;
-  sessionId?: string | null;
   onClose: () => void;
-  onReloaded?: () => void;
 }) {
   const { t } = useI18n();
   const { openDetail } = useConfigDetailNavigation();

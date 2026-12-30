@@ -42,9 +42,7 @@ export function OmpPluginsPanel({
 }: {
   embedded: boolean;
   cwd: string;
-  sessionId?: string | null;
   onClose: () => void;
-  onReloaded?: () => void;
 }) {
   const { t } = useI18n();
   const { openDetail } = useConfigDetailNavigation();
@@ -132,7 +130,6 @@ export function OmpPluginsPanel({
   const extensions = data?.standaloneExtensions ?? [];
   const diagnostics = data?.diagnostics ?? [];
   const selectedPkg = packages.find((pkg) => packageKey(pkg) === selected);
-  const anyBusy = busyKey !== null;
 
   return (
     <ConfigPanelShell embedded={embedded} title={t("common.plugins")} subtitle={shortenPath(cwd)} closeLabel={t("i18n.close")} onClose={onClose}>

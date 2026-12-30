@@ -6,16 +6,14 @@ import { getModelRuntimeWithExtensions } from "@/lib/model-runtime";
 import { refreshModelCatalogs } from "@/lib/model-catalog-refresh";
 import { hasAvailableModel, saveProviderDefaultAfterAuth } from "@/lib/provider-default-model";
 import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { ompRuntimeRefusal } from "@/lib/settings/http";
 
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ provider: string }> };
 
 function ompAuthRefusal() {
-  return NextResponse.json(
-    { error: "Provider credentials are managed by omp itself; this endpoint writes pi's auth.json only", reason: "omp-runtime" },
-    { status: 409 },
-  );
+  return ompRuntimeRefusal("Provider credentials are managed by omp itself; this endpoint writes pi's auth.json only");
 }
 
 // llama.cpp takes the router URL and an optional key through its own login.

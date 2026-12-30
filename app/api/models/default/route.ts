@@ -15,6 +15,7 @@ import { createSettingsManagerForCwd, getModelRuntimeForCwd } from "@/lib/model-
 import { isThinkingLevel } from "@/lib/thinking-levels";
 import { errorMessage } from "@/lib/errors";
 import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { ompRuntimeRefusal } from "@/lib/settings/http";
 
 export const dynamic = "force-dynamic";
 
@@ -49,10 +50,7 @@ function parseEdit(body: DefaultPreferencesRequest): DefaultPreferencesEdit | nu
  */
 export async function PUT(req: Request) {
   if (ompRuntimeEnabled()) {
-    return Response.json(
-      { error: "Default model and thinking level are managed by omp itself; this endpoint writes pi's settings.json only", reason: "omp-runtime" },
-      { status: 409 },
-    );
+    return ompRuntimeRefusal("Default model and thinking level are managed by omp itself; this endpoint writes pi's settings.json only");
   }
   let body: DefaultPreferencesRequest;
   try {

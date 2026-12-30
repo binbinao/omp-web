@@ -1,5 +1,6 @@
 import type { MessageKey, Translate } from "@/lib/i18n/types";
 import type { SlashCommandInfo } from "@/hooks/useAgentSession";
+import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import { isBareMcpCommand, isBuiltinMcpCommand } from "@/lib/mcp-command";
 
 // The composer's slash commands: pi-web's built-ins and when they run, and the
@@ -35,19 +36,19 @@ export const BUILTIN_SLASH_COMMANDS: BuiltinSlashCommand[] = [
 
 const OMP_UNSUPPORTED_BUILTIN_COMMANDS = new Set(["clone", "side", "reload"]);
 
-export function builtinSlashCommands(runtime: "pi" | "omp" = "pi"): BuiltinSlashCommand[] {
+export function builtinSlashCommands(runtime: AgentRuntimeKind = "pi"): BuiltinSlashCommand[] {
   return runtime === "omp"
     ? BUILTIN_SLASH_COMMANDS.filter((command) => !OMP_UNSUPPORTED_BUILTIN_COMMANDS.has(command.name))
     : BUILTIN_SLASH_COMMANDS;
 }
 
-export function getBuiltinSlashCommand(message: string, runtime: "pi" | "omp" = "pi"): BuiltinSlashCommand | undefined {
+export function getBuiltinSlashCommand(message: string, runtime: AgentRuntimeKind = "pi"): BuiltinSlashCommand | undefined {
   const match = message.trim().match(/^\/([^\s]+)(?:\s|$)/);
   if (!match) return undefined;
   return builtinSlashCommands(runtime).find((command) => command.name === match[1]);
 }
 
-export function canRunBuiltinSlashCommandWhileStreaming(message: string, runtime: "pi" | "omp" = "pi"): boolean {
+export function canRunBuiltinSlashCommandWhileStreaming(message: string, runtime: AgentRuntimeKind = "pi"): boolean {
   return getBuiltinSlashCommand(message, runtime)?.availableWhileStreaming === true;
 }
 
@@ -57,7 +58,7 @@ export function canRunBuiltinSlashCommandWhileStreaming(message: string, runtime
  * Settings › MCP when pi's built-in MCP extension owns it (useAgentSession)
  * and is otherwise sent as before.
  */
-export function offersBuiltinSlashCommandWhileStreaming(message: string, runtime: "pi" | "omp" = "pi"): boolean {
+export function offersBuiltinSlashCommandWhileStreaming(message: string, runtime: AgentRuntimeKind = "pi"): boolean {
   return canRunBuiltinSlashCommandWhileStreaming(message, runtime) || isBareMcpCommand(message);
 }
 

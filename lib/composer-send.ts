@@ -1,4 +1,5 @@
 import type { BuiltinSlashCommandResult } from "@/hooks/useAgentSession";
+import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import type { AttachedImage } from "./composer-images";
 import { canRunBuiltinSlashCommandWhileStreaming, offersBuiltinSlashCommandWhileStreaming } from "./composer-slash-commands";
 import { isBareMcpCommand } from "./mcp-command";
@@ -98,7 +99,7 @@ interface ComposerDraft {
 
 export interface SendComposer extends ComposerDraft {
   isStreaming: boolean;
-  runtime?: "pi" | "omp";
+  runtime?: AgentRuntimeKind;
   onSend: (message: string, images?: AttachedImage[]) => void;
 }
 
@@ -122,7 +123,7 @@ export async function sendDraft(composer: SendComposer): Promise<void> {
 export interface QueueComposer extends ComposerDraft {
   /** An extension asked something the person has not answered yet. */
   awaitsAnswer: boolean;
-  runtime?: "pi" | "omp";
+  runtime?: AgentRuntimeKind;
   onBuiltinCommand?: (message: string) => Promise<BuiltinSlashCommandResult>;
   onPromptWithStreamingBehavior?: (message: string, behavior: "steer" | "followUp", images?: AttachedImage[]) => void;
   onSteer?: (message: string, images?: AttachedImage[]) => void;

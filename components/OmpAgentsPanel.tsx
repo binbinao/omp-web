@@ -58,9 +58,7 @@ export function OmpAgentsPanel({
 }: {
   embedded: boolean;
   cwd: string;
-  sessionId?: string | null;
   onClose: () => void;
-  onReloaded?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t } = useI18n();

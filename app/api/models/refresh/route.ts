@@ -1,5 +1,6 @@
 import { shareModelCatalogRefresh } from "@/lib/model-catalog-refresh";
 import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { ompRuntimeRefusal } from "@/lib/settings/http";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +17,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: Request) {
   if (ompRuntimeEnabled()) {
-    return Response.json(
-      { error: "Model catalogs are managed by omp itself; this endpoint refreshes pi's catalog only", reason: "omp-runtime" },
-      { status: 409 },
-    );
+    return ompRuntimeRefusal("Model catalogs are managed by omp itself; this endpoint refreshes pi's catalog only");
   }
   let provider: string | undefined;
   try {
