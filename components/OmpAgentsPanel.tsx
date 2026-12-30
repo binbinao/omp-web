@@ -111,6 +111,14 @@ export function OmpAgentsPanel({
     void load();
   }, [load]);
 
+  const selected = profiles.find((profile) => profileKey(profile) === selectedKey);
+
+  useEffect(() => {
+    if (!creating && selected && !dirty) {
+      setDraft(draftOf(selected));
+    }
+  }, [creating, selected, dirty]);
+
   const selectProfile = (profile: SubagentProfile) => {
     if (dirty) return;
     setCreating(false);
@@ -134,7 +142,7 @@ export function OmpAgentsPanel({
     const name = draft.name.trim();
     if (!name) return;
     const scope: "project" | "global" = creating ? createScope : (selected?.scope === "global" ? "global" : "project");
-    if (profiles.some((profile) => profile.scope === scope && profile.name === name && profileKey(profile) !== selectedKey)) {
+    if (profiles.some((profile) => profile.scope === scope && profile.name === name && (creating || profileKey(profile) !== selectedKey))) {
       setActionError(t("agents.duplicate"));
       return;
     }
@@ -187,8 +195,11 @@ export function OmpAgentsPanel({
       });
       const data = (await response.json()) as { ok?: boolean; error?: string };
       if (!response.ok || data.ok !== true) throw new Error(data.error || `HTTP ${response.status}`);
-      setProfiles((current) => current.filter((item) => profileKey(item) !== profileKey(profile)));
-      setSelectedKey((current) => (current === profileKey(profile) ? null : current));
+      const remaining = profiles.filter((item) => profileKey(item) !== profileKey(profile));
+      const next = remaining[0] ?? null;
+      setProfiles(remaining);
+      setSelectedKey(next ? profileKey(next) : null);
+      setDraft(next ? draftOf(next) : { name: "", description: "", tools: "", systemPrompt: "" });
       setDirty(false);
       setActionMessage(t("i18n.deletedFile"));
     } catch (cause) {
@@ -233,7 +244,6 @@ export function OmpAgentsPanel({
     }
   };
 
-  const selected = profiles.find((profile) => profileKey(profile) === selectedKey);
   const busy = saving || togglingKey !== null;
   const scopes = ["project", "global"] as const;
   const draftProfile = selected ?? profiles[0];
@@ -319,7 +329,7 @@ export function OmpAgentsPanel({
                   className="config-add-source-input"
                   value={draft.name}
                   onChange={(event) => { setDraft({ ...draft, name: event.target.value }); setDirty(true); }}
-                  disabled={saving}
+                  disabled={saving || !creating}
                   aria-label={t("agents.name")}
                 />
               </ConfigField>

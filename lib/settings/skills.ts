@@ -15,7 +15,7 @@ import { isExistingPathWithinRoots } from "../path-security";
 import { getProjectTrustStatus } from "../project-trust";
 import { readRegularFileText } from "../regular-file";
 import { setDisableModelInvocation, setFrontmatterFlag } from "../skill-frontmatter";
-import { buildSkillUpdateArgs } from "../skill-updates";
+import { buildSkillUpdateArgs, checkSkillUpdates } from "../skill-updates";
 import { loadSkillsWithInstallInfo } from "../skills-service";
 import type { SkillContentResponse, SkillInfo, SkillToggleResult } from "../api-types";
 import { SettingsRefusal, type SkillsSettings } from "./types";
@@ -217,6 +217,21 @@ export function createPiSkillsSettings(): SkillsSettings {
       );
       return { success: true, skill: updatedSkill, output: `${stdout}${stderr}`.slice(-500) };
     },
+    async checkUpdates(input) {
+      const cwd = await assertCwd(input.cwd);
+      const { skills } = await loadSkillsWithInstallInfo(cwd);
+      const installs = skills
+        .map((skill) => skill.install)
+        .filter((install): install is NonNullable<typeof install> => Boolean(install))
+        .filter((install) => !input.package || (install.package === input.package && install.scope === input.scope));
+      if (input.package && installs.length === 0) {
+        throw new SettingsRefusal("Installed skill not found", 404);
+      }
+      const updates = await checkSkillUpdates(installs, {
+        githubToken: process.env.GITHUB_TOKEN || process.env.GH_TOKEN,
+      });
+      return { updates };
+    },
   };
 }
 
@@ -227,18 +242,21 @@ export function createOmpSkillsSettings(deps: OmpSkillsDeps = {}): SkillsSetting
   const updateSkill = deps.updateSkill ?? updateOmpSkill;
   return {
     capabilities: { write: true, install: true, update: true, projectScope: true },
-    async list() {
-      const { skills, diagnostics } = await readSkills();
+    async list(input) {
+      const cwd = await assertCwd(input.cwd);
+      const { skills, diagnostics } = await readSkills(cwd);
       return { skills, diagnostics, projectResourcesLoaded: true, runtime: "omp" };
     },
     async content(input) {
-      const listed = await listedPaths();
+      const cwd = await assertCwd(input.cwd);
+      const listed = await listedPaths(cwd);
       const skill = listed.get(input.filePath);
       if (!skill) throw new SettingsRefusal("Skill not found", 404);
       return readSkillDocument(skill, input.document);
     },
     async setModelInvocation(input) {
-      const listed = await listedPaths();
+      const cwd = await assertCwd(input.cwd);
+      const listed = await listedPaths(cwd);
       if (input.filePaths !== undefined) {
         return toggleMany(input.filePaths, input.disableModelInvocation, (target) =>
           toggleOmpSkillFile(target, input.disableModelInvocation, listed));
@@ -249,18 +267,29 @@ export function createOmpSkillsSettings(deps: OmpSkillsDeps = {}): SkillsSetting
     },
     async install(input) {
       const isGlobal = input.scope === "global";
+      const cwd = typeof input.cwd === "string" && input.cwd ? input.cwd : undefined;
+      if (!isGlobal) {
+        await assertCwd(cwd);
+      } else if (cwd && !isExistingFilePathAllowed(cwd, await getAllowedFileRoots())) {
+        throw new SettingsRefusal("Access denied", 403);
+      }
       const { code, error } = await installSkill(
         input.package.trim(),
         isGlobal,
-        typeof input.cwd === "string" && input.cwd ? input.cwd : undefined,
+        cwd,
       );
       if (code !== 0) throw new SettingsRefusal(error || "Install failed", 400);
       return { success: true, output: "" };
     },
     async update(input) {
-      const { code, error } = await updateSkill(input.package, input.scope === "global", input.cwd);
+      const cwd = await assertCwd(input.cwd);
+      const { code, error } = await updateSkill(input.package, input.scope === "global", cwd);
       if (code !== 0) throw new SettingsRefusal(error || "Update failed", 400);
       return { success: true, output: "" };
+    },
+    async checkUpdates(input) {
+      await assertCwd(input.cwd);
+      return { updates: [] };
     },
   };
 }
