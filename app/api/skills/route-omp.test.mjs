@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { delimiter, isAbsolute, join } from "node:path";
 import test, { after } from "node:test";
 import { createJiti } from "jiti";
 
@@ -40,6 +40,12 @@ const jiti = createJiti(import.meta.url, { alias: { "@": process.cwd() } });
 const skills = await jiti.import("./route.ts");
 const content = await jiti.import("./content/route.ts");
 const install = await jiti.import("./install/route.ts");
+const { resolveOmpBinary } = await jiti.import("@/lib/omp-rpc/paths.ts");
+const ompBinary = resolveOmpBinary(process.env, homedir());
+const hasOmp = isAbsolute(ompBinary)
+  ? existsSync(ompBinary)
+  : (process.env.PATH ?? "").split(delimiter).some((dir) => dir && existsSync(join(dir, ompBinary)));
+const skipNoOmp = hasOmp ? false : "omp is not installed";
 
 writeFileSync(join(agentsSkills, "probe-plain", "SKILL.md"), `---
 name: probe-plain
@@ -71,7 +77,7 @@ async function call(handler, path, method = "GET", body = undefined) {
   return { status: response.status, body: await response.json() };
 }
 
-test("GET lists omp's skills with the hide flag mapped", async () => {
+test("GET lists omp's skills with the hide flag mapped", { skip: skipNoOmp }, async () => {
   const { status, body } = await call(skills.GET, "/api/skills?cwd=%2Ftmp");
   assert.equal(status, 200);
   assert.equal(body.runtime, "omp");
@@ -85,7 +91,7 @@ test("GET lists omp's skills with the hide flag mapped", async () => {
   assert.equal(plain.sourceInfo.source, "agents");
 });
 
-test("PATCH writes the hide flag into the skill's frontmatter", async () => {
+test("PATCH writes the hide flag into the skill's frontmatter", { skip: skipNoOmp }, async () => {
   const filePath = join(agentsSkills, "probe-plain", "SKILL.md");
   const off = await call(skills.PATCH, "/api/skills", "PATCH", {
     cwd: "/tmp",
@@ -108,7 +114,7 @@ test("PATCH writes the hide flag into the skill's frontmatter", async () => {
   assert.doesNotMatch(readFileSync(filePath, "utf8"), /hide:/);
 });
 
-test("a bulk PATCH switches every listed file", async () => {
+test("a bulk PATCH switches every listed file", { skip: skipNoOmp }, async () => {
   const paths = [
     join(agentsSkills, "probe-plain", "SKILL.md"),
     join(agentsSkills, "probe-hidden", "SKILL.md"),
@@ -140,7 +146,7 @@ test("a file outside the listing is refused", async () => {
   assert.equal(body.error, "Skill not found");
 });
 
-test("content serves a listed skill and refuses an unlisted path", async () => {
+test("content serves a listed skill and refuses an unlisted path", { skip: skipNoOmp }, async () => {
   const filePath = join(agentsSkills, "probe-plain", "SKILL.md");
   const ok = await call(content.GET, `/api/skills/content?cwd=%2Ftmp&filePath=${encodeURIComponent(filePath)}`);
   assert.equal(ok.status, 200);

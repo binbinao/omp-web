@@ -44,8 +44,8 @@ export async function probeOmpCatalog(options: OmpCatalogProbeOptions): Promise<
     ...(options.spawnImpl ? { spawnImpl: options.spawnImpl } : {}),
     args: ["--no-session"],
   });
-  await transport.start();
   try {
+    await transport.start();
     const models = await transport.send("get_available_models") as ModelInfo[];
     const state = await transport.send("get_state") as SessionState;
     return { models: Array.isArray(models) ? models : [], ...(state ? { state } : {}) };
