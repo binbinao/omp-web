@@ -3,6 +3,13 @@ import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
+
+const previousAgentRuntime = process.env.PI_WEB_AGENT_RUNTIME;
+process.env.PI_WEB_AGENT_RUNTIME = "pi";
+test.after(() => {
+  if (previousAgentRuntime === undefined) delete process.env.PI_WEB_AGENT_RUNTIME;
+  else process.env.PI_WEB_AGENT_RUNTIME = previousAgentRuntime;
+});
 import { createJiti } from "jiti";
 
 const root = await mkdtemp(join(tmpdir(), "pi-web-skills-route-"));

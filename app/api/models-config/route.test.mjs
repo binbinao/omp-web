@@ -3,6 +3,13 @@ import { lstat, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
+
+const previousAgentRuntime = process.env.PI_WEB_AGENT_RUNTIME;
+process.env.PI_WEB_AGENT_RUNTIME = "pi";
+test.after(() => {
+  if (previousAgentRuntime === undefined) delete process.env.PI_WEB_AGENT_RUNTIME;
+  else process.env.PI_WEB_AGENT_RUNTIME = previousAgentRuntime;
+});
 import { createJiti } from "jiti";
 
 const originalAgentDir = process.env.PI_CODING_AGENT_DIR;

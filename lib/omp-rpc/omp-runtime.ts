@@ -10,11 +10,11 @@
  * pointed at the other runtime without a rebuild, and tests can flip it per request.
  */
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { ompAgentDirOverride, resolveOmpAgentDir } from "./paths";
+import { expandTilde, ompAgentDirOverride, resolveOmpAgentDir } from "./paths";
 
 export type AgentRuntimeKind = "pi" | "omp";
 
-/** `omp` (trimmed, any case) selects the omp RPC runtime; anything else keeps pi's own. */
+/** `pi` (trimmed, any case) falls back to pi's in-process runtime; anything else uses omp's RPC runtime. */
 export const AGENT_RUNTIME_ENV = "PI_WEB_AGENT_RUNTIME";
 /** The omp executable to spawn, when it is not the `omp` found on PATH (see lib/omp-rpc/transport.ts). */
 export const OMP_BINARY_ENV = "PI_WEB_OMP_BINARY";
@@ -22,7 +22,7 @@ export const OMP_BINARY_ENV = "PI_WEB_OMP_BINARY";
 export const OMP_AGENT_DIR_ENV = "PI_WEB_OMP_AGENT_DIR";
 
 export function resolveAgentRuntimeKind(env: NodeJS.ProcessEnv = process.env): AgentRuntimeKind {
-  return (env[AGENT_RUNTIME_ENV] ?? "").trim().toLowerCase() === "omp" ? "omp" : "pi";
+  return (env[AGENT_RUNTIME_ENV] ?? "").trim().toLowerCase() === "pi" ? "pi" : "omp";
 }
 
 export function ompRuntimeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -45,8 +45,9 @@ export interface OmpRuntimeSettings {
 
 /** The omp overrides the environment asks for; empty when it names none. */
 export function ompRuntimeSettings(env: NodeJS.ProcessEnv = process.env): OmpRuntimeSettings {
-  const binary = (env[OMP_BINARY_ENV] ?? "").trim();
-  const agentDir = (env[OMP_AGENT_DIR_ENV] ?? "").trim();
+  const rawBinary = (env[OMP_BINARY_ENV] ?? "").trim();
+  const binary = rawBinary ? expandTilde(rawBinary) : undefined;
+  const agentDir = ompAgentDirOverride(env);
   return {
     ...(binary ? { binary } : {}),
     ...(agentDir ? { agentDir } : {}),

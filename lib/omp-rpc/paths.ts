@@ -21,8 +21,24 @@ export interface OmpPathEnv {
   [key: string]: string | undefined;
 }
 
+function trimmedEnv(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : undefined;
+}
+
+/** Expand a leading `~`, `~/`, or `~\` against `home`. */
+export function expandTilde(value: string, home = os.homedir()): string {
+  if (value === "~") return home;
+  if (value.startsWith("~/") || value.startsWith("~\\")) {
+    const rest = value.slice(2).replace(/\\/g, "/");
+    return rest.length > 0 ? path.join(home, rest) : home;
+  }
+  return value;
+}
+
 function activeProfile(env: OmpPathEnv): string | undefined {
-  return env.OMP_PROFILE !== undefined ? env.OMP_PROFILE : env.PI_PROFILE;
+  const raw = env.OMP_PROFILE !== undefined ? env.OMP_PROFILE : env.PI_PROFILE;
+  return trimmedEnv(raw);
 }
 
 /** Canonical path where the filesystem allows it, otherwise the lexical absolute path. */
@@ -41,8 +57,10 @@ function isWithin(relative: string): boolean {
 
 /** Config root (`~/.omp`, or `$PI_CONFIG_DIR` when set); shared by every profile. */
 export function resolveOmpConfigRoot(env: OmpPathEnv = process.env, home = os.homedir()): string {
-  const name = env.PI_CONFIG_DIR && env.PI_CONFIG_DIR.length > 0 ? env.PI_CONFIG_DIR : OMP_CONFIG_DIR_NAME;
-  return path.isAbsolute(name) ? name : path.join(home, name);
+  const configured = trimmedEnv(env.PI_CONFIG_DIR);
+  if (!configured) return path.join(home, OMP_CONFIG_DIR_NAME);
+  const expanded = expandTilde(configured, home);
+  return path.isAbsolute(expanded) ? expanded : path.join(home, expanded);
 }
 
 /**
@@ -55,8 +73,8 @@ export function resolveOmpConfigRoot(env: OmpPathEnv = process.env, home = os.ho
 export function resolveOmpAgentDir(env: OmpPathEnv = process.env, home = os.homedir()): string {
   const profile = activeProfile(env);
   if (profile) return path.join(resolveOmpConfigRoot(env, home), "profiles", profile, "agent");
-  const override = env.PI_CODING_AGENT_DIR;
-  if (override && override.length > 0) return path.resolve(override);
+  const override = trimmedEnv(env.PI_CODING_AGENT_DIR);
+  if (override) return path.resolve(expandTilde(override, home));
   return path.join(resolveOmpConfigRoot(env, home), "agent");
 }
 
@@ -67,9 +85,8 @@ export function resolveOmpAgentDir(env: OmpPathEnv = process.env, home = os.home
  */
 function xdgDataRoot(env: OmpPathEnv, home: string, platform: string): string | undefined {
   if (platform !== "linux") return undefined;
-  const configured = env.XDG_DATA_HOME && env.XDG_DATA_HOME.length > 0
-    ? env.XDG_DATA_HOME
-    : path.join(home, ".local", "share");
+  const raw = trimmedEnv(env.XDG_DATA_HOME);
+  const configured = raw ? expandTilde(raw, home) : path.join(home, ".local", "share");
   const appRoot = path.join(configured, "omp");
   return fs.existsSync(appRoot) ? appRoot : undefined;
 }
@@ -86,9 +103,9 @@ export function resolveOmpSessionsDir(
 }
 
 /** Agent directory this app pins on the child through `PI_WEB_OMP_AGENT_DIR`. */
-export function ompAgentDirOverride(env: OmpPathEnv = process.env): string | undefined {
-  const override = env.PI_WEB_OMP_AGENT_DIR;
-  return override && override.length > 0 ? path.resolve(override) : undefined;
+export function ompAgentDirOverride(env: OmpPathEnv = process.env, home = os.homedir()): string | undefined {
+  const override = trimmedEnv(env.PI_WEB_OMP_AGENT_DIR);
+  return override ? path.resolve(expandTilde(override, home)) : undefined;
 }
 
 /**
@@ -143,8 +160,8 @@ export function ompSessionArtifactsDir(sessionFile: string): string {
  * locations, then the bare name so the child process searches `PATH` at spawn time.
  */
 export function resolveOmpBinary(env: OmpPathEnv = process.env, home = os.homedir()): string {
-  const configured = env.PI_WEB_OMP_BINARY;
-  if (configured && configured.length > 0) return configured;
+  const configured = trimmedEnv(env.PI_WEB_OMP_BINARY);
+  if (configured) return expandTilde(configured, home);
   const candidates = [
     path.join(home, ".bun", "bin", "omp"),
     path.join(home, ".local", "bin", "omp"),
