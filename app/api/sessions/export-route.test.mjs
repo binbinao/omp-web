@@ -59,3 +59,22 @@ test("session export uses a private per-request temp directory", () => {
   assert.doesNotMatch(source, /join\(tmpdir\(\), "pi-web-export"\)/);
   assert.match(source, /rmSync\(tempDir, \{ recursive: true, force: true \}\)/);
 });
+
+test("title-first omp sessions export with original cwd and without a synthetic title entry", async () => {
+  const ompId = "0191a000-0000-7000-8000-000000000003";
+  const at = "2026-12-01T00:00:00.000Z";
+  const ompCwd = "/custom/omp/project";
+  await writeFile(join(sessionDir, `2026-12-01T00-00-00-000Z_${ompId}.jsonl`), [
+    { type: "title", v: 1, title: "My omp title", updatedAt: at },
+    { type: "session", version: 3, id: ompId, timestamp: at, cwd: ompCwd },
+    { type: "message", id: "00000001", parentId: null, timestamp: at, message: { role: "user", content: "hello omp export", timestamp: 1 } },
+  ].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+
+  const data = await exported(ompId);
+  assert.equal(data.header.id, ompId);
+  assert.equal(data.header.cwd, ompCwd);
+  assert.equal(data.entries.length, 1);
+  assert.equal(data.entries[0].type, "message");
+  assert.equal(data.entries[0].message.content, "hello omp export");
+});
+

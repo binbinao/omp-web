@@ -17,11 +17,14 @@
  *    keeps no no-op copies of them.
  */
 import { randomUUID } from "crypto";
+import { existsSync, statSync } from "fs";
 import { errorMessage } from "../errors";
 // Type-only: the transcript's message shape is pi-ai's, which omp's frames also carry.
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ServerAgentEvent } from "../agent-events";
 import type { DebugWrapperSnapshot } from "../debug-types";
+import { openSessionManager, resolveSessionPath } from "../session-reader";
+import { expandSessionReferences, resolveSessionReferenceForSend } from "../session-reference";
 import type { StartupIssue } from "../startup-issues";
 import type { SessionWrapper } from "../session-wrapper";
 import type { BrowserCommand } from "./command-map";
@@ -53,6 +56,8 @@ export interface OmpAgentSessionWrapperOptions {
   transport?: OmpTransport;
   /** Told omp's session file as soon as there is one, so the server can cache the path. */
   onSessionFile?: (sessionFile: string) => void;
+  /** Told when omp switches to a new session id/file (e.g. after fork). */
+  onSessionChanged?: (prevSessionId: string, nextSessionId: string, sessionFile: string) => void;
 }
 
 export class OmpAgentSessionWrapper implements SessionWrapper {
@@ -73,8 +78,8 @@ export class OmpAgentSessionWrapper implements SessionWrapper {
   #started: Promise<void> | null = null;
   #destroyCallback: (() => void) | null = null;
   #destroyed = false;
-  /** Prompts accepted but not yet settled: a run outlives the ack that answers it. */
-  #pendingRuns = 0;
+  /** Prompt commands currently awaiting their initial RPC ack. */
+  #startingRuns = 0;
   #bashRunning = false;
   #compacting = false;
   #createdAt: number | null = null;
@@ -180,7 +185,7 @@ export class OmpAgentSessionWrapper implements SessionWrapper {
 
   /** A run in flight: omp's own streaming flag plus prompts whose `prompt_result` is still out. */
   isRunning(): boolean {
-    return this.#pendingRuns > 0 || this.#omp.isStreaming();
+    return this.#startingRuns > 0 || this.#omp.activeRunCount() > 0 || this.#omp.isStreaming();
   }
 
   get isStreaming(): boolean {
@@ -277,9 +282,6 @@ export class OmpAgentSessionWrapper implements SessionWrapper {
 
   #handleEvent(event: ServerAgentEvent): void {
     this.#lastEvent = { type: event.type, at: Date.now() };
-    if (event.type === "prompt_done" || event.type === "prompt_error") {
-      this.#pendingRuns = Math.max(0, this.#pendingRuns - 1);
-    }
     if (event.type === "extension_ui_request" && typeof event.id === "string") {
       this.#pendingUiEvents.set(event.id, event);
       this.#syncPendingUi();
@@ -287,6 +289,10 @@ export class OmpAgentSessionWrapper implements SessionWrapper {
       this.#pendingUiEvents.delete(event.id);
     }
     for (const listener of this.#listeners) this.#deliver(listener, event);
+    if (event.type === "session_ended" || event.type === "session_shutdown") {
+      this.#unsubscribe();
+      this.#finishDestroy();
+    }
   }
 
   /** Keeps the replayable cards to the ones omp still waits on (the page answers through `send`). */
@@ -305,17 +311,55 @@ export class OmpAgentSessionWrapper implements SessionWrapper {
     const type = typeof command.type === "string" ? command.type : "";
     this.#lastCommand = { type, at: Date.now() };
     const startsRun = type === "prompt" || type === "abort_and_prompt";
-    if (startsRun) this.#pendingRuns += 1;
-    this.#bashRunning = type === "bash";
-    this.#compacting = type === "compact";
+    if (startsRun) this.#startingRuns += 1;
+    if (type === "bash") this.#bashRunning = true;
+    if (type === "compact") this.#compacting = true;
     try {
-      return await this.#omp.send(command as BrowserCommand);
-    } catch (error) {
-      // A refused prompt never started a run: the count must not wait for a prompt_result that
-      // belongs to nothing.
-      if (startsRun) this.#pendingRuns = Math.max(0, this.#pendingRuns - 1);
-      throw error;
+      let outbound = command;
+      if (
+        (type === "prompt" || type === "steer" || type === "follow_up" || type === "abort_and_prompt")
+        && typeof command.message === "string"
+      ) {
+        const expanded = await expandSessionReferences(
+          command.message,
+          (id, maxChars) => resolveSessionReferenceForSend(
+            id,
+            {
+              openSessionManager,
+              resolveSessionPath: async (refId) => {
+                const filePath = await resolveSessionPath(refId);
+                return filePath && existsSync(filePath) ? filePath : null;
+              },
+              modifiedAt: async (filePath) => statSync(filePath).mtime.toISOString(),
+            },
+            maxChars,
+          ),
+        );
+        if (expanded !== command.message) {
+          outbound = { ...command, message: expanded };
+        }
+      }
+      const result = await this.#omp.send(outbound as BrowserCommand);
+      if (type === "fork" && result && typeof result === "object" && !(result as { cancelled?: boolean }).cancelled) {
+        const prevId = this.#sessionId;
+        const nextId = (result as { newSessionId?: string }).newSessionId || this.#omp.sessionId;
+        const nextFile = this.#omp.sessionFile || "";
+        if (nextId && nextId !== prevId) {
+          this.#sessionId = nextId;
+          this.#options.onSessionChanged?.(prevId, nextId, nextFile);
+        }
+        if (nextFile && nextFile !== this.#sessionFile) {
+          this.#sessionFile = nextFile;
+          try {
+            this.#options.onSessionFile?.(nextFile);
+          } catch {
+            // Best effort path cache.
+          }
+        }
+      }
+      return result;
     } finally {
+      if (startsRun) this.#startingRuns = Math.max(0, this.#startingRuns - 1);
       if (type === "bash") this.#bashRunning = false;
       if (type === "compact") this.#compacting = false;
     }
@@ -337,8 +381,8 @@ export class OmpAgentSessionWrapper implements SessionWrapper {
       run: {
         running: this.isRunning(),
         streaming: this.#omp.isStreaming(),
-        promptRunning: this.#pendingRuns > 0,
-        pendingPrompts: this.#pendingRuns,
+        promptRunning: this.#startingRuns > 0 || this.#omp.isPromptRunning(),
+        pendingPrompts: this.#startingRuns + this.#omp.activeRunCount(),
         bashRunning: this.#bashRunning,
         compacting: this.#compacting,
         retrying: false,

@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { mkdtempSync, readFileSync, rmSync } from "fs";
+import { closeSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { basename, join } from "path";
 import { pathToFileURL } from "url";
@@ -13,6 +13,31 @@ export const runtime = "nodejs";
 type ExportHtmlModule = {
   exportFromFile: (inputPath: string, outputPath: string) => Promise<string>;
 };
+
+function stripTitleSlotIfPresent(filePath: string, tempDir: string): string {
+  const fd = openSync(filePath, "r");
+  let firstLine = "";
+  try {
+    const buffer = Buffer.alloc(4096);
+    const bytes = readSync(fd, buffer, 0, buffer.length, 0);
+    firstLine = buffer.subarray(0, bytes).toString("utf8").split("\n", 1)[0] ?? "";
+  } finally {
+    closeSync(fd);
+  }
+  let parsed: { type?: string } | null = null;
+  try {
+    parsed = JSON.parse(firstLine.trim()) as { type?: string };
+  } catch {
+    return filePath;
+  }
+  if (parsed?.type !== "title") return filePath;
+
+  const content = readFileSync(filePath, "utf8");
+  const newline = content.indexOf("\n");
+  const strippedPath = join(tempDir, basename(filePath));
+  writeFileSync(strippedPath, newline === -1 ? "" : content.slice(newline + 1), "utf8");
+  return strippedPath;
+}
 
 // What `pi --export` runs. Starting the CLI for it loads all of pi first, which
 // takes seconds on some machines; the export itself is about 10 ms per MB.
@@ -45,7 +70,8 @@ export async function GET(
     const outputPath = join(tempDir, `${randomUUID()}.html`);
 
     try {
-      await exportSession(filePath, outputPath);
+      const exportInputPath = stripTitleSlotIfPresent(filePath, tempDir);
+      await exportSession(exportInputPath, outputPath);
 
       const html = readFileSync(outputPath, "utf8");
       return new Response(html, {
