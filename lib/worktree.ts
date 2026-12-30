@@ -452,7 +452,7 @@ export async function addWorktree(cwd: string, branch: string): Promise<{ path: 
   if (!trimmed) throw new Error("Branch name is required");
 
   const dirName = sanitizeBranchForDir(trimmed);
-  if (!dirName) throw new Error(`Invalid branch name: ${branch}`);
+  if (!dirName || dirName === "." || dirName === "..") throw new Error(`Invalid branch name: ${branch}`);
 
   const repoRoot = await getRepoRoot(cwd);
   // Before the folder check: a branch pi-web already made a worktree for also
