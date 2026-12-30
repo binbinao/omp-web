@@ -28,17 +28,21 @@ test("PUT /api/models/default skips runtime load for thinkingLevel and enforces 
   const untrustedProject = join(root, "untrusted");
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
   const previousOffline = process.env.PI_OFFLINE;
+  const previousRuntime = process.env.PI_WEB_AGENT_RUNTIME;
   const counterKey = "__piWebModelsDefaultCounter";
   globalThis[counterKey] = 0;
 
   process.env.PI_CODING_AGENT_DIR = agentDir;
   process.env.PI_OFFLINE = "1";
+  process.env.PI_WEB_AGENT_RUNTIME = "pi";
   t.after(async () => {
     delete globalThis[counterKey];
     if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
     if (previousOffline === undefined) delete process.env.PI_OFFLINE;
     else process.env.PI_OFFLINE = previousOffline;
+    if (previousRuntime === undefined) delete process.env.PI_WEB_AGENT_RUNTIME;
+    else process.env.PI_WEB_AGENT_RUNTIME = previousRuntime;
     invalidateModelRuntimeWithExtensions();
     invalidateModelsCache();
     await rm(root, { recursive: true, force: true });

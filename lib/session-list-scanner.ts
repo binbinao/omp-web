@@ -18,7 +18,7 @@ import type { Dirent } from "node:fs";
 import { basename, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { ompRuntimeEnabled } from "./omp-rpc/omp-runtime";
-import { ompAgentDirOverride, resolveOmpAgentDir } from "./omp-rpc/paths";
+import { ompAgentDirOverride, resolveOmpAgentDir, resolveOmpSessionsDir } from "./omp-rpc/paths";
 import { writePrivateFileAtomicSync } from "./atomic-file";
 import { isRecord } from "./is-record";
 
@@ -685,7 +685,7 @@ export async function listSessionsIncremental(
 	const deferDetails = options.deferDetails ?? false;
 
 	const agentDir = scanAgentDir();
-	const sessionsDir = join(agentDir, "sessions");
+	const sessionsDir = ompRuntimeEnabled() ? resolveOmpSessionsDir(agentDir) : join(agentDir, "sessions");
 	const files = await enumerateSessionFiles(sessionsDir);
 	globalThis.__piSessionMembership = { files: new Set(files) };
 

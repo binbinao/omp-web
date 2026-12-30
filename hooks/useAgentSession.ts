@@ -147,7 +147,7 @@ export type AgentPhase =
 export interface CompactResultInfo {
   reason: "manual" | "threshold" | "overflow" | "auto" | string;
   tokensBefore: number;
-  estimatedTokensAfter: number;
+  estimatedTokensAfter?: number;
 }
 
 export interface SlashCommandInfo {
@@ -284,8 +284,12 @@ function agentEndInfo(event: { aborted?: boolean; failed?: true; subagentsActive
 function readCompactResult(result: unknown, reason: string): CompactResultInfo | null {
   if (!result || typeof result !== "object") return null;
   const r = result as CompactCommandResult;
-  if (typeof r.tokensBefore !== "number" || typeof r.estimatedTokensAfter !== "number") return null;
-  return { reason, tokensBefore: r.tokensBefore, estimatedTokensAfter: r.estimatedTokensAfter };
+  if (typeof r.tokensBefore !== "number") return null;
+  return {
+    reason,
+    tokensBefore: r.tokensBefore,
+    ...(typeof r.estimatedTokensAfter === "number" ? { estimatedTokensAfter: r.estimatedTokensAfter } : {}),
+  };
 }
 
 export interface ChatInputHandle {
