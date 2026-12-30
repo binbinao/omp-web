@@ -69,8 +69,9 @@ test("release workflow exists and defines v* tag trigger, npm pack/publish, desk
   const publishStep = allSteps.find((s) => (s.run ?? "").includes("npm publish"));
   assert.ok(publishStep, "must have an npm publish step");
   assert.ok(
-    String(publishStep.if ?? "").includes("NPM_TOKEN") || raw.includes("NPM_TOKEN"),
-    "npm publish must be gated on NPM_TOKEN",
+    String(publishStep.if ?? "").includes("NPM_TOKEN")
+      && String(publishStep.if ?? "").includes("refs/tags/v"),
+    "npm publish must be gated on tag refs and NPM_TOKEN",
   );
 
   // Desktop builds using PI_WEB_TARBALL
