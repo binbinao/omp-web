@@ -49,9 +49,13 @@ function post(body, headers = JSON_HEADERS) {
 }
 
 /** A session file as pi writes it: header, then one exchange; a subagent's or a side chat's carries pi-web's meta entry. */
-async function writeSession(dir, name, { id, cwd, parentSession, subagentOf, sideOf }) {
+async function writeSession(dir, name, { id, cwd, parentSession, subagentOf, sideOf, titleFirst }) {
   const path = join(dir, `${name}.jsonl`);
-  const lines = [{ type: "session", version: 3, id, timestamp: TIME, cwd, ...(parentSession ? { parentSession } : {}) }];
+  const lines = [];
+  if (titleFirst) {
+    lines.push({ type: "title", v: 1, title: `Title ${name}`, updatedAt: TIME });
+  }
+  lines.push({ type: "session", version: 3, id, timestamp: TIME, cwd, ...(parentSession ? { parentSession } : {}) });
   if (subagentOf) {
     lines.push({
       type: "custom",
@@ -266,3 +270,46 @@ test("a delete request must be a trusted JSON list of session ids, at most one p
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { deleted: [], missing: ["nobody"], running: [] });
 });
+
+test("deletes and re-parents title-first omp sessions without leaving dangling parentSession", async (t) => {
+  const { sessionsDir, ids } = await scratchAgentDir(t);
+  const cwd = "/work/alpha";
+  const middle = await writeSession(sessionsDir, "middle", { id: "keep-middle", cwd, titleFirst: true });
+  const child = await writeSession(sessionsDir, "child", { id: "del-child", cwd, parentSession: middle, titleFirst: true });
+  const childSub = await writeSession(sessionsDir, "child-sub", {
+    id: "del-child-sub",
+    cwd,
+    parentSession: child,
+    subagentOf: { id: "del-child", path: child },
+    titleFirst: true,
+  });
+  const keepFork = await writeSession(sessionsDir, "keep-fork", {
+    id: "keep-fork",
+    cwd,
+    parentSession: child,
+    titleFirst: true,
+  });
+  const keepSub = await writeSession(sessionsDir, "keep-sub", {
+    id: "keep-sub",
+    cwd,
+    parentSession: child,
+    subagentOf: { id: "keep-middle", path: middle },
+    titleFirst: true,
+  });
+  ids.push("keep-middle", "del-child", "del-child-sub", "keep-fork", "keep-sub");
+
+  const result = await (await post({ ids: ["del-child"] })).json();
+
+  assert.deepEqual(result.deleted.toSorted(), ["del-child", "del-child-sub"]);
+  assert.equal(existsSync(child) || existsSync(childSub), false);
+  const lines = (path) => readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const [forkTitle, forkHeader] = lines(keepFork);
+  assert.equal(forkTitle.type, "title");
+  assert.equal(forkHeader.parentSession, middle);
+
+  const [subTitle, subHeader, subMeta] = lines(keepSub);
+  assert.equal(subTitle.type, "title");
+  assert.equal(subHeader.parentSession, middle);
+  assert.deepEqual([subMeta.data.parentSessionId, subMeta.data.parentSessionPath], ["keep-middle", middle]);
+});
+

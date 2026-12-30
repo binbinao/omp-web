@@ -216,13 +216,18 @@ export async function deleteSessions(
               }
             }
             const lines = readFileSync(childPath, "utf8").split("\n");
-            const header = JSON.parse(lines[0]) as { type?: string; parentSession?: string };
+            let headerIndex = 0;
+            let header = JSON.parse(lines[0]) as { type?: string; parentSession?: string };
+            if (header.type === "title" && lines.length > 1) {
+              headerIndex = 1;
+              header = JSON.parse(lines[1]) as { type?: string; parentSession?: string };
+            }
             if (header.type !== "session") continue;
             // Rewrite header with new parentSession
             header.parentSession = parentSessionPath;
-            lines[0] = JSON.stringify(header);
+            lines[headerIndex] = JSON.stringify(header);
             if (parentSessionPath && parentSessionId) {
-              for (let index = 1; index < lines.length; index += 1) {
+              for (let index = headerIndex + 1; index < lines.length; index += 1) {
                 let entry: { type?: string; customType?: string; data?: unknown };
                 try {
                   entry = JSON.parse(lines[index]);

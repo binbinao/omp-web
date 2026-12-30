@@ -58,6 +58,8 @@ frames and shutdown.
 - Dark panels. Settings that need SDK-only services (MCP, plugins, skills, subagents,
    side chats, project trust) are answered by their routes with 501 and hidden from
    the UI until they are re-pointed at omp.
+- Default runtime. `omp` is the default runtime when `PI_WEB_AGENT_RUNTIME` is unset or
+  anything other than `pi`; `PI_WEB_AGENT_RUNTIME=pi` selects pi's in-process fallback.
 - Model catalogue. The page's list is omp's: GET /api/models asks a throwaway
   omp --no-session child for get_available_models and get_state
   (lib/omp-rpc/omp-catalog.ts), and a new session applies the composer's pick and
