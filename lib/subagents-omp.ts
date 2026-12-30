@@ -96,14 +96,20 @@ export function listOmpAgents(cwd: string, agentDir: string, disabled: ReadonlyS
  * then the file's other keys, then the prompt body. The name is the file name,
  * so it must stay a single path segment.
  */
+function validOmpAgentName(raw: string): string {
+  const name = raw.trim();
+  if (!name || /[/\\]/.test(name) || name === "." || name === "..") throw new Error("Invalid agent name");
+  return name;
+}
+
 export function saveOmpAgent(
   cwd: string,
   agentDir: string,
   scope: "global" | "project",
   profile: Omit<SubagentProfile, "scope" | "filePath">,
+  disabled?: ReadonlySet<string>,
 ): SubagentProfile {
-  const name = profile.name.trim();
-  if (!name || /[/\\]/.test(name) || name === "." || name === "..") throw new Error("Invalid agent name");
+  const name = validOmpAgentName(profile.name);
   const dir = ompAgentDirs(cwd, agentDir).find((item) => item.scope === scope)!.dir;
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${name}.md`);
@@ -113,19 +119,26 @@ export function saveOmpAgent(
   for (const key of existing?.unknownKeys ?? []) frontmatter.push(`${key}: ${existing!.frontmatter[key]}`);
   writeFileSync(path, `---\n${frontmatter.join("\n")}\n---\n\n${profile.systemPrompt.trim()}\n`);
   const written = parseOmpAgentFile(readFileSync(path, "utf8"))!;
-  return toProfile(written, scope, path, new Set());
+  const effectiveDisabled = disabled ?? (profile.enabled === false ? new Set([name]) : new Set());
+  return toProfile(written, scope, path, effectiveDisabled);
 }
 
 export function deleteOmpAgent(cwd: string, agentDir: string, scope: "global" | "project", name: string): void {
+  const validName = validOmpAgentName(name);
   const dir = ompAgentDirs(cwd, agentDir).find((item) => item.scope === scope)!.dir;
-  rmSync(join(dir, `${name}.md`), { force: true });
+  rmSync(join(dir, `${validName}.md`), { force: true });
 }
 
 /** The names in omp's `task.disabledAgents`, read through the CLI so its storage rules hold. */
 export async function readDisabledOmpAgents(env: NodeJS.ProcessEnv = process.env): Promise<Set<string>> {
   const result = await runOmpCli(["config", "get", "task.disabledAgents", "--json"], env);
   if (result.code !== 0) return new Set();
-  const parsed = JSON.parse(result.stdout) as { value?: unknown } | undefined;
+  let parsed: { value?: unknown } | undefined;
+  try {
+    parsed = JSON.parse(result.stdout) as { value?: unknown } | undefined;
+  } catch {
+    return new Set();
+  }
   const value = parsed?.value;
   return new Set(Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
 }

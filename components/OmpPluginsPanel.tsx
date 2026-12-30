@@ -173,7 +173,7 @@ export function OmpPluginsPanel({
       <ConfigSplitView>
         <ConfigSidebar>
           <ConfigSidebarList>
-            <ConfigListAction active={adding} onClick={() => setAdding(true)}>
+            <ConfigListAction active={adding} onClick={() => { setAdding(true); openDetail(); }}>
               {t("i18n.addPlugin")}
             </ConfigListAction>
             {loading ? (

@@ -28,6 +28,7 @@ import {
   ConfigSplitView,
   ConfigStatusDot,
   ConfigSwitch,
+  useConfigDetailNavigation,
 } from "./SettingsUi";
 import {
   applySkillToggleResults,
@@ -64,6 +65,7 @@ export function OmpSkillsPanel({
   onReloaded?: () => void;
 }) {
   const { t } = useI18n();
+  const { openDetail } = useConfigDetailNavigation();
   const [skills, setSkills] = useState<SkillInfo[]>([]);
   const [diagnostics, setDiagnostics] = useState<SkillsResponse["diagnostics"]>([]);
   const [loading, setLoading] = useState(true);
@@ -270,7 +272,7 @@ export function OmpSkillsPanel({
       <ConfigSplitView>
         <ConfigSidebar>
           <ConfigSidebarList>
-            <ConfigListAction active={adding} onClick={() => { setAdding(true); setSelected(null); setLastSettingsSelection("skills", cwd, null); }}>
+            <ConfigListAction active={adding} onClick={() => { setAdding(true); setSelected(null); setLastSettingsSelection("skills", cwd, null); openDetail(); }}>
               {t("i18n.addSkill")}
             </ConfigListAction>
             {loading ? (
@@ -307,6 +309,7 @@ export function OmpSkillsPanel({
                           setSelected(skill.filePath);
                           setLastSettingsSelection("skills", cwd, skill.filePath);
                           setAdding(false);
+                          openDetail();
                         }}
                       >
                         <ConfigStatusDot active={!skill.disableModelInvocation} />

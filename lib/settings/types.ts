@@ -12,6 +12,7 @@ import type {
   SkillInfo,
   SkillInstallScope,
   SkillToggleResult,
+  SkillUpdateResult,
   SkillsCapabilities,
   SkillsResponse,
   SubagentProfilesResponse,
@@ -75,6 +76,9 @@ export interface SkillsSettings {
     success: true;
     skill?: SkillInfo;
     output: string;
+  }>;
+  checkUpdates(input: { cwd: string; package?: string; scope?: SkillInstallScope }): Promise<{
+    updates: SkillUpdateResult[];
   }>;
 }
 

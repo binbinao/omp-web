@@ -52,8 +52,11 @@ function safeJson(text: string): unknown {
  * omp's own discovery (its agent dir, `.agents/skills`, Claude plugins, pi's
  * dirs and custom directories, per its config), mapped to the panel's shape.
  */
-export async function readOmpSkills(env: NodeJS.ProcessEnv = process.env): Promise<OmpSkillsListing> {
-  const listed = await runOmpCli(["skill", "list", "--json"], env);
+export async function readOmpSkills(
+  cwd?: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<OmpSkillsListing> {
+  const listed = await runOmpCli(["skill", "list", "--json"], env, 120_000, cwd);
   const output = safeJson(listed.stdout) as OmpSkillListOutput | undefined;
   const diagnostics: SkillsResponse["diagnostics"] = [];
   if (listed.code !== 0 || !output || !Array.isArray(output.skills)) {
@@ -64,8 +67,11 @@ export async function readOmpSkills(env: NodeJS.ProcessEnv = process.env): Promi
 }
 
 /** The listed file paths: the allow-list every omp skills route writes or reads through. */
-export async function listedOmpSkillPaths(env: NodeJS.ProcessEnv = process.env): Promise<Map<string, SkillInfo>> {
-  const { skills } = await readOmpSkills(env);
+export async function listedOmpSkillPaths(
+  cwd?: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<Map<string, SkillInfo>> {
+  const { skills } = await readOmpSkills(cwd, env);
   return new Map(skills.map((skill) => [skill.filePath, skill]));
 }
 

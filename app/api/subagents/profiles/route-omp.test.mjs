@@ -32,6 +32,8 @@ after(() => {
 });
 
 const jiti = createJiti(import.meta.url, { alias: { "@": process.cwd() } });
+const { allowFileRoot } = await jiti.import("@/lib/file-access.ts");
+allowFileRoot(cwd);
 const profiles = await jiti.import("./route.ts");
 const settings = await jiti.import("../settings/route.ts");
 const { resolveOmpBinary } = await jiti.import("@/lib/omp-rpc/paths.ts");

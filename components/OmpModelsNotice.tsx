@@ -35,7 +35,7 @@ export function OmpModelsNotice({ embedded, cwd, onClose }: { embedded: boolean;
       {models && models.length > 0 && (
         <div className="settings-chat-options" role="list" aria-label={t("common.models")}>
           {models.map((model) => (
-            <div key={model.id} role="listitem" className="settings-chat-option settings-chat-switch-option">
+            <div key={`${model.providerName}:${model.id}`} role="listitem" className="settings-chat-option settings-chat-switch-option">
               <span>{model.name}</span>
               <span className="settings-general-description">{model.providerName}</span>
             </div>

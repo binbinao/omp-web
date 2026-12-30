@@ -54,14 +54,9 @@ function toggleScope(scope: unknown): SubagentWritableScope | "builtin" {
   return scope;
 }
 
-async function piCwd(cwd: unknown): Promise<string> {
+async function allowedCwd(cwd: unknown): Promise<string> {
   if (typeof cwd !== "string" || !cwd || !existsSync(cwd)) throw scopeRefusal("Valid cwd required");
   if (!isExistingFilePathAllowed(cwd, await getAllowedFileRoots())) throw new SettingsRefusal("Access denied", 403);
-  return cwd;
-}
-
-function existingCwd(cwd: unknown): string {
-  if (typeof cwd !== "string" || !cwd || !existsSync(cwd)) throw scopeRefusal("Valid cwd required");
   return cwd;
 }
 
@@ -97,16 +92,16 @@ export function createPiSubagentsSettings(): SubagentsSettings {
       return { enabled: settings.builtInEnabled, maxConcurrent: settings.maxConcurrent };
     },
     async listProfiles(input) {
-      const cwd = await piCwd(input.cwd);
+      const cwd = await allowedCwd(input.cwd);
       return { profiles: listSubagentProfileSources(cwd) };
     },
     async saveProfile(input) {
-      const cwd = await piCwd(input.cwd);
+      const cwd = await allowedCwd(input.cwd);
       const scope = writableScope(input.scope);
       return { profile: saveSubagentProfile(cwd, scope, input.profile) };
     },
     async setProfileDisabled(input) {
-      const cwd = await piCwd(input.cwd);
+      const cwd = await allowedCwd(input.cwd);
       const scope = toggleScope(input.scope);
       const source = listSubagentProfileSources(cwd).find((profile) =>
         profile.scope === scope && profile.name.toLowerCase() === input.name.toLowerCase()
@@ -144,7 +139,7 @@ export function createPiSubagentsSettings(): SubagentsSettings {
       return { profile: saveSubagentProfile(cwd, scope, { ...profile, enabled: input.enabled }) };
     },
     async deleteProfile(input) {
-      const cwd = await piCwd(input.cwd);
+      const cwd = await allowedCwd(input.cwd);
       const scope = writableScope(input.scope);
       deleteSubagentProfile(cwd, scope, input.name);
       return { ok: true };
@@ -174,27 +169,28 @@ export function createOmpSubagentsSettings(deps: OmpSubagentsDeps): SubagentsSet
       throw settingsWriteRefusal;
     },
     async listProfiles(input) {
-      const cwd = existingCwd(input.cwd);
+      const cwd = await allowedCwd(input.cwd);
       const disabled = await readDisabledAgents();
       return { profiles: listAgents(cwd, agentDir, disabled) };
     },
     async saveProfile(input) {
-      const cwd = existingCwd(input.cwd);
+      const cwd = await allowedCwd(input.cwd);
       const scope = writableScope(input.scope);
-      return { profile: saveAgent(cwd, agentDir, scope, input.profile) };
+      const disabled = await readDisabledAgents();
+      return { profile: saveAgent(cwd, agentDir, scope, input.profile, disabled) };
     },
     async setProfileDisabled(input) {
-      const cwd = existingCwd(input.cwd);
+      const cwd = await allowedCwd(input.cwd);
       const scope = writableScope(input.scope);
-      await setAgentDisabled(input.name, !input.enabled);
       const source = listAgents(cwd, agentDir, new Set()).find((profile) =>
         profile.scope === scope && profile.name === input.name
       );
       if (!source) throw new SettingsRefusal("Agent profile not found", 404);
+      await setAgentDisabled(input.name, !input.enabled);
       return { profile: { ...source, enabled: input.enabled } };
     },
     async deleteProfile(input) {
-      const cwd = existingCwd(input.cwd);
+      const cwd = await allowedCwd(input.cwd);
       const scope = writableScope(input.scope);
       deleteAgent(cwd, agentDir, scope, input.name);
       return { ok: true };

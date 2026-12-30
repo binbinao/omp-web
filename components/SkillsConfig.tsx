@@ -664,6 +664,7 @@ export function SkillsConfig({
   embedded = false,
   trust,
   sessionId = null,
+  onReloaded,
 }: {
   cwd: string;
   onClose: () => void;
@@ -672,6 +673,7 @@ export function SkillsConfig({
   trust?: ProjectTrustStatus | null;
   /** The session the omp view's "Reload session" button talks to. */
   sessionId?: string | null;
+  onReloaded?: () => void;
 }) {
   const { t } = useI18n();
   const [ompRuntime, setOmpRuntime] = useState(false);
@@ -913,7 +915,7 @@ export function SkillsConfig({
   // omp's skills: a different panel, without pi's install metadata, update
   // checks or skills.sh GitHub flow (docs/agents/settings-ui.md).
   if (ompRuntime) {
-    return <OmpSkillsPanel embedded={embedded} cwd={cwd} sessionId={sessionId} onClose={onClose} />;
+    return <OmpSkillsPanel embedded={embedded} cwd={cwd} sessionId={sessionId} onClose={onClose} onReloaded={onReloaded} />;
   }
 
   return (
