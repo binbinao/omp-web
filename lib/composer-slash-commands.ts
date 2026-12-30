@@ -117,6 +117,16 @@ export function getSlashDescription(command: SlashCommandPaletteItem, t: Transla
  * the palette searches descriptions too, but only when no name matches, so
  * `/copy` lists the built-in, not every skill whose description says "copy".
  */
+const RECOMMENDED_SKILL_ORDER = new Map(
+  ["ask-matt", "tdd", "code-review", "diagnosing-bugs", "to-spec", "grill-me", "research"]
+    .map((name, index) => [`skill:${name}`, index]),
+);
+
+function recommendedSkillRank(command: SlashCommandPaletteItem, query: string): number {
+  if (query !== "" || command.source !== "skill") return 0;
+  return RECOMMENDED_SKILL_ORDER.get(command.name.toLowerCase()) ?? RECOMMENDED_SKILL_ORDER.size;
+}
+
 export function filterSlashCommands(
   commands: SlashCommandPaletteItem[],
   query: string,
@@ -130,6 +140,7 @@ export function filterSlashCommands(
   return matches
     .sort((a, b) => a.rank - b.rank
       || SLASH_SOURCE_ORDER[a.command.source] - SLASH_SOURCE_ORDER[b.command.source]
+      || recommendedSkillRank(a.command, query) - recommendedSkillRank(b.command, query)
       || TEXT_COLLATOR.compare(a.command.name, b.command.name))
     .map(({ command }) => command);
 }

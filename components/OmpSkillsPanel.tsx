@@ -276,6 +276,7 @@ export function OmpSkillsPanel({
                       <ConfigSidebarItem
                         key={skill.filePath}
                         active={selected === skill.filePath && !adding}
+                        title={skill.description || undefined}
                         onClick={() => {
                           setSelected(skill.filePath);
                           setLastSettingsSelection("skills", cwd, skill.filePath);

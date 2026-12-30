@@ -112,7 +112,7 @@ function startServer({ port, hostname, openBrowser }) {
       );
     } else {
       console.warn(
-        `Warning: omp-web is listening on ${hostname} without authentication. Only use this on a trusted network.`,
+        `Warning: omp-web is listening on ${hostname} without a password. Anyone who can reach this port can run commands on your computer. Set PI_WEB_PASSWORD or bind to 127.0.0.1.`,
       );
     }
   }
