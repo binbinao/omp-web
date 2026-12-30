@@ -6,8 +6,8 @@ A local browser UI for the [omp coding agent](https://omp.sh/): browse and resum
 
 ## 三步跑起来（简体中文）
 
-1. 装好 [Node.js](https://nodejs.org/) 22.19.0 以上，以及 [omp](https://omp.sh/docs/install)。
-2. 终端里依次运行：`git clone https://github.com/binbinao/omp-web.git`、`cd omp-web`、`npm install`、`npm run dev`。
+1. 装好 [omp](https://omp.sh/docs/install)；用 `npx` 启动还需 [Node.js](https://nodejs.org/) 22.19.0 以上（桌面版已内置 Node.js）。
+2. 终端运行 `npx @binbinao/omp-web`，或从 [GitHub Releases](https://github.com/binbinao/omp-web/releases) 下载桌面版压缩包（macOS 首次右键 `Omp Web.app` →「打开」；Windows 点「更多信息」→「仍要运行」）。
 3. 浏览器打开 <http://127.0.0.1:30141>，按页面上的「开始使用」走。找不到 omp 时页面会提示怎么处理。
 
 遇到问题看 [新手入门](./docs/getting-started.zh-CN.md#常见问题)。
@@ -37,7 +37,26 @@ Under the omp runtime, the settings panels are re-pointed at omp (MCP, Skills, S
 
 ## Quick Start
 
-Omp Web has no published packages; run it from source. It needs Node.js 22.19.0 or newer (`node --version`) and an `omp` binary on your `PATH` (`omp --version`).
+Omp Web requires an `omp` binary on your `PATH` (`omp --version`).
+
+### Option 1: `npx` (requires Node.js 22.19.0+)
+
+```bash
+npx @binbinao/omp-web
+```
+
+### Option 2: Desktop app (bundled Node.js, still requires `omp`)
+
+Download an archive from [GitHub Releases](https://github.com/binbinao/omp-web/releases):
+- macOS (Apple Silicon): `Omp-Web-macos-arm64.zip`
+- macOS (Intel): `Omp-Web-macos-x64.zip`
+- Windows (x64): `Omp-Web-windows-x64.zip`
+
+First launch (unsigned builds):
+- **macOS**: right-click `Omp Web.app` → **Open**
+- **Windows**: click **More info** → **Run anyway**
+
+### Option 3: From source (requires Node.js 22.19.0+)
 
 ```bash
 git clone https://github.com/binbinao/omp-web.git
@@ -46,7 +65,7 @@ npm install
 npm run dev
 ```
 
-The development server runs at [http://127.0.0.1:30141](http://127.0.0.1:30141). To run against pi instead, set `PI_WEB_AGENT_RUNTIME=pi`.
+Omp Web runs at [http://127.0.0.1:30141](http://127.0.0.1:30141). To run against pi instead, set `PI_WEB_AGENT_RUNTIME=pi`.
 
 To leave omp's runtime for pi's own install, or point at another omp binary or state directory:
 
@@ -108,7 +127,7 @@ lib/             Session, agent, model, file, Git, and security logic
 lib/omp-rpc/     The omp runtime: wire, transport, projections, command map
 public/          Static assets and PWA files
 bin/             CLI entrypoint and launch option parsing
-packaging/       Legacy desktop app packaging sources; not built or published by this repository
+packaging/       Desktop app packaging scripts and launchers (macOS and Windows)
 docs/            User and contributor guides
 docs/agents/     Development notes, one per area
 docs/adr/        Architecture decision records

@@ -1,4 +1,4 @@
-// Pi Web.app: a menu bar shell around the pi-web launcher (bin/pi-web.js).
+// Omp Web.app: a menu bar shell around the omp-web launcher (bin/pi-web.js).
 // It has no Dock icon (LSUIElement): the page, in a browser tab or as an
 // installed PWA, is the one window people use, so it is the one icon.
 //
@@ -12,12 +12,12 @@
 
 import AppKit
 
-let appName = "Pi Web"
+let appName = "Omp Web"
 let defaultPort = "30141"
-let releasesURL = URL(string: "https://github.com/agegr/pi-web/releases")!
+let releasesURL = URL(string: "https://github.com/binbinao/omp-web/releases")!
 
 /// Text in the user's macOS language, from the bundle's <lang>.lproj/Localizable.strings
-/// (the languages of Pi Web's own interface). The app name is never translated.
+/// (the languages of Omp Web's own interface). The app name is never translated.
 func L(_ key: String, _ args: String...) -> String {
     let format = NSLocalizedString(key, comment: "")
     return args.isEmpty ? format : String(format: format, arguments: args)
@@ -74,8 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     // MARK: Port
 
-    /// Something already answers on the port: most often a Pi Web that is
-    /// running already (this app, or `pi-web` from npm), so offer to open it.
+    /// Something already answers on the port: most often an Omp Web that is
+    /// running already (this app, or `omp-web` from npm), so offer to open it.
     /// Returns the port to use instead, or nil when the app quits.
     private func portInUse() -> String? {
         while true {
@@ -154,8 +154,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let marker = target.appendingPathComponent(".complete")
         // A cleaner may have emptied the cache in part: the copy is whole only
         // with its marker and what the server starts from.
-        let needed = ["exit-with-app.cjs", "app/node_modules/@agegr/pi-web/bin/pi-web.js",
-                      "app/node_modules/@agegr/pi-web/.next/BUILD_ID"]
+        let needed = ["exit-with-app.cjs", "app/node_modules/@binbinao/omp-web/bin/pi-web.js",
+                      "app/node_modules/@binbinao/omp-web/.next/BUILD_ID"]
         if fm.fileExists(atPath: marker.path),
            fm.isExecutableFile(atPath: target.appendingPathComponent("node/bin/node").path),
            needed.allSatisfy({ fm.fileExists(atPath: target.appendingPathComponent($0).path) }) {
@@ -209,7 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         process.executableURL = runtime.appendingPathComponent("node/bin/node")
         process.arguments = [
             "-r", runtime.appendingPathComponent("exit-with-app.cjs").path,
-            runtime.appendingPathComponent("app/node_modules/@agegr/pi-web/bin/pi-web.js").path,
+            runtime.appendingPathComponent("app/node_modules/@binbinao/omp-web/bin/pi-web.js").path,
             // The page this app opens, and the port check before it, use this
             // one, whatever PORT the user's shell sets.
             "--port", port,
@@ -261,7 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         // Nor does it listen on the network when pi-web cannot replace the
         // preview secret its npm package ships with (bin/rotate-preview-secrets.js):
         // anyone who knows that one gets past the password.
-        let next = runtime.appendingPathComponent("app/node_modules/@agegr/pi-web/.next")
+        let next = runtime.appendingPathComponent("app/node_modules/@binbinao/omp-web/.next")
         if RemoteAccess.enabled, let password = RemoteAccess.password, Self.canWrite(next) {
             env["PI_WEB_HOSTNAME"] = "0.0.0.0"
             env["PI_WEB_PASSWORD"] = password
@@ -488,7 +488,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         helper.executableURL = URL(fileURLWithPath: "/bin/sh")
         helper.arguments = [
             "-c", "while kill -0 \"$0\" 2>/dev/null; do sleep 0.2; done; exec \"$1\"",
-            String(getpid()), appURL.appendingPathComponent("Contents/MacOS/PiWeb").path,
+            String(getpid()), appURL.appendingPathComponent("Contents/MacOS/OmpWeb").path,
         ]
         var env = ProcessInfo.processInfo.environment
         env["PI_WEB_NO_OPEN"] = "1"
