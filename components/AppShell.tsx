@@ -13,6 +13,7 @@ import { ChatWindow } from "./ChatWindow";
 import { EMPTY_CHAT_TOOLBAR_STATE, type ChatToolbarFeed } from "@/lib/chat-toolbar-feed";
 import { NewSessionContextBar, type NewSessionContextControl } from "./NewSessionContextBar";
 import { GetStarted } from "./GetStarted";
+import { OmpMissingNotice } from "./OmpMissingNotice";
 import { useNoModelsAvailable } from "./ModelOnboarding";
 import { showsProjectPlaceholder } from "@/lib/model-onboarding";
 import type { ChatScrollPosition } from "@/lib/chat-scroll-position";
@@ -3267,6 +3268,7 @@ export function AppShell() {
               </div>
             ) : (
               <div className="project-onboarding-page">
+                <OmpMissingNotice />
                 <GetStarted
                   project={{
                     kind: "choose",

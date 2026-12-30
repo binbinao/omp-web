@@ -31,12 +31,12 @@ omp 本来活在终端里，你用命令行和它对话。Omp Web 把它搬进�
 git clone https://github.com/binbinao/omp-web.git
 cd omp-web
 npm install        # 第一次要先装依赖，之后不用再跑
-PI_WEB_AGENT_RUNTIME=omp npm run dev
+npm run dev
 ```
 
 最后一行会把服务跑起来，浏览器会自动打开 **http://127.0.0.1:30141**。如果没自动打开，手动在浏览器地址栏输入这个地址。
 
-> `PI_WEB_AGENT_RUNTIME=omp` 是告诉它「用 omp 作为对话引擎」。这是本项目的默认用法，别漏掉。以后每次启动都带这个前缀；觉得麻烦的话，把它写进 shell 的启动文件（如 `~/.zshrc` 里加一行 `export PI_WEB_AGENT_RUNTIME=omp`），之后直接 `npm run dev` 就行。
+> omp 是默认的对话引擎，不用额外设置。想改用 pi，启动时加 `PI_WEB_AGENT_RUNTIME=pi`。
 
 不想用了：回到终端按 `Ctrl+C`，服务就停了。数据不会丢，下次启动接着用。
 
@@ -83,7 +83,11 @@ PI_WEB_AGENT_RUNTIME=omp npm run dev
 
 **页面打不开 / 一片空白？** 先确认终端里 `npm run dev` 还在跑；再按 `Cmd+Shift+R`（Windows：`Ctrl+Shift+R`）强制刷新。改了代码之后个别控件没反应，多半也是这个原因。
 
-**端口被占了（提示端口 30141 被占用）？** 换个端口启动：`PI_WEB_AGENT_RUNTIME=omp PORT=30142 npm run dev`。
+**端口被占了（提示端口 30141 被占用）？** 换个端口启动：`PORT=30142 npm run dev`。
+
+**页面提示「没有找到 omp」？** 说明终端里找不到 `omp` 命令。先按 [omp 的安装说明](https://omp.sh/docs/install) 安装，再点页面上的「重新检测」。如果装在了非常规位置，启动时指定路径：`PI_WEB_OMP_BINARY=/path/to/omp npm run dev`。
+
+**提示 Node 版本太低？** 需要 22.19.0 或更高。用 `node --version` 查看，到 [nodejs.org](https://nodejs.org/) 升级后重新运行 `npm install`。
 
 **模型列表是空的？** omp 运行时下模型来自 omp 自己的配置。先确认 `omp` 命令本身能正常用（终端里跑一下 `omp`），再回来刷新页面。
 
