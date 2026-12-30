@@ -46,7 +46,7 @@ const noUnitCutEllipsis = {
 
 const eslintConfig = [
   // demo/ is a separate Next.js project with its own lint config.
-  { ignores: ["demo/**", ".claude/**"] },
+  { ignores: ["demo/**", ".claude/**", ".agents/**"] },
   ...coreWebVitals,
   ...typescript,
   {
