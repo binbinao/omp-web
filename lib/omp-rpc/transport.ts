@@ -24,6 +24,7 @@ import type {
   RpcHostReply,
 } from "./wire";
 import { ompAgentDirOverride, resolveOmpAgentDir, resolveOmpBinary } from "./paths";
+import { ompMissingHint } from "./omp-check";
 import type { OmpPathEnv } from "./paths";
 
 /** A frame that came off the wire: a JSON object with at least a `type`. */
@@ -186,11 +187,11 @@ export class OmpTransport extends EventEmitter {
         env: { ...env, PI_CODING_AGENT_DIR: agentDir, PI_NO_TITLE: "1", PI_NOTIFICATIONS: "off" },
       });
     } catch (error) {
-      throw new OmpRpcError("startup", `could not start omp (${binary})`, { detail: (error as Error).message });
+      throw new OmpRpcError("startup", ompMissingHint((error as Error).message, binary) ?? `could not start omp (${binary})`, { detail: (error as Error).message });
     }
     this.child = child;
     child.on("error", (error) => {
-      if (!this.readyFrame) this.rejectReady(new OmpRpcError("startup", "omp could not be started", { detail: error.message }));
+      if (!this.readyFrame) this.rejectReady(new OmpRpcError("startup", ompMissingHint(error.message, binary) ?? "omp could not be started", { detail: error.message }));
       this.emit("spawn_error", error);
     });
     child.on("exit", (code, signal) => this.handleExit(code, signal));

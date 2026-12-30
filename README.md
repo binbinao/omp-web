@@ -4,6 +4,14 @@
 
 A local browser UI for the [omp coding agent](https://omp.sh/): browse and resume conversations, run agent turns, manage models, MCP servers, skills, sub-agents and plugins, and inspect project files — all from your browser. Omp Web is an independent open-source project with two agent runtimes behind the same HTTP, API and SSE surface: the default `omp --mode rpc` child process or pi's in-process agent ([ADR 0010](docs/adr/0010-omp-rpc-runtime.md)).
 
+## 三步跑起来（简体中文）
+
+1. 装好 [Node.js](https://nodejs.org/) 22.19.0 以上，以及 [omp](https://omp.sh/docs/install)。
+2. 终端里依次运行：`git clone https://github.com/binbinao/omp-web.git`、`cd omp-web`、`npm install`、`npm run dev`。
+3. 浏览器打开 <http://127.0.0.1:30141>，按页面上的「开始使用」走。找不到 omp 时页面会提示怎么处理。
+
+遇到问题看 [新手入门](./docs/getting-started.zh-CN.md#常见问题)。
+
 ## Runtimes
 
 Omp Web speaks to two agent runtimes. The environment is read at server start:
