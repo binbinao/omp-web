@@ -8,7 +8,7 @@ const jiti = createJiti(import.meta.url, {
 });
 const React = await jiti.import("react");
 const { renderToStaticMarkup } = await jiti.import("react-dom/server");
-const { I18nProvider } = await jiti.import("../hooks/useI18n.tsx");
+const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 const { OmpSkillsPanel } = await jiti.import("./OmpSkillsPanel.tsx");
 const { OmpAgentsPanel } = await jiti.import("./OmpAgentsPanel.tsx");
 const { OmpPluginsPanel } = await jiti.import("./OmpPluginsPanel.tsx");
