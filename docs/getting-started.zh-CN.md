@@ -22,10 +22,30 @@ omp 本来活在终端里，你用命令行和它对话。Omp Web 把它搬进�
 
 ## 准备：装两样东西
 
-1. **Node.js**：22.19.0 或更高版本。打开终端，输入 `node --version` 能看到版本号就说明装好了。没有就去 [nodejs.org](https://nodejs.org/) 下载安装。
-2. **omp**：终端里输入 `omp --version` 能看到版本号（19.x）就说明装好了。没有就按 [omp 的安装说明](https://omp.sh/docs/install) 装。
+1. **omp（必需）**：终端里输入 `omp --version` 能看到版本号（19.x）就说明装好了。没有就按 [omp 的安装说明](https://omp.sh/docs/install) 装。
+2. **Node.js（用 `npx` 或源码启动时需要）**：22.19.0 或更高版本。打开终端，输入 `node --version` 能看到版本号就说明装好了。没有就去 [nodejs.org](https://nodejs.org/) 下载安装。（如果下载桌面版压缩包，已内置 Node.js，无需单独安装。）
 
 ## 启动
+
+### 方式一：`npx` 一行启动（推荐）
+
+```bash
+npx @binbinao/omp-web
+```
+
+### 方式二：桌面版压缩包（内置 Node.js，仍需先装 `omp`）
+
+从 [GitHub Releases](https://github.com/binbinao/omp-web/releases) 下载对应系统的压缩包并解压：
+
+- macOS（Apple Silicon）：`Omp-Web-macos-arm64.zip`
+- macOS（Intel）：`Omp-Web-macos-x64.zip`
+- Windows（x64）：`Omp-Web-windows-x64.zip`
+
+首次打开（未签名构建）：
+- **macOS**：右键点击 `Omp Web.app` → **打开**
+- **Windows**：弹出保护提示时点 **更多信息** → **仍要运行**
+
+### 方式三：从源码启动
 
 ```bash
 git clone https://github.com/binbinao/omp-web.git
@@ -34,11 +54,11 @@ npm install        # 第一次要先装依赖，之后不用再跑
 npm run dev
 ```
 
-最后一行会把服务跑起来，浏览器会自动打开 **http://127.0.0.1:30141**。如果没自动打开，手动在浏览器地址栏输入这个地址。
+启动后浏览器会自动打开 **http://127.0.0.1:30141**。如果没自动打开，手动在浏览器地址栏输入这个地址。
 
 > omp 是默认的对话引擎，不用额外设置。想改用 pi，启动时加 `PI_WEB_AGENT_RUNTIME=pi`。
 
-不想用了：回到终端按 `Ctrl+C`，服务就停了。数据不会丢，下次启动接着用。
+不想用了：回到终端按 `Ctrl+C`（或关闭桌面应用），服务就停了。数据不会丢，下次启动接着用。
 
 ## 第一次使用：五步
 
@@ -81,11 +101,11 @@ npm run dev
 
 ## 常见问题
 
-**页面打不开 / 一片空白？** 先确认终端里 `npm run dev` 还在跑；再按 `Cmd+Shift+R`（Windows：`Ctrl+Shift+R`）强制刷新。改了代码之后个别控件没反应，多半也是这个原因。
+**页面打不开 / 一片空白？** 先确认 Omp Web（`npx @binbinao/omp-web` 或 `npm run dev`）还在跑；再按 `Cmd+Shift+R`（Windows：`Ctrl+Shift+R`）强制刷新。改了代码之后个别控件没反应，多半也是这个原因。
 
-**端口被占了（提示端口 30141 被占用）？** 换个端口启动：`PORT=30142 npm run dev`。
+**端口被占了（提示端口 30141 被占用）？** 换个端口启动：`PORT=30142 npx @binbinao/omp-web`（源码启动用 `npm run dev`）。
 
-**页面提示「没有找到 omp」？** 说明终端里找不到 `omp` 命令。先按 [omp 的安装说明](https://omp.sh/docs/install) 安装，再点页面上的「重新检测」。如果装在了非常规位置，启动时指定路径：`PI_WEB_OMP_BINARY=/path/to/omp npm run dev`。
+**页面提示「没有找到 omp」？** 说明终端里找不到 `omp` 命令。先按 [omp 的安装说明](https://omp.sh/docs/install) 安装，再点页面上的「重新检测」。如果装在了非常规位置，启动时指定路径：`PI_WEB_OMP_BINARY=/path/to/omp npx @binbinao/omp-web`。
 
 **提示 Node 版本太低？** 需要 22.19.0 或更高。用 `node --version` 查看，到 [nodejs.org](https://nodejs.org/) 升级后重新运行 `npm install`。
 
