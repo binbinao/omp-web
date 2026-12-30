@@ -5,7 +5,7 @@ import { writePrivateFileAtomicSync } from "./atomic-file";
 import { enLocale } from "./i18n/messages/en";
 import { getLocalePlugin } from "./i18n/registry";
 import type { NotificationKind } from "./notification-preferences";
-import { getAgentDir } from "./session-reader";
+import { settingsAgentDir } from "./omp-rpc/omp-runtime";
 import { sliceText } from "./text-cut";
 
 /**
@@ -64,7 +64,7 @@ type PushPayload = { title: string; body: string; url: string; tag: string; reno
 const MAX_PUSH_BODY_CHARS = 160;
 
 function stateFilePath(): string {
-  return join(getAgentDir(), "web-push.json");
+  return join(settingsAgentDir(), "web-push.json");
 }
 
 /**
@@ -142,18 +142,22 @@ export function localeText(locale: string, key: PushTextKey): string {
 }
 
 export function createWebPushNotifier(environment: WebPushEnvironment): WebPushNotifier {
-  const state: PushStateFile = (() => {
-    const loaded = environment.loadState();
-    if (loaded?.vapidKeys?.publicKey && loaded.vapidKeys.privateKey) return loaded;
-    return { vapidKeys: environment.generateVapidKeys(), subscriptions: [] };
-  })();
+  const loaded = environment.loadState();
+  const hasPersistedKeys = Boolean(loaded?.vapidKeys?.publicKey && loaded.vapidKeys.privateKey);
+  const state: PushStateFile = hasPersistedKeys
+    ? loaded!
+    : { vapidKeys: environment.generateVapidKeys(), subscriptions: [] };
+  let needsInitialSave = !hasPersistedKeys;
   const saveState = () => {
     environment.saveState(state);
+    needsInitialSave = false;
   };
 
   return {
     getVapidPublicKey() {
-      saveState();
+      if (needsInitialSave) {
+        saveState();
+      }
       return state.vapidKeys.publicKey;
     },
     addSubscription(subscription) {

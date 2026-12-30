@@ -73,7 +73,10 @@ export async function GET(req: Request) {
       // can say so: a live worktree fails here too (a timeout, ownership).
       removedWorktree = project.isWorktree && await isRemovedFrom(project.projectRoot, cwd);
     }
-    if (project.isTopLevel && currentWorktreePath !== null) {
+    const isTopLevel = project.isTopLevel
+      ? currentWorktreePath !== null
+      : isGit && (await isWorktreeRoot(cwd)) === true;
+    if (isTopLevel) {
       // Every listed path is a git-verified worktree of this project; allow the
       // file explorer to browse them even before they have any session (the
       // in-memory allowlist from addWorktree does not survive server restarts).
@@ -89,7 +92,7 @@ export async function GET(req: Request) {
       projectRoot: project.projectRoot,
       projectKey: projectIdentityKey(project.projectRoot),
       isGit,
-      isTopLevel: project.isTopLevel,
+      isTopLevel,
       currentWorktreePath,
       worktrees,
       ...(removedWorktree ? { removedWorktree: true } : {}),

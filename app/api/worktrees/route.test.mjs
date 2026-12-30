@@ -241,3 +241,26 @@ test("POST and DELETE still manage worktrees from bare and .bare roots and keep 
   const nonGit = await mutate(POST, "POST", { cwd: plainDir, branch: "feat" });
   assert.equal(nonGit.status, 400);
 });
+
+test("GET /api/worktrees lists linked worktrees for a bare repository root", async () => {
+  resetAllowedRoots();
+  const source = path.join(base, "bare-get-source");
+  fs.mkdirSync(source);
+  git(source, "init", "--quiet", "-b", "main");
+  git(source, "commit", "--quiet", "--allow-empty", "-m", "base");
+
+  const bare = path.join(base, "bare-get.git");
+  git(base, "clone", "--quiet", "--bare", source, bare);
+  allowFileRoot(bare);
+  const created = await mutate(POST, "POST", { cwd: bare, branch: "bare-listed" });
+  assert.equal(created.status, 200);
+
+  const res = await listing(bare);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.isGit, true);
+  assert.equal(res.body.isTopLevel, true);
+  assert.equal(res.body.currentWorktreePath, bare);
+  assert.equal(res.body.worktrees.length, 2);
+  assert.equal(res.body.worktrees.some((w) => w.path === created.body.path && w.branch === "bare-listed"), true);
+});
+

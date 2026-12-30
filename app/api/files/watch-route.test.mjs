@@ -95,3 +95,14 @@ test("a watch sends a ping event each heartbeat until the client goes", async (t
   client.abort();
   assert.equal((await reader.read()).done, true);
 });
+
+test("watching a file in a missing subdirectory returns 404 instead of 403", async () => {
+  const missingFile = path.join(root, "missing-subdir", "file.txt");
+  const segments = missingFile.replace(/\\/g, "/").split("/").filter(Boolean);
+  const response = await GET(
+    new NextRequest("http://localhost/api/files/x?type=watch"),
+    { params: Promise.resolve({ path: segments }) },
+  );
+  assert.equal(response.status, 404);
+});
+

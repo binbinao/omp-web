@@ -3,7 +3,7 @@ import { resolve } from "path";
 import { NextResponse } from "next/server";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
 import { cwdMissingBody } from "@/lib/missing-cwd";
-import { createTerminal } from "@/lib/terminal-manager";
+import { createTerminal, TerminalWorkspaceMismatchError } from "@/lib/terminal-manager";
 import { errorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +44,9 @@ export async function POST(req: Request) {
     );
     return NextResponse.json({ id });
   } catch (error) {
+    if (error instanceof TerminalWorkspaceMismatchError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
   }
 }

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_INTERRUPT_KEYS, parseKeyId } from "./interrupt-key";
 import { isRecord } from "./is-record";
+import { settingsAgentDir } from "./omp-rpc/omp-runtime";
 
 /**
  * The keys pi's `app.interrupt` is bound to in the agent directory's keybindings.json, read
@@ -10,7 +10,7 @@ import { isRecord } from "./is-record";
  * list for none, `interrupt` as the name older files use. No file, a file that is not JSON and
  * a value pi would refuse all mean pi's default.
  */
-export function readInterruptKeys(path = join(getAgentDir(), "keybindings.json")): readonly string[] {
+export function readInterruptKeys(path = join(settingsAgentDir(), "keybindings.json")): readonly string[] {
   let config: unknown;
   try {
     config = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
