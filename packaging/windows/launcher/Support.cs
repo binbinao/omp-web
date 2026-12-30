@@ -19,12 +19,12 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace PiWeb
+namespace OmpWeb
 {
-    /// HKCU\Software\Pi Web for switches, %LOCALAPPDATA%\Pi Web for files.
+    /// HKCU\Software\Omp Web for switches, %LOCALAPPDATA%\Omp Web for files.
     static class Settings
     {
-        const string Key = @"Software\Pi Web";
+        const string Key = @"Software\Omp Web";
 
         public static string DataDir
         {
@@ -190,7 +190,7 @@ namespace PiWeb
         /// Short enough to type on a phone; pi-web throttles wrong passwords
         /// (lib/auth-throttle.ts), which is what keeps guessing slow.
         public const int MinimumLength = 8;
-        static readonly byte[] Entropy = Encoding.UTF8.GetBytes("io.github.agegr.pi-web remote access");
+        static readonly byte[] Entropy = Encoding.UTF8.GetBytes("io.github.binbinao.omp-web remote access");
 
         static string PasswordPath
         {
@@ -254,12 +254,12 @@ namespace PiWeb
     }
 
     /// The latest published release (a draft is not one) of the repository,
-    /// and this app's zip in it: Pi-Web-windows-<arch>.zip.
+    /// and this app's zip in it: Omp-Web-windows-<arch>.zip.
     sealed class UpdateCheck
     {
         /// Set PI_WEB_UPDATE_URL to try it against a local copy of the feed.
         readonly string feed = Environment.GetEnvironmentVariable("PI_WEB_UPDATE_URL")
-            ?? "https://api.github.com/repos/agegr/pi-web/releases/latest";
+            ?? "https://api.github.com/repos/binbinao/omp-web/releases/latest";
         static readonly HttpClient Http = CreateClient();
 
         public AvailableUpdate Available { get; private set; }
@@ -268,7 +268,7 @@ namespace PiWeb
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             // api.github.com refuses a request without one.
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Pi-Web/" + Current);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Omp-Web/" + Current);
             client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             return client;
         }
@@ -309,7 +309,7 @@ namespace PiWeb
             if (release.Tag == null) throw new InvalidDataException("no tag_name in the feed");
             var version = release.Tag.TrimStart('v');
             if (!IsNewer(version, Current)) return null;
-            var name = "Pi-Web-windows-" + Arch + ".zip";
+            var name = "Omp-Web-windows-" + Arch + ".zip";
             var asset = (release.Assets ?? new Asset[0]).FirstOrDefault(a => a.Name == name);
             if (asset == null || asset.Url == null) throw new InvalidDataException("no " + name + " in " + release.Tag);
             Available = new AvailableUpdate { Version = version, Url = asset.Url };

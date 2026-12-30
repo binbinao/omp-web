@@ -1,7 +1,7 @@
-// Pi Web.exe: a tray shell around the pi-web launcher (bin/pi-web.js) for
+// Omp Web.exe: a tray shell around the omp-web launcher (bin/pi-web.js) for
 // Windows, the counterpart of packaging/macos/launcher.
 //
-//   Pi Web.exe                              this, the tray icon
+//   Omp Web.exe                             this, the tray icon
 //     └─ payload\node\node.exe pi-web.js    the npm package's launcher, unchanged
 //          └─ next-server                   in node's own kill-on-close job (libuv)
 //
@@ -24,7 +24,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace PiWeb
+namespace OmpWeb
 {
     static class Program
     {
@@ -40,8 +40,8 @@ namespace PiWeb
 
     sealed class TrayApp : ApplicationContext
     {
-        public const string AppName = "Pi Web";
-        const string ReleasesUrl = "https://github.com/agegr/pi-web/releases";
+        public const string AppName = "Omp Web";
+        const string ReleasesUrl = "https://github.com/binbinao/omp-web/releases";
 
         readonly string appDir = Path.GetDirectoryName(Application.ExecutablePath);
         string port = Port.Initial;
@@ -51,7 +51,7 @@ namespace PiWeb
         NotifyIcon tray;
         ToolStripMenuItem remoteItem;
         ToolStripMenuItem portItem;
-        /// Check for Updates, or once one is found, Download Pi Web <version>.
+        /// Check for Updates, or once one is found, Download Omp Web <version>.
         ToolStripMenuItem updateItem;
         readonly List<ToolStripItem> remoteDetails = new List<ToolStripItem>();
         System.Windows.Forms.Timer updateTimer;
@@ -80,7 +80,7 @@ namespace PiWeb
 
             // Opening the app again opens the page, as on macOS.
             bool first;
-            single = new Mutex(true, @"Local\io.github.agegr.pi-web", out first);
+            single = new Mutex(true, @"Local\io.github.binbinao.omp-web", out first);
             if (!first)
             {
                 if (!atLogin) OpenUrl();
@@ -88,8 +88,8 @@ namespace PiWeb
             }
             LoginItem.Refresh();
 
-            // Something already answers there: most often a Pi Web that runs
-            // already (`npx @agegr/pi-web`, `pi-web`), so offer to open it.
+            // Something already answers there: most often an Omp Web that runs
+            // already (`npx @binbinao/omp-web`, `omp-web`), so offer to open it.
             while (Port.InUse(port))
             {
                 var choice = Dialog.Show(L.T("port.inUse.title", port), L.T("port.inUse.detail"),
@@ -129,7 +129,7 @@ namespace PiWeb
             var payload = Path.Combine(appDir, "payload");
             var nodeDir = Path.Combine(payload, "node");
             var node = Path.Combine(nodeDir, "node.exe");
-            var script = Path.Combine(payload, "app", "node_modules", "@agegr", "pi-web", "bin", "pi-web.js");
+            var script = Path.Combine(payload, "app", "node_modules", "@binbinao", "omp-web", "bin", "pi-web.js");
             var preload = Path.Combine(payload, "exit-with-app.cjs");
             if (!File.Exists(node) || !File.Exists(script) || !File.Exists(preload))
                 throw new Exception(L.T("error.payloadMissing"));
@@ -172,7 +172,7 @@ namespace PiWeb
             // past the password. Here that is a folder unzipped where the user
             // cannot write.
             var password = RemoteAccess.Enabled ? RemoteAccess.Password : null;
-            var next = Path.Combine(payload, "app", "node_modules", "@agegr", "pi-web", ".next");
+            var next = Path.Combine(payload, "app", "node_modules", "@binbinao", "omp-web", ".next");
             var refused = password != null && !CanWrite(next);
             if (refused) password = null;
             if (password != null)
@@ -268,7 +268,7 @@ namespace PiWeb
         /// Not reason enough to refuse to start, but worth a line in the log.
         void JobFailed(string call)
         {
-            WriteLog("[Pi Web] " + call + " failed (Windows error " + Marshal.GetLastWin32Error()
+            WriteLog("[Omp Web] " + call + " failed (Windows error " + Marshal.GetLastWin32Error()
                 + "): node.exe is not tied to this app, and outlives it if the app ends without Quit.");
         }
 
@@ -487,7 +487,7 @@ namespace PiWeb
         void UpdateAvailable(AvailableUpdate update)
         {
             updateItem.Text = L.T("update.downloadMenu", update.Version);
-            WriteLog("[Pi Web] Pi Web " + update.Version + " is available");
+            WriteLog("[Omp Web] Omp Web " + update.Version + " is available");
             // A red dot on the tray icon, not a dialog: nothing interrupts.
             // Choosing the menu item still shows how to put it in place.
             if (Settings.SeenUpdateVersion != update.Version) ShowUpdateBadge(update);

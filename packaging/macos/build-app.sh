@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build "Pi Web.app": bundled Node.js + the pi-web npm package + a small Swift
-# launcher, ad-hoc signed, zipped as out/Pi-Web-macos-<arch>.zip. The zip name
+# Build "Omp Web.app": bundled Node.js + the @binbinao/omp-web npm package + a small Swift
+# launcher, ad-hoc signed, zipped as out/Omp-Web-macos-<arch>.zip. The zip name
 # carries no version, so releases/latest/download/<name> always works, and the
 # app's updater finds its asset by that name.
 #
@@ -29,7 +29,7 @@ node_version="${NODE_VERSION:-$(tr -d '[:space:]' < "$here/../node-version")}"
 
 out="$here/out"
 work="$out/work-$arch"
-app="$out/Pi Web.app"
+app="$out/Omp Web.app"
 payload="$app/Contents/Resources/payload"
 
 rm -rf "$work" "$app"
@@ -65,9 +65,9 @@ if [[ -n "${PI_WEB_TARBALL:-}" ]]; then
   spec="$(cd "$(dirname "$PI_WEB_TARBALL")" && pwd)/$(basename "$PI_WEB_TARBALL")"
   version="$(tar -xOzf "$spec" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).version")"
 else
-  spec="@agegr/pi-web@$version"
+  spec="@binbinao/omp-web@$version"
 fi
-echo "==> @agegr/pi-web@$version"
+echo "==> @binbinao/omp-web@$version"
 echo '{"private":true}' > "$payload/app/package.json"
 # The host's npm, told the target platform: it picks the right optional native
 # packages without running the target's node.
@@ -94,7 +94,7 @@ find "$payload" -name "*.map" -type f -delete
 # the files: fewer to unzip, copy and delete). pi's own packages stay whole:
 # pi points the model at its README, docs and examples (getReadmePath,
 # getDocsPath), and pi-web is the app itself. Licenses stay everywhere.
-find "$payload" \( -path "*/node_modules/@earendil-works" -o -path "*/node_modules/@agegr" \) -prune -o \
+find "$payload" \( -path "*/node_modules/@earendil-works" -o -path "*/node_modules/@binbinao" \) -prune -o \
   -type f \( -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" \
     -o -iname "README" -o -iname "README.md" -o -iname "README.markdown" -o -iname "README.txt" \
     -o -iname "CHANGELOG" -o -iname "CHANGELOG.md" -o -iname "CHANGELOG.markdown" -o -iname "CHANGELOG.txt" \
@@ -114,7 +114,7 @@ echo "==> Launcher"
 min_macos="$(otool -l "$payload/node/bin/node" | awk '/LC_BUILD_VERSION/ { found = 1 } found && $1 == "minos" { print $2; exit }')"
 [[ -n "$min_macos" ]] || { echo "no minimum macOS in the node binary" >&2; exit 1; }
 echo "    macOS $min_macos or later"
-swiftc -O -target "$swift_arch-apple-macos$min_macos" -o "$app/Contents/MacOS/PiWeb" "$here"/launcher/*.swift
+swiftc -O -target "$swift_arch-apple-macos$min_macos" -o "$app/Contents/MacOS/OmpWeb" "$here"/launcher/*.swift
 
 iconset="$work/AppIcon.iconset"
 mkdir -p "$iconset"
@@ -136,10 +136,10 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Pi Web</string>
-  <key>CFBundleDisplayName</key><string>Pi Web</string>
-  <key>CFBundleIdentifier</key><string>io.github.agegr.pi-web</string>
-  <key>CFBundleExecutable</key><string>PiWeb</string>
+  <key>CFBundleName</key><string>Omp Web</string>
+  <key>CFBundleDisplayName</key><string>Omp Web</string>
+  <key>CFBundleIdentifier</key><string>io.github.binbinao.omp-web</string>
+  <key>CFBundleExecutable</key><string>OmpWeb</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
@@ -179,13 +179,13 @@ codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 
 echo "==> Zip"
-zip="$out/Pi-Web-macos-$arch.zip"
+zip="$out/Omp-Web-macos-$arch.zip"
 rm -f "$zip"
 ditto -c -k --keepParent "$app" "$zip"
 # Unpack it as a download or the app's updater would, and check the seal.
 mkdir "$work/unzipped"
 ditto -x -k "$zip" "$work/unzipped"
-codesign --verify --strict "$work/unzipped/Pi Web.app"
+codesign --verify --strict "$work/unzipped/Omp Web.app"
 rm -rf "$work"
 echo "    app $(du -sh "$app" | cut -f1), zip $(du -sh "$zip" | cut -f1)"
 echo "    $zip"
