@@ -1,4 +1,5 @@
 import { shareModelCatalogRefresh } from "@/lib/model-catalog-refresh";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,12 @@ export const dynamic = "force-dynamic";
  * there is no second shape of the model list to keep in agreement.
  */
 export async function POST(req: Request) {
+  if (ompRuntimeEnabled()) {
+    return Response.json(
+      { error: "Model catalogs are managed by omp itself; this endpoint refreshes pi's catalog only", reason: "omp-runtime" },
+      { status: 409 },
+    );
+  }
   let provider: string | undefined;
   try {
     const body = await req.json() as { provider?: unknown };
