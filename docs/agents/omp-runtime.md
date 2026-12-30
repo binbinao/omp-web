@@ -1,8 +1,9 @@
 # The omp runtime
 
 pi-web's second agent runtime (ADR 0010). The HTTP, API and SSE contract is unchanged; an
-`omp --mode rpc` child process owns the session behind it. `PI_WEB_AGENT_RUNTIME=omp` picks the
-runtime, `PI_WEB_OMP_BINARY` and `PI_WEB_OMP_AGENT_DIR` point it at another install. Files:
+`omp --mode rpc` child process owns the session behind it. `omp` is the default runtime;
+`PI_WEB_AGENT_RUNTIME=pi` falls back to pi's in-process runtime, while `PI_WEB_OMP_BINARY`
+and `PI_WEB_OMP_AGENT_DIR` point omp at another install. Files:
 `lib/omp-rpc/wire.ts` (omp's wire types), `lib/omp-rpc/transport.ts` (the child process and its
 frames), `lib/omp-rpc/omp-session.ts` (one omp session), `lib/omp-rpc/omp-wrapper.ts` (the
 shared `SessionWrapper` shape `lib/rpc-manager.ts` registers), `lib/omp-rpc/event-projection.ts`

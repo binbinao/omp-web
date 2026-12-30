@@ -4,6 +4,13 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test, { after } from "node:test";
+
+const previousAgentRuntime = process.env.PI_WEB_AGENT_RUNTIME;
+process.env.PI_WEB_AGENT_RUNTIME = "pi";
+test.after(() => {
+  if (previousAgentRuntime === undefined) delete process.env.PI_WEB_AGENT_RUNTIME;
+  else process.env.PI_WEB_AGENT_RUNTIME = previousAgentRuntime;
+});
 import { createJiti } from "jiti";
 
 const root = await mkdtemp(join(tmpdir(), "pi-web-plugin-route-"));

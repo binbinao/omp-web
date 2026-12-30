@@ -4,6 +4,13 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, beforeEach } from "node:test";
+
+const previousAgentRuntime = process.env.PI_WEB_AGENT_RUNTIME;
+process.env.PI_WEB_AGENT_RUNTIME = "pi";
+test.after(() => {
+  if (previousAgentRuntime === undefined) delete process.env.PI_WEB_AGENT_RUNTIME;
+  else process.env.PI_WEB_AGENT_RUNTIME = previousAgentRuntime;
+});
 import { fileURLToPath } from "node:url";
 import { ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { createJiti } from "jiti";
