@@ -48,6 +48,8 @@ import { ChatInput, type ChatInputHandle } from "./ChatInput";
 import { getUserMessageDraftImages, getUserMessageText } from "@/lib/composer-images";
 import { DirectoryPicker } from "./DirectoryPicker";
 import { GetStarted } from "./GetStarted";
+import { OmpMissingNotice } from "./OmpMissingNotice";
+import { StarterPrompts } from "./StarterPrompts";
 import { lastSeenNoModels, recordModelAvailability, showsModelOnboarding } from "@/lib/model-onboarding";
 import { ChatMinimap, minimapHasRows, useMessageRefs } from "./ChatMinimap";
 import { EntryLabelMark } from "./EntryLabel";
@@ -1674,6 +1676,13 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                     </div>
                   </div>
                   {newSessionContextBar}
+                  <OmpMissingNotice />
+                  <StarterPrompts
+                    onSelect={(prompt) => {
+                      chatInputRef?.current?.setText(prompt);
+                      chatInputRef?.current?.focus();
+                    }}
+                  />
                 </>
               )}
             </div>
