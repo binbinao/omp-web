@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { onboardingProviders, recordModelAvailability, showsModelOnboarding, type AuthProvidersResponse, type OnboardingProvider } from "@/lib/model-onboarding";
+import {
+  fetchNoModelsAvailable,
+  onboardingProviders,
+  recordModelAvailability,
+  type AuthProvidersResponse,
+  type OnboardingProvider,
+} from "@/lib/model-onboarding";
 import type { ModelsSettingsTarget } from "@/lib/settings-navigation";
 import { ProviderIcon } from "./ProviderIcon";
 
@@ -95,19 +101,8 @@ export function useNoModelsAvailable(enabled: boolean, refreshKey: number): bool
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    fetch("/api/models/enabled", { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() as Promise<{ availableTotal?: number; modelError?: string }> : null))
-      .then((data) => {
-        if (typeof data?.availableTotal !== "number") {
-          setNoModels(false);
-          return;
-        }
-        const none = showsModelOnboarding({
-          modelsListed: true,
-          modelCount: data.availableTotal,
-          modelError: data.modelError,
-          missingCwd: null,
-        });
+    fetchNoModelsAvailable(fetch, controller.signal)
+      .then((none) => {
         // The new-session page a pick opens starts from it (`lastSeenNoModels()`).
         recordModelAvailability(none);
         setNoModels(none);

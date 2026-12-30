@@ -1,6 +1,8 @@
+import { join } from "node:path";
 import type { McpServerConfig } from "@earendil-works/pi-coding-agent";
 import type { McpOAuthCredentialStore, McpOAuthServerStore, PiSdkInternals } from "./pi-sdk-internals";
 import { isRecord } from "./is-record";
+import { settingsAgentDir } from "./omp-rpc/omp-runtime";
 
 // What a sign-out of an MCP server bars (ADR 0006, Settings › MCP sign-in):
 // every connection Pi Web opened for the server before the sign-out, a
@@ -91,6 +93,16 @@ export function mcpSignOutGuard(name: string, url: string): McpSignInWriteGuard 
   };
 }
 
+export function createMcpCredentialStore(
+  internals: Pick<PiSdkInternals, "McpOAuthCredentialStore" | "FileAuthStorageBackend">,
+  agentDir: string = settingsAgentDir(),
+): McpOAuthCredentialStore {
+  return new internals.McpOAuthCredentialStore(
+    new internals.FileAuthStorageBackend(join(agentDir, "mcp-auth.json")),
+    agentDir,
+  );
+}
+
 /**
  * The SDK's credential store over the same `mcp-auth.json`, whose writes call
  * `guard` first: the store a connection reads and refreshes tokens through, so
@@ -100,8 +112,9 @@ export function mcpSignOutGuard(name: string, url: string): McpSignInWriteGuard 
  * takes over legacy state moves what is already stored and is not guarded.
  */
 export function guardedCredentialStore(
-  internals: Pick<PiSdkInternals, "McpOAuthCredentialStore">,
+  internals: Pick<PiSdkInternals, "McpOAuthCredentialStore" | "FileAuthStorageBackend">,
   guard: McpSignInWriteGuard,
+  agentDir: string = settingsAgentDir(),
 ): McpOAuthCredentialStore {
   class GuardedCredentialStore extends internals.McpOAuthCredentialStore {
     forServer(name: string, serverUrl: string): McpOAuthServerStore {
@@ -116,5 +129,8 @@ export function guardedCredentialStore(
       };
     }
   }
-  return new GuardedCredentialStore();
+  return new GuardedCredentialStore(
+    new internals.FileAuthStorageBackend(join(agentDir, "mcp-auth.json")),
+    agentDir,
+  );
 }

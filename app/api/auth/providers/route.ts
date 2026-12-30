@@ -2,11 +2,22 @@ import { buildApiKeyProviderList, buildOAuthProviderList } from "@/lib/provider-
 import { collectProviderListingInputs } from "@/lib/provider-listing-runtime";
 import { getModelRuntimeWithExtensions } from "@/lib/model-runtime";
 
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+
 export const dynamic = "force-dynamic";
 
 // Providers that declare an OAuth login method, including anthropic
 // (Claude Pro/Max) — see lib/provider-listing.ts (#309).
 export async function GET() {
+  if (ompRuntimeEnabled()) {
+    return Response.json({
+      providers: [],
+      oauthProviders: [],
+      apiKeyProviders: [],
+      providerNames: {},
+      runtime: "omp",
+    });
+  }
   const modelRuntime = await getModelRuntimeWithExtensions();
   const inputs = await collectProviderListingInputs(modelRuntime);
   const oauthProviders = buildOAuthProviderList(inputs);

@@ -10,10 +10,11 @@ import {
   SECRET_MASK,
   urlSecretParts,
 } from "./mcp-secrets";
-import { guardedCredentialStore, mcpOAuthUrl, mcpSignInKey, mcpSignOutCount, mcpSignOutGuard, type McpSignInWriteGuard } from "./mcp-sign-out";
+import { createMcpCredentialStore, guardedCredentialStore, mcpOAuthUrl, mcpSignInKey, mcpSignOutCount, mcpSignOutGuard, type McpSignInWriteGuard } from "./mcp-sign-out";
 import { recordMcpStatus } from "./mcp-status";
 import { createPiWebMcpTransportFactory, resolvedConfigValues } from "./mcp-transport";
 import { getModelRuntimeWithExtensions } from "./model-runtime";
+import { ompRuntimeEnabled, settingsAgentDir } from "./omp-rpc/omp-runtime";
 import type {
   McpClient,
   McpOAuthCredentialStore,
@@ -84,6 +85,7 @@ export type McpTestInternals = Pick<
   PiSdkInternals,
   | "McpServerConnection"
   | "McpOAuthCredentialStore"
+  | "FileAuthStorageBackend"
   | "createDefaultTransport"
   | "StdioTransport"
   | "getConfigValueEnvVarNames"
@@ -355,9 +357,9 @@ export function openTestConnection(
       transports.push(transport);
       return transport;
     },
-    // The default store, `mcp-auth.json` in the agent dir: the one sessions and the pi CLI use. A
+    // `mcp-auth.json` in `settingsAgentDir()`: the one sessions use. A
     // sign-in passes one over the same file whose writes stop once its server is signed out.
-    credentials: options.credentials ?? new internals.McpOAuthCredentialStore(),
+    credentials: options.credentials ?? createMcpCredentialStore(internals, settingsAgentDir()),
     providerToken: options.providerToken ?? providerTokenReader(),
     onTools: () => {},
   });
@@ -369,10 +371,11 @@ export function openTestConnection(
  * session's MCP extension does (`modelRegistry.getApiKeyForProvider()`), with
  * the providers extensions register: the shared runtime is fetched at the
  * first request that asks, once per connection, and asked again on every
- * request, so a provider's refresh applies. Undefined when it cannot be read,
- * as in a session; the server then answers 401.
+ * request, so a provider's refresh applies. Undefined under omp or when it cannot
+ * be read, as in a session; the server then answers 401.
  */
 function providerTokenReader(): (provider: string) => Promise<string | undefined> {
+  if (ompRuntimeEnabled()) return async () => undefined;
   let registry: Promise<ModelRegistry> | undefined;
   return async (provider) => {
     try {

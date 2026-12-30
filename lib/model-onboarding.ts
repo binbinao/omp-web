@@ -91,3 +91,37 @@ export function showsProjectPlaceholder(state: {
   if (!state.activeCwd && state.requestedCwd === null && state.hasRecentProjects) return false;
   return true;
 }
+
+/**
+ * Checks whether no model is available for the no-project GetStarted page.
+ * Under pi, `/api/models/enabled` reports `availableTotal` from the agent dir's
+ * runtime without requiring a cwd allow-list entry. Under omp, `/api/models/enabled`
+ * returns `runtime: "omp"` with 0, so we check `/api/models` (omp's own catalog).
+ */
+export async function fetchNoModelsAvailable(
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const res = await fetchImpl("/api/models/enabled", { signal });
+  if (!res.ok) return false;
+  const data = await res.json() as { availableTotal?: number; modelError?: string; runtime?: string };
+  if (data?.runtime === "omp") {
+    const modelsRes = await fetchImpl("/api/models", { signal });
+    if (!modelsRes.ok) return false;
+    const modelsData = await modelsRes.json() as { modelList?: unknown[]; modelError?: string };
+    if (!Array.isArray(modelsData?.modelList)) return false;
+    return showsModelOnboarding({
+      modelsListed: true,
+      modelCount: modelsData.modelList.length,
+      modelError: modelsData.modelError,
+      missingCwd: null,
+    });
+  }
+  if (typeof data?.availableTotal !== "number") return false;
+  return showsModelOnboarding({
+    modelsListed: true,
+    modelCount: data.availableTotal,
+    modelError: data.modelError,
+    missingCwd: null,
+  });
+}

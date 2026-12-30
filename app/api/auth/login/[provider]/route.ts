@@ -4,8 +4,16 @@ import { invalidateModelsCache } from "@/lib/models-cache";
 import { createLoginOptions, createModelRuntimeWithExtensions } from "@/lib/model-runtime";
 import { errorMessage } from "@/lib/errors";
 import { hasAvailableModel, saveProviderDefaultAfterAuth } from "@/lib/provider-default-model";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 
 export const dynamic = "force-dynamic";
+
+function ompAuthRefusal() {
+  return Response.json(
+    { error: "Provider credentials are managed by omp itself; this endpoint writes pi's auth.json only", reason: "omp-runtime" },
+    { status: 409 },
+  );
+}
 
 // In-memory registry: loginToken -> resolve/reject for the manualCodeInput promise
 declare global {
@@ -22,6 +30,7 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ provider: string }> }
 ) {
+  if (ompRuntimeEnabled()) return ompAuthRefusal();
   const { provider } = await params;
   const { token, code } = (await req.json()) as { token?: string; code?: string };
 
@@ -49,6 +58,7 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ provider: string }> }
 ) {
+  if (ompRuntimeEnabled()) return ompAuthRefusal();
   const { provider } = await params;
 
   const encoder = new TextEncoder();
