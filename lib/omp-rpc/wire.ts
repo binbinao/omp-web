@@ -804,6 +804,8 @@ export const RPC_PROMPT_COMMANDS: readonly string[] = ['prompt', 'abort_and_prom
 export const RPC_COMMAND_TIMEOUTS: Record<string, number> = {
   prompt: 30_000,
   abort_and_prompt: 30_000,
+  bash: 600_000,
+  compact: 600_000,
   navigate_tree: 600_000,
   login: 600_000,
   dictation_start: 600_000,

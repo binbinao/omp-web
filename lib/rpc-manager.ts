@@ -134,7 +134,9 @@ function registerRpcWrapper(wrapper: SessionWrapper): void {
   // next request registers a replacement under the same id. Finishing later,
   // the closing wrapper must not unregister that replacement.
   wrapper.onDestroy(() => {
+    const currentId = wrapper.sessionId;
     if (registry.get(sessionId) === wrapper) registry.delete(sessionId);
+    if (currentId !== sessionId && registry.get(currentId) === wrapper) registry.delete(currentId);
   });
   // A wrapper registered before a hot reload still unregisters by id alone.
   const previous = registry.get(sessionId);
@@ -1250,6 +1252,7 @@ async function startOmpRpcSession(
     ...(thinkingLevel ? { thinkingLevel } : {}),
     // omp names the file it writes once it is up; the session list resolves ids through that path.
     onSessionFile: (file) => rememberOmpSessionFile(wrapper, file),
+    onSessionChanged: (prevId, nextId, file) => rekeyOmpWrapper(wrapper, prevId, nextId, file),
   });
   const finishStartingSession = trackStartingSession(workingDir);
   const starting: Promise<{ session: SessionWrapper; realSessionId: string }> = (async () => {
@@ -1272,6 +1275,14 @@ async function startOmpRpcSession(
     forgetStartRegisteredId(sessionId);
     finishStartingSession();
   }
+}
+
+/** Re-keys the live wrapper in the registry when omp forks to a new session id. */
+function rekeyOmpWrapper(wrapper: OmpAgentSessionWrapper, prevId: string, nextId: string, file: string): void {
+  const registry = getRegistry();
+  if (registry.get(prevId) === wrapper) registry.delete(prevId);
+  registry.set(nextId, wrapper);
+  if (file) rememberOmpSessionFile(wrapper, file);
 }
 
 /** The session list resolves a path from this cache, so omp's first report of its file is kept. */

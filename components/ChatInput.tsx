@@ -1,6 +1,7 @@
 "use client";
 
 import type { MessageKey } from "@/lib/i18n/types";
+import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import React, {
   memo,
   useRef,
@@ -75,7 +76,7 @@ import {
 import { replaceTextareaRange, autoGrowTextarea, scrollTextareaCaretIntoView, COMPOSER_MAX_HEIGHT } from "@/lib/composer-textarea";
 import {
   SlashCommandPaletteItem,
-  BUILTIN_SLASH_COMMANDS,
+  builtinSlashCommands,
   SLASH_SOURCE_GROUP_LABEL_KEYS,
   getSlashDescription,
   filterSlashCommands,
@@ -152,6 +153,7 @@ interface Props {
   onRecallQueue?: () => void;
   slashCommands?: SlashCommandInfo[];
   slashCommandsLoading?: boolean;
+  runtime?: AgentRuntimeKind;
   /**
    * An extension's dialog or panel is open over the chat. Its layer sits under the composer's
    * menus, so the history, `/` and `@` menus hide meanwhile and come back once it closes: typing
@@ -475,6 +477,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
   cwd,
   onAttachFiles,
   compact = false,
+  runtime = "pi",
 }: Props, ref) {
   const { t, locale } = useI18n();
   const { fontSize } = useChatAppearance();
@@ -1044,10 +1047,11 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
     attachedReferencesRef,
     onAudioUnlock,
     isStreaming,
+    runtime,
     runBuiltinCommand,
     clearInput,
     onSend,
-  }), [value, attachedImages, isStreaming, runBuiltinCommand, onSend, clearInput, onAudioUnlock]);
+  }), [value, attachedImages, isStreaming, runtime, runBuiltinCommand, onSend, clearInput, onAudioUnlock]);
 
   // `/Users/` from the @ menu starts the draft with a slash while that menu goes on inside it.
   const slashQuery = !compact && !atQuery?.folder && value.startsWith("/") && !/\s/.test(value.slice(1))
@@ -1056,9 +1060,10 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
 
   const filteredSlashCommands = (() => {
     if (slashQuery === null) return [];
+    const availableBuiltins = builtinSlashCommands(runtime);
     const builtinCommands = isStreaming
-      ? BUILTIN_SLASH_COMMANDS.filter((command) => command.availableWhileStreaming)
-      : BUILTIN_SLASH_COMMANDS;
+      ? availableBuiltins.filter((command) => command.availableWhileStreaming)
+      : availableBuiltins;
     const commands = [...builtinCommands, ...(slashCommands ?? [])];
     return filterSlashCommands(commands, slashQuery, t);
   })();
@@ -1499,7 +1504,8 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
     onSteer,
     onFollowUp,
     awaitsAnswer: holdsMessages,
-  }), [value, attachedImages, onBuiltinCommand, onPromptWithStreamingBehavior, onSteer, onFollowUp, holdsMessages, clearInput, onAudioUnlock, runBuiltinCommand, handleSend]);
+    runtime,
+  }), [value, attachedImages, onBuiltinCommand, onPromptWithStreamingBehavior, onSteer, onFollowUp, holdsMessages, runtime, clearInput, onAudioUnlock, runBuiltinCommand, handleSend]);
 
   const getNextSlashIndex = useCallback((direction: "up" | "down" | "left" | "right") => {
     const lastIndex = displayedSlashCommands.length - 1;
@@ -1797,11 +1803,11 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
     }));
   })();
 
-  const compactSavedTokens = compactResult
+  const compactSavedTokens = compactResult && typeof compactResult.estimatedTokensAfter === "number"
     ? Math.max(0, compactResult.tokensBefore - compactResult.estimatedTokensAfter)
     : 0;
   const compactResultText = compactResult
-    ? `${compactResult.reason && compactResult.reason !== "manual" ? `${compactResult.reason[0].toUpperCase()}${compactResult.reason.slice(1)} ` : t("chat.compacted")} ${formatCompactCount(compactResult.tokensBefore)} -> ${formatCompactCount(compactResult.estimatedTokensAfter)} tokens (${t("chat.tokensSaved", { saved: formatCompactCount(compactSavedTokens) })})`
+    ? `${compactResult.reason && compactResult.reason !== "manual" ? `${compactResult.reason[0].toUpperCase()}${compactResult.reason.slice(1)} ` : t("chat.compacted")} ${typeof compactResult.estimatedTokensAfter === "number" ? `${formatCompactCount(compactResult.tokensBefore)} -> ${formatCompactCount(compactResult.estimatedTokensAfter)} tokens (${t("chat.tokensSaved", { saved: formatCompactCount(compactSavedTokens) })})` : `${formatCompactCount(compactResult.tokensBefore)} tokens`}`
     : null;
   const resolvedThinkingLevel = thinkingLevel && thinkingLevel !== "auto" ? thinkingLevel : null;
   const thinkingDisplayLabel = (() => {

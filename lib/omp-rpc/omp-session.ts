@@ -69,7 +69,6 @@ const SESSION_FRAMES: ReadonlySet<string> = new Set([
   'available_commands_update',
   'session_info_update',
   'command_output',
-  'session_settled',
   'notice',
   'extension_error',
   'rpc_frame_error',
@@ -102,6 +101,9 @@ export class OmpSession {
   #activeMs = 0
   #runStartedAt: number | undefined
   #runSeq = 0
+  readonly #inFlightRuns = new Set<string>()
+  #pendingSettled: { aborted: boolean } | null = null
+  #bashRunning = false
   #closing = false
 
   constructor(options: OmpSessionOptions) {
@@ -122,7 +124,23 @@ export class OmpSession {
     this.#transport.on('exit', (info: { code: number | null; signal: string | null; stderr: string }) => {
       this.#streaming = false
       this.#streamingMessage = null
+      this.#bashRunning = false
+      this.#pendingSettled = null
+      this.#inFlightRuns.clear()
+      this.#pendingExtensionUi.clear()
+      if (this.#state) {
+        this.#state = {
+          ...this.#state,
+          isStreaming: false,
+          isCompacting: false,
+          hasPendingAsyncWork: false,
+          isSettled: true,
+        }
+      }
       this.#note('omp exited (' + (info.signal ?? info.code ?? 'unknown') + ')' + (info.stderr ? ': ' + info.stderr : ''))
+      if (!this.#closing) {
+        this.#emitEvent({ type: 'session_ended', sessionId: this.sessionId } as ServerAgentEvent)
+      }
     })
     this.#transport.on('spawn_error', (error: Error) => this.#note('omp could not be started: ' + error.message))
   }
@@ -163,6 +181,15 @@ export class OmpSession {
   /** Whether a run is streaming right now. */
   isStreaming(): boolean {
     return this.#streaming
+  }
+
+  /** Number of accepted prompt runs still awaiting their terminal `prompt_result`. */
+  activeRunCount(): number {
+    return this.#inFlightRuns.size
+  }
+
+  isPromptRunning(): boolean {
+    return this.#inFlightRuns.size > 0 || this.#streaming
   }
 
   /** The partial assistant message the transcript is patching, or null. */
@@ -245,8 +272,20 @@ export class OmpSession {
       return { ok: true }
     }
     if (isPromptCommand(plan)) return this.#sendRun(plan as Extract<OmpCommandPlan, { kind: 'rpc' }>)
-    const result = await this.#rpc(plan.command, plan.params)
-    return this.#projectResult(plan, result)
+    const isBash = plan.command === 'bash'
+    if (isBash) this.#bashRunning = true
+    try {
+      const result = await this.#rpc(plan.command, plan.params)
+      if (plan.command === 'fork') {
+        const cancelled = Boolean((result as { cancelled?: boolean } | null | undefined)?.cancelled)
+        if (cancelled) return { cancelled: true }
+        const state = await this.#refreshState()
+        return { cancelled: false, newSessionId: state.sessionId || this.sessionId }
+      }
+      return this.#projectResult(plan, result)
+    } finally {
+      if (isBash) this.#bashRunning = false
+    }
   }
 
   /**
@@ -256,6 +295,7 @@ export class OmpSession {
   async #sendRun(plan: Extract<OmpCommandPlan, { kind: 'rpc' }>): Promise<Record<string, unknown>> {
     const id = 'web-run-' + ++this.#runSeq
     let ack: { agentInvoked?: boolean } | undefined
+    let steered = false
     try {
       ack = (await this.#rpc(plan.command, plan.params, { id })) as { agentInvoked?: boolean } | undefined
     } catch (error) {
@@ -263,16 +303,25 @@ export class OmpSession {
       // post-stream work): omp answers "already processing" and the message
       // would be lost. Its sanctioned queueing verb is steer, so retry there.
       if (plan.command === 'prompt' && error instanceof OmpRpcError && /already processing|currently processing/i.test(error.message)) {
-        ack = (await this.#rpc('steer', plan.params, { id })) as { agentInvoked?: boolean } | undefined
+        await this.#rpc('steer', plan.params, { id })
+        steered = true
       } else {
         throw error
       }
     }
+    if (steered) {
+      // steer returns undefined and emits no prompt_result frame; tell the wrapper and page it was queued.
+      return { queued: true }
+    }
     if (ack && ack.agentInvoked === false) {
       // The prompt was answered locally (a slash command, say) and no prompt_result follows.
-      this.#emitRunOutcome('completed')
+      // Only end the turn if no other run is currently active.
+      if (this.#inFlightRuns.size === 0 && !this.#streaming) {
+        this.#emitRunOutcome('completed')
+      }
       return { ...ack }
     }
+    this.#inFlightRuns.add(id)
     void this.#settleRun(id)
     return { ...(ack ?? { agentInvoked: true }) }
   }
@@ -281,8 +330,21 @@ export class OmpSession {
   async #settleRun(id: string): Promise<void> {
     try {
       const result: PromptResultFrame = await this.#transport.awaitPromptResult(id, 0)
-      this.#emitRunOutcome(result.status, typeof result.error?.message === 'string' ? result.error.message : undefined)
+      this.#inFlightRuns.delete(id)
+      const deferSettled = result.status !== 'error' && result.sessionSettled === false
+      if (deferSettled) {
+        this.#pendingSettled = { aborted: result.status === 'aborted' }
+      } else {
+        this.#pendingSettled = null
+      }
+      this.#emitRunOutcome(
+        result.status,
+        typeof result.error?.message === 'string' ? result.error.message : undefined,
+        !deferSettled,
+      )
     } catch (error) {
+      this.#inFlightRuns.delete(id)
+      this.#pendingSettled = null
       // The child died before it could answer: a run that cannot settle any other way.
       const message = (error as Error).message
       this.#note(message)
@@ -290,14 +352,17 @@ export class OmpSession {
     }
   }
 
-  #emitRunOutcome(status: 'completed' | 'aborted' | 'error', errorMessage?: string): void {
+  #emitRunOutcome(status: 'completed' | 'aborted' | 'error', errorMessage?: string, includeSettled = true): void {
     this.#streaming = false
     this.#streamingMessage = null
     if (this.#runStartedAt !== undefined) {
       this.#activeMs += Date.now() - this.#runStartedAt
       this.#runStartedAt = undefined
     }
-    for (const event of this.#projector.projectRunOutcome(status, errorMessage)) this.#emitEvent(event)
+    for (const event of this.#projector.projectRunOutcome(status, errorMessage)) {
+      if (!includeSettled && event.type === 'agent_settled') continue
+      this.#emitEvent(event)
+    }
   }
 
   /** omp's answer, projected onto what the page reads for this command. */
@@ -353,6 +418,8 @@ export class OmpSession {
   #projectState(state: SessionState): AgentStateResponse {
     return projectSessionState(state, {
       autoRetryEnabled: this.#autoRetryEnabled,
+      isPromptRunning: this.#inFlightRuns.size > 0 || state.isStreaming === true,
+      isBashRunning: this.#bashRunning,
       totalActiveMs: this.#activeMs,
       extensionStatuses: Array.from(this.#extensionStatuses, ([key, text]): ExtensionStatusItem => ({ key, text })),
       extensionWidgets: Array.from(this.#extensionWidgets.values()),
@@ -368,6 +435,19 @@ export class OmpSession {
     const type = typeof frame.type === 'string' ? frame.type : ''
     if (type === 'extension_ui_request') {
       this.#handleExtensionUi(frame)
+      return
+    }
+    if (type === 'session_settled') {
+      this.#streaming = false
+      this.#streamingMessage = null
+      if (this.#state) {
+        this.#state = { ...this.#state, isStreaming: false, hasPendingAsyncWork: false, isSettled: true }
+      }
+      if (this.#pendingSettled) {
+        const { aborted } = this.#pendingSettled
+        this.#pendingSettled = null
+        this.#emitEvent({ type: 'agent_settled', aborted } as unknown as ServerAgentEvent)
+      }
       return
     }
     if (SESSION_FRAMES.has(type)) {
@@ -437,15 +517,23 @@ export class OmpSession {
   /** Status and widget requests are display state the page reads back from `get_state`. */
   #trackExtensionDisplay(request: ExtensionUiRequest): void {
     if (request.method === 'setStatus') {
-      this.#extensionStatuses.set(request.statusKey, request.statusText ?? '')
+      if (request.statusText === undefined) {
+        this.#extensionStatuses.delete(request.statusKey)
+      } else {
+        this.#extensionStatuses.set(request.statusKey, request.statusText)
+      }
       return
     }
     if (request.method === 'setWidget') {
-      this.#extensionWidgets.set(request.widgetKey, {
-        key: request.widgetKey,
-        lines: request.widgetLines ?? [],
-        placement: request.widgetPlacement ?? 'aboveEditor',
-      })
+      if (request.widgetLines === undefined) {
+        this.#extensionWidgets.delete(request.widgetKey)
+      } else {
+        this.#extensionWidgets.set(request.widgetKey, {
+          key: request.widgetKey,
+          lines: request.widgetLines,
+          placement: request.widgetPlacement ?? 'aboveEditor',
+        })
+      }
     }
   }
 

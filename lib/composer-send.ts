@@ -1,4 +1,5 @@
 import type { BuiltinSlashCommandResult } from "@/hooks/useAgentSession";
+import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import type { AttachedImage } from "./composer-images";
 import { canRunBuiltinSlashCommandWhileStreaming, offersBuiltinSlashCommandWhileStreaming } from "./composer-slash-commands";
 import { isBareMcpCommand } from "./mcp-command";
@@ -98,17 +99,18 @@ interface ComposerDraft {
 
 export interface SendComposer extends ComposerDraft {
   isStreaming: boolean;
+  runtime?: AgentRuntimeKind;
   onSend: (message: string, images?: AttachedImage[]) => void;
 }
 
 /** The send button and the send key: a built-in command, a `!` command beside a run, or a message. */
 export async function sendDraft(composer: SendComposer): Promise<void> {
-  const { value, attachedReferencesRef, attachedImages, onAudioUnlock, isStreaming, runBuiltinCommand, clearInput, onSend } = composer;
+  const { value, attachedReferencesRef, attachedImages, onAudioUnlock, isStreaming, runtime = "pi", runBuiltinCommand, clearInput, onSend } = composer;
   const msg = value.trim();
   const references = attachedReferencesRef.current;
   if (!msg && !attachedImages.length && !references.length) return;
   onAudioUnlock?.();
-  const builtinAllowed = !isStreaming || offersBuiltinSlashCommandWhileStreaming(msg);
+  const builtinAllowed = !isStreaming || offersBuiltinSlashCommandWhileStreaming(msg, runtime);
   if (builtinAllowed && await runBuiltinCommand(msg)) return;
   // A `!` command runs beside the run, as in pi's TUI; anything else queues.
   if (isStreaming && !(msg.startsWith("!") && !attachedImages.length)) return;
@@ -121,6 +123,7 @@ export async function sendDraft(composer: SendComposer): Promise<void> {
 export interface QueueComposer extends ComposerDraft {
   /** An extension asked something the person has not answered yet. */
   awaitsAnswer: boolean;
+  runtime?: AgentRuntimeKind;
   onBuiltinCommand?: (message: string) => Promise<BuiltinSlashCommandResult>;
   onPromptWithStreamingBehavior?: (message: string, behavior: "steer" | "followUp", images?: AttachedImage[]) => void;
   onSteer?: (message: string, images?: AttachedImage[]) => void;
@@ -133,7 +136,7 @@ export interface QueueComposer extends ComposerDraft {
 export function queueDraft(mode: "steer" | "followup", composer: QueueComposer): void {
   const {
     value, attachedReferencesRef, attachedImages, handleSend, onAudioUnlock, onPromptWithStreamingBehavior, clearInput,
-    onSteer, onFollowUp, onBuiltinCommand, runBuiltinCommand, awaitsAnswer,
+    onSteer, onFollowUp, onBuiltinCommand, runBuiltinCommand, awaitsAnswer, runtime = "pi",
   } = composer;
   const text = value.trim();
   // A steer or follow-up carries the chips too: clearInput() drops them.
@@ -163,7 +166,7 @@ export function queueDraft(mode: "steer" | "followup", composer: QueueComposer):
       onFollowUp(msg, images);
     }
   };
-  if (!attachedImages.length && onBuiltinCommand && canRunBuiltinSlashCommandWhileStreaming(msg)) {
+  if (!attachedImages.length && onBuiltinCommand && canRunBuiltinSlashCommandWhileStreaming(msg, runtime)) {
     void runBuiltinCommand(msg);
     return;
   }

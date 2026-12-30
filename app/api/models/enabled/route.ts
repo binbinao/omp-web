@@ -27,8 +27,14 @@ import { getModelRuntimeWithExtensions } from "@/lib/model-runtime";
 import { withDeferredProviderModels } from "@/lib/deferred-provider-models";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
 import { invalidateModelsCache } from "@/lib/models-cache";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { ompRuntimeRefusal } from "@/lib/settings/http";
 
 export const dynamic = "force-dynamic";
+
+function ompEnabledModelsRefusal() {
+  return ompRuntimeRefusal("Enabled models are managed by omp itself; this endpoint writes pi's settings.json only");
+}
 
 interface RequestContext {
   modelRuntime: ModelRuntime;
@@ -92,6 +98,20 @@ async function resolveCwd(raw: string | null): Promise<{ cwd: string } | { error
 }
 
 export async function GET(req: Request) {
+  if (ompRuntimeEnabled()) {
+    return Response.json({
+      allEnabled: true,
+      patterns: null,
+      stalePatterns: [],
+      enabledTotal: 0,
+      availableTotal: 0,
+      providers: [],
+      scope: "global",
+      settingsPath: "",
+      editable: false,
+      runtime: "omp",
+    });
+  }
   const resolved = await resolveCwd(new URL(req.url).searchParams.get("cwd"));
   if ("error" in resolved) return resolved.error;
 
@@ -180,6 +200,7 @@ function samePatternList(a: string[] | undefined, b: string[] | undefined): bool
 }
 
 export async function PUT(req: Request) {
+  if (ompRuntimeEnabled()) return ompEnabledModelsRefusal();
   let body: EnabledModelsRequest;
   try {
     body = await req.json() as EnabledModelsRequest;

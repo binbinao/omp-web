@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { delimiter, isAbsolute, join } from "node:path";
 import test, { after } from "node:test";
 import { createJiti } from "jiti";
 
@@ -32,8 +32,16 @@ after(() => {
 });
 
 const jiti = createJiti(import.meta.url, { alias: { "@": process.cwd() } });
+const { allowFileRoot } = await jiti.import("@/lib/file-access.ts");
+allowFileRoot(cwd);
 const profiles = await jiti.import("./route.ts");
 const settings = await jiti.import("../settings/route.ts");
+const { resolveOmpBinary } = await jiti.import("@/lib/omp-rpc/paths.ts");
+const ompBinary = resolveOmpBinary(process.env, homedir());
+const hasOmp = isAbsolute(ompBinary)
+  ? existsSync(ompBinary)
+  : (process.env.PATH ?? "").split(delimiter).some((dir) => dir && existsSync(join(dir, ompBinary)));
+const skipNoOmp = hasOmp ? false : "omp is not installed";
 
 writeFileSync(join(agentDir, "agents", "reviewer.md"), `---
 name: reviewer
@@ -94,7 +102,7 @@ test("PUT writes a new task agent file in the project scope", async () => {
   assert.ok(text.includes("Look around."));
 });
 
-test("PATCH toggles membership in task.disabledAgents", async () => {
+test("PATCH toggles membership in task.disabledAgents", { skip: skipNoOmp }, async () => {
   const off = await call(profiles.PATCH, url("/api/subagents/profiles"), "PATCH", {
     cwd,
     scope: "global",

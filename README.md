@@ -10,8 +10,8 @@ Omp Web speaks to two agent runtimes. The environment is read at server start:
 
 | Runtime | Select with | Sessions and config come from |
 | --- | --- | --- |
-| **omp** (this repo's default) | `PI_WEB_AGENT_RUNTIME=omp` | `omp`'s own directories: sessions, models, MCP, skills, task agents and plugins |
-| **pi** (upstream compatible) | unset, or anything else | pi's `~/.pi/agent` (or `PI_CODING_AGENT_DIR`) |
+| **omp** (default) | unset, or anything other than `pi` | `omp`'s own directories: sessions, models, MCP, skills, task agents and plugins |
+| **pi** (upstream compatible) | `PI_WEB_AGENT_RUNTIME=pi` | pi's `~/.pi/agent` (or `PI_CODING_AGENT_DIR`) |
 
 Under the omp runtime, the settings panels are re-pointed at omp (MCP, Skills, Sub-agents, Plugins read and write omp's files), Settings › Models is a read-only list of omp's own models, and the pi-only controls without an omp equivalent are hidden rather than left pointing at pi's files: session Rename and Fork, steering/follow-up queue modes, notices, the built-in tool switches, the HTTP proxy form, project trust, and pi extension web cards. See [the omp runtime note](docs/agents/omp-runtime.md) for the details.
 
@@ -35,16 +35,16 @@ Omp Web has no published packages; run it from source. It needs Node.js 22.19.0 
 git clone https://github.com/binbinao/omp-web.git
 cd omp-web
 npm install
-PI_WEB_AGENT_RUNTIME=omp npm run dev
+npm run dev
 ```
 
-The development server runs at [http://127.0.0.1:30141](http://127.0.0.1:30141). To run against pi instead, drop the environment variable.
+The development server runs at [http://127.0.0.1:30141](http://127.0.0.1:30141). To run against pi instead, set `PI_WEB_AGENT_RUNTIME=pi`.
 
 To leave omp's runtime for pi's own install, or point at another omp binary or state directory:
 
 | Environment variable | Purpose |
 | --- | --- |
-| `PI_WEB_AGENT_RUNTIME` | `omp` picks the omp runtime; anything else keeps pi's |
+| `PI_WEB_AGENT_RUNTIME` | Defaults to `omp`; set `pi` to fall back to pi's in-process runtime |
 | `PI_WEB_OMP_BINARY` | Path to an `omp` executable other than the one on `PATH` |
 | `PI_WEB_OMP_AGENT_DIR` | omp's state directory, when not its default |
 

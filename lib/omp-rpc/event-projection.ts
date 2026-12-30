@@ -195,7 +195,7 @@ export class OmpEventProjector {
           id,
           method: 'setWidget',
           widgetKey: text('widgetKey') ?? '',
-          widgetLines: asStringArray(raw.widgetLines),
+          ...(Array.isArray(raw.widgetLines) ? { widgetLines: asStringArray(raw.widgetLines) } : {}),
           ...(raw.widgetPlacement === 'aboveEditor' || raw.widgetPlacement === 'belowEditor'
             ? { widgetPlacement: raw.widgetPlacement }
             : {}),

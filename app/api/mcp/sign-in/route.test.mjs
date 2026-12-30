@@ -5,6 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import test, { after, beforeEach } from "node:test";
+
+const previousAgentRuntime = process.env.PI_WEB_AGENT_RUNTIME;
+process.env.PI_WEB_AGENT_RUNTIME = "pi";
+test.after(() => {
+  if (previousAgentRuntime === undefined) delete process.env.PI_WEB_AGENT_RUNTIME;
+  else process.env.PI_WEB_AGENT_RUNTIME = previousAgentRuntime;
+});
 import { ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { createJiti } from "jiti";
 import { approveSignIn, startFakeOAuthServer } from "../../../../lib/__fixtures__/mcp-oauth-server.mjs";

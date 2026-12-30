@@ -44,6 +44,8 @@ export interface AgentStateResponse {
 /** State omp keeps outside its RPC snapshot: replay counts, extension displays, switches. */
 export interface OmpStateExtras {
   autoRetryEnabled?: boolean;
+  isPromptRunning?: boolean;
+  isBashRunning?: boolean;
   messageCount?: number;
   totalActiveMs?: number;
   extensionStatuses?: ExtensionStatusItem[];
@@ -63,18 +65,17 @@ export function joinSystemPrompt(prompt: string[] | string | undefined | null): 
 }
 
 /**
- * `get_state`. Two fields have no omp counterpart and are approximated, never invented:
- * `isPromptRunning` follows the streaming run, because omp reports no prompt handler count,
- * and `isBashRunning` follows `hasPendingAsyncWork`, the only outstanding-work flag it has.
- * `autoRetryEnabled` and `totalActiveMs` live outside the omp snapshot and come from extras.
+ * `get_state`. `isPromptRunning` and `isBashRunning` are tracked by `OmpSession` (outside
+ * omp's snapshot) and passed in via `extras`; `hasPendingAsyncWork` is background async
+ * work, not a `!` bash command.
  */
 export function projectSessionState(state: SessionState, extras: OmpStateExtras = {}): AgentStateResponse {
   return {
     sessionId: state.sessionId,
     sessionFile: state.sessionFile ?? "",
     isStreaming: state.isStreaming === true,
-    isPromptRunning: state.isStreaming === true,
-    isBashRunning: state.hasPendingAsyncWork === true,
+    isPromptRunning: extras.isPromptRunning === true,
+    isBashRunning: extras.isBashRunning === true,
     isCompacting: state.isCompacting === true,
     autoCompactionEnabled: state.autoCompactionEnabled === true,
     autoRetryEnabled: extras.autoRetryEnabled === true,

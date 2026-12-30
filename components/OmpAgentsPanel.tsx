@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { sendAgentCommand } from "@/lib/agent-client";
 import { shortenPath } from "@/lib/display-path";
 import { errorMessage } from "@/lib/errors";
 import type { SubagentProfilesResponse } from "@/lib/api-types";
@@ -54,16 +53,12 @@ function draftOf(profile: SubagentProfile): Draft {
 export function OmpAgentsPanel({
   embedded,
   cwd,
-  sessionId,
   onClose,
-  onReloaded,
   onDirtyChange,
 }: {
   embedded: boolean;
   cwd: string;
-  sessionId: string | null;
   onClose: () => void;
-  onReloaded?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t } = useI18n();
@@ -79,8 +74,6 @@ export function OmpAgentsPanel({
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [reloadNeeded, setReloadNeeded] = useState(Boolean(sessionId));
-  const [reloading, setReloading] = useState(false);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -111,6 +104,14 @@ export function OmpAgentsPanel({
     void load();
   }, [load]);
 
+  const selected = profiles.find((profile) => profileKey(profile) === selectedKey);
+
+  useEffect(() => {
+    if (!creating && selected && !dirty) {
+      setDraft(draftOf(selected));
+    }
+  }, [creating, selected, dirty]);
+
   const selectProfile = (profile: SubagentProfile) => {
     if (dirty) return;
     setCreating(false);
@@ -134,7 +135,7 @@ export function OmpAgentsPanel({
     const name = draft.name.trim();
     if (!name) return;
     const scope: "project" | "global" = creating ? createScope : (selected?.scope === "global" ? "global" : "project");
-    if (profiles.some((profile) => profile.scope === scope && profile.name === name && profileKey(profile) !== selectedKey)) {
+    if (profiles.some((profile) => profile.scope === scope && profile.name === name && (creating || profileKey(profile) !== selectedKey))) {
       setActionError(t("agents.duplicate"));
       return;
     }
@@ -187,8 +188,11 @@ export function OmpAgentsPanel({
       });
       const data = (await response.json()) as { ok?: boolean; error?: string };
       if (!response.ok || data.ok !== true) throw new Error(data.error || `HTTP ${response.status}`);
-      setProfiles((current) => current.filter((item) => profileKey(item) !== profileKey(profile)));
-      setSelectedKey((current) => (current === profileKey(profile) ? null : current));
+      const remaining = profiles.filter((item) => profileKey(item) !== profileKey(profile));
+      const next = remaining[0] ?? null;
+      setProfiles(remaining);
+      setSelectedKey(next ? profileKey(next) : null);
+      setDraft(next ? draftOf(next) : { name: "", description: "", tools: "", systemPrompt: "" });
       setDirty(false);
       setActionMessage(t("i18n.deletedFile"));
     } catch (cause) {
@@ -211,7 +215,6 @@ export function OmpAgentsPanel({
       const data = (await response.json()) as { profile?: SubagentProfile; error?: string };
       if (!response.ok || !data.profile) throw new Error(data.error || `HTTP ${response.status}`);
       setProfiles((current) => current.map((item) => (profileKey(item) === profileKey(profile) ? data.profile! : item)));
-      setReloadNeeded(Boolean(sessionId));
     } catch (cause) {
       setActionError(errorMessage(cause));
     } finally {
@@ -219,21 +222,6 @@ export function OmpAgentsPanel({
     }
   };
 
-  const reloadSession = async () => {
-    if (!sessionId) return;
-    setReloading(true);
-    try {
-      await sendAgentCommand(sessionId, { type: "reload" });
-      setReloadNeeded(false);
-      onReloaded?.();
-    } catch (cause) {
-      setActionError(errorMessage(cause));
-    } finally {
-      setReloading(false);
-    }
-  };
-
-  const selected = profiles.find((profile) => profileKey(profile) === selectedKey);
   const busy = saving || togglingKey !== null;
   const scopes = ["project", "global"] as const;
   const draftProfile = selected ?? profiles[0];
@@ -244,14 +232,8 @@ export function OmpAgentsPanel({
         <div className="agents-feature-copy">
           <strong>{t("agents.builtInTitle")}</strong>
           <span>{t("agents.ompNote")}</span>
-          {reloadNeeded && <span role="status" className="agents-feature-reload-notice">{t("agents.reloadRequired")}</span>}
         </div>
         <div className="agents-feature-actions">
-          {reloadNeeded && sessionId && (
-            <ConfigButton size="small" onClick={() => void reloadSession()} disabled={reloading || busy}>
-              {reloading ? t("agents.reloading") : t("agents.reloadSession")}
-            </ConfigButton>
-          )}
         </div>
       </div>
       <ConfigSplitView>
@@ -319,7 +301,7 @@ export function OmpAgentsPanel({
                   className="config-add-source-input"
                   value={draft.name}
                   onChange={(event) => { setDraft({ ...draft, name: event.target.value }); setDirty(true); }}
-                  disabled={saving}
+                  disabled={saving || !creating}
                   aria-label={t("agents.name")}
                 />
               </ConfigField>

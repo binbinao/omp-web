@@ -76,6 +76,20 @@ test("/compact passes its instructions to the detached compaction", async (t) =>
   await step();
 });
 
+test("/compact displays result banner when estimatedTokensAfter is omitted", async (t) => {
+  const { hook, emit, step, compaction, reads } = await setup(t);
+  await emit({ type: "compaction_end", reason: "threshold", result: { tokensBefore: 1200 } });
+  for (const read of reads.splice(0)) read.resolve();
+  await step();
+  assert.deepEqual(hook.result.compactResult, { reason: "threshold", tokensBefore: 1200 });
+
+  await hook.result.handleBuiltinSlashCommand("/compact");
+  await step();
+  compaction.resolve({ tokensBefore: 2400 });
+  await step();
+  assert.deepEqual(hook.result.compactResult, { reason: "manual", tokensBefore: 2400 });
+});
+
 test("/compact gives its instructions back when the compaction fails", async (t) => {
   const { hook, step, restored, compaction } = await setup(t);
   await hook.result.handleBuiltinSlashCommand("/compact keep the tests");

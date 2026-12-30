@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import type { SkillInstallScope } from "@/lib/api-types";
-import { checkSkillUpdates } from "@/lib/skill-updates";
-import { loadSkillsWithInstallInfo } from "@/lib/skills-service";
-import { cwdAccessRefusal } from "@/lib/file-access";
 import { errorMessage } from "@/lib/errors";
+import { getSettingsAdapter } from "@/lib/settings";
+import { settingsRefusalResponse } from "@/lib/settings/http";
+import { SettingsRefusal } from "@/lib/settings/types";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
+  const settings = await getSettingsAdapter("skills");
   try {
     const body = await req.json() as {
       cwd?: unknown;
@@ -15,9 +16,6 @@ export async function POST(req: Request) {
       scope?: unknown;
     };
     const cwd = typeof body.cwd === "string" ? body.cwd : "";
-    const refused = await cwdAccessRefusal(cwd);
-    if (refused) return refused;
-
     const pkg = typeof body.package === "string" ? body.package : undefined;
     const scope = body.scope === "global" || body.scope === "project"
       ? body.scope as SkillInstallScope
@@ -26,21 +24,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "package and scope must be provided together" }, { status: 400 });
     }
 
-    const { skills } = await loadSkillsWithInstallInfo(cwd);
-    const installs = skills
-      .map((skill) => skill.install)
-      .filter((install): install is NonNullable<typeof install> => Boolean(install))
-      .filter((install) => !pkg || (install.package === pkg && install.scope === scope));
-
-    if (pkg && installs.length === 0) {
-      return NextResponse.json({ error: "Installed skill not found" }, { status: 404 });
-    }
-
-    const updates = await checkSkillUpdates(installs, {
-      githubToken: process.env.GITHUB_TOKEN || process.env.GH_TOKEN,
-    });
-    return NextResponse.json({ updates });
+    return NextResponse.json(await settings.checkUpdates({ cwd, package: pkg, scope }));
   } catch (error) {
+    if (error instanceof SettingsRefusal) return settingsRefusalResponse(error);
     return NextResponse.json(
       { error: errorMessage(error) },
       { status: 500 },

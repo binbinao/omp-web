@@ -14,6 +14,8 @@ import { invalidateModelsCache } from "@/lib/models-cache";
 import { createSettingsManagerForCwd, getModelRuntimeForCwd } from "@/lib/model-runtime";
 import { isThinkingLevel } from "@/lib/thinking-levels";
 import { errorMessage } from "@/lib/errors";
+import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { ompRuntimeRefusal } from "@/lib/settings/http";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +49,9 @@ function parseEdit(body: DefaultPreferencesRequest): DefaultPreferencesEdit | nu
  * so it goes through the same allow-list as `/api/models`.
  */
 export async function PUT(req: Request) {
+  if (ompRuntimeEnabled()) {
+    return ompRuntimeRefusal("Default model and thinking level are managed by omp itself; this endpoint writes pi's settings.json only");
+  }
   let body: DefaultPreferencesRequest;
   try {
     body = await req.json() as DefaultPreferencesRequest;

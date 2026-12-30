@@ -421,7 +421,7 @@ export async function GET(
     try {
       stat = fs.statSync(filePath);
     } catch {
-      if (type !== "watch") {
+      if (type !== "watch" || !fs.existsSync(path.dirname(filePath))) {
         return NextResponse.json({ error: "Not found" }, { status: 404 });
       }
     }

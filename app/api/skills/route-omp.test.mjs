@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { delimiter, isAbsolute, join } from "node:path";
 import test, { after } from "node:test";
 import { createJiti } from "jiti";
 
@@ -11,8 +11,10 @@ import { createJiti } from "jiti";
 // the probes written here, never the user's real skills.
 const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-web-skills-omp-route-")));
 const home = join(root, "home");
+const project = join(root, "project");
 const agentsSkills = join(home, ".agents", "skills");
 mkdirSync(agentsSkills, { recursive: true });
+mkdirSync(project, { recursive: true });
 mkdirSync(join(agentsSkills, "probe-plain"), { recursive: true });
 mkdirSync(join(agentsSkills, "probe-hidden"), { recursive: true });
 mkdirSync(join(home, ".omp", "agent", "skills"), { recursive: true });
@@ -37,9 +39,17 @@ after(() => {
 });
 
 const jiti = createJiti(import.meta.url, { alias: { "@": process.cwd() } });
+const { allowFileRoot } = await jiti.import("@/lib/file-access.ts");
+allowFileRoot(project);
 const skills = await jiti.import("./route.ts");
 const content = await jiti.import("./content/route.ts");
 const install = await jiti.import("./install/route.ts");
+const { resolveOmpBinary } = await jiti.import("@/lib/omp-rpc/paths.ts");
+const ompBinary = resolveOmpBinary(process.env, homedir());
+const hasOmp = isAbsolute(ompBinary)
+  ? existsSync(ompBinary)
+  : (process.env.PATH ?? "").split(delimiter).some((dir) => dir && existsSync(join(dir, ompBinary)));
+const skipNoOmp = hasOmp ? false : "omp is not installed";
 
 writeFileSync(join(agentsSkills, "probe-plain", "SKILL.md"), `---
 name: probe-plain
@@ -71,8 +81,8 @@ async function call(handler, path, method = "GET", body = undefined) {
   return { status: response.status, body: await response.json() };
 }
 
-test("GET lists omp's skills with the hide flag mapped", async () => {
-  const { status, body } = await call(skills.GET, "/api/skills?cwd=%2Ftmp");
+test("GET lists omp's skills with the hide flag mapped", { skip: skipNoOmp }, async () => {
+  const { status, body } = await call(skills.GET, `/api/skills?cwd=${encodeURIComponent(project)}`);
   assert.equal(status, 200);
   assert.equal(body.runtime, "omp");
   assert.equal(body.projectResourcesLoaded, true);
@@ -85,10 +95,10 @@ test("GET lists omp's skills with the hide flag mapped", async () => {
   assert.equal(plain.sourceInfo.source, "agents");
 });
 
-test("PATCH writes the hide flag into the skill's frontmatter", async () => {
+test("PATCH writes the hide flag into the skill's frontmatter", { skip: skipNoOmp }, async () => {
   const filePath = join(agentsSkills, "probe-plain", "SKILL.md");
   const off = await call(skills.PATCH, "/api/skills", "PATCH", {
-    cwd: "/tmp",
+    cwd: project,
     filePath,
     disableModelInvocation: true,
   });
@@ -96,11 +106,11 @@ test("PATCH writes the hide flag into the skill's frontmatter", async () => {
   assert.equal(off.body.success, true);
   assert.match(readFileSync(filePath, "utf8"), /hide: true/);
 
-  const listed = await call(skills.GET, "/api/skills?cwd=%2Ftmp");
+  const listed = await call(skills.GET, `/api/skills?cwd=${encodeURIComponent(project)}`);
   assert.equal(listed.body.skills.find((skill) => skill.name === "probe-plain").disableModelInvocation, true);
 
   const on = await call(skills.PATCH, "/api/skills", "PATCH", {
-    cwd: "/tmp",
+    cwd: project,
     filePath,
     disableModelInvocation: false,
   });
@@ -108,13 +118,13 @@ test("PATCH writes the hide flag into the skill's frontmatter", async () => {
   assert.doesNotMatch(readFileSync(filePath, "utf8"), /hide:/);
 });
 
-test("a bulk PATCH switches every listed file", async () => {
+test("a bulk PATCH switches every listed file", { skip: skipNoOmp }, async () => {
   const paths = [
     join(agentsSkills, "probe-plain", "SKILL.md"),
     join(agentsSkills, "probe-hidden", "SKILL.md"),
   ];
   const { status, body } = await call(skills.PATCH, "/api/skills", "PATCH", {
-    cwd: "/tmp",
+    cwd: project,
     filePaths: paths,
     disableModelInvocation: true,
   });
@@ -124,7 +134,7 @@ test("a bulk PATCH switches every listed file", async () => {
   assert.match(readFileSync(paths[0], "utf8"), /hide: true/);
   assert.match(readFileSync(paths[1], "utf8"), /hide: true/);
 
-  await call(skills.PATCH, "/api/skills", "PATCH", { cwd: "/tmp", filePaths: paths, disableModelInvocation: false });
+  await call(skills.PATCH, "/api/skills", "PATCH", { cwd: project, filePaths: paths, disableModelInvocation: false });
   assert.doesNotMatch(readFileSync(paths[1], "utf8"), /hide:/);
 });
 
@@ -132,7 +142,7 @@ test("a file outside the listing is refused", async () => {
   const stranger = join(root, "not-a-skill.md");
   writeFileSync(stranger, "---\nname: x\n---\n");
   const { status, body } = await call(skills.PATCH, "/api/skills", "PATCH", {
-    cwd: "/tmp",
+    cwd: project,
     filePath: stranger,
     disableModelInvocation: true,
   });
@@ -140,19 +150,19 @@ test("a file outside the listing is refused", async () => {
   assert.equal(body.error, "Skill not found");
 });
 
-test("content serves a listed skill and refuses an unlisted path", async () => {
+test("content serves a listed skill and refuses an unlisted path", { skip: skipNoOmp }, async () => {
   const filePath = join(agentsSkills, "probe-plain", "SKILL.md");
-  const ok = await call(content.GET, `/api/skills/content?cwd=%2Ftmp&filePath=${encodeURIComponent(filePath)}`);
+  const ok = await call(content.GET, `/api/skills/content?cwd=${encodeURIComponent(project)}&filePath=${encodeURIComponent(filePath)}`);
   assert.equal(ok.status, 200);
   assert.ok(ok.body.content.includes("Body one."));
 
   const stranger = join(root, "other.md");
   writeFileSync(stranger, "# Not a skill\n");
-  const refused = await call(content.GET, `/api/skills/content?cwd=%2Ftmp&filePath=${encodeURIComponent(stranger)}`);
+  const refused = await call(content.GET, `/api/skills/content?cwd=${encodeURIComponent(project)}&filePath=${encodeURIComponent(stranger)}`);
   assert.equal(refused.status, 404);
 });
 
 test("install validates its spec before touching omp", async () => {
-  const missing = await call(install.POST, "/api/skills/install", "POST", { package: "", scope: "global", cwd: "/tmp" });
+  const missing = await call(install.POST, "/api/skills/install", "POST", { package: "", scope: "global", cwd: project });
   assert.equal(missing.status, 400);
 });

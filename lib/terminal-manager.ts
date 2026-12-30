@@ -148,10 +148,17 @@ function dimension(value: number, fallback: number): number {
   return Math.min(1000, Math.max(2, Number.isFinite(value) ? Math.floor(value) : fallback));
 }
 
+export class TerminalWorkspaceMismatchError extends Error {
+  constructor() {
+    super("Terminal belongs to a different workspace");
+    this.name = "TerminalWorkspaceMismatchError";
+  }
+}
+
 export function createTerminal(cwd: string, cols: number, rows: number, id: string = randomUUID()): string {
   const existing = registry().get(id);
   if (existing) {
-    if (!samePath(existing.cwd, cwd)) throw new Error("Terminal belongs to a different workspace");
+    if (!samePath(existing.cwd, cwd)) throw new TerminalWorkspaceMismatchError();
     return id;
   }
   let spawn: typeof import("node-pty").spawn;
@@ -195,7 +202,7 @@ export function createTerminal(cwd: string, cols: number, rows: number, id: stri
   pty.onData((data) => {
     record.backlog += data;
     // Cut back once it has doubled, not on every chunk: each cut copies the whole replay.
-    if (record.backlog.length > 2 * MAX_BACKLOG) record.backlog = record.backlog.slice(-MAX_BACKLOG);
+    if (record.backlog.length > 2 * MAX_BACKLOG) record.backlog = sliceBacklog(record.backlog);
     record.offset += data.length;
     emit(record, { type: "output", data, offset: record.offset });
   });
@@ -243,6 +250,17 @@ export function getTerminalStats(now = Date.now()): DebugServerGlobal["terminals
   return stats;
 }
 
+function sliceBacklog(text: string, max = MAX_BACKLOG): string {
+  if (text.length <= max) return text;
+  let start = text.length - max;
+  const code = text.charCodeAt(start);
+  if (code >= 0xdc00 && code <= 0xdfff) {
+    const prev = text.charCodeAt(start - 1);
+    if (prev >= 0xd800 && prev <= 0xdbff) start += 1;
+  }
+  return text.slice(start);
+}
+
 export function subscribeTerminal(
   id: string,
   listener: TerminalListener,
@@ -254,7 +272,7 @@ export function subscribeTerminal(
   if (record.cleanupTimer) clearTimeout(record.cleanupTimer);
   record.cleanupTimer = null;
   record.cleanupAt = null;
-  const backlog = record.backlog.slice(-MAX_BACKLOG);
+  const backlog = sliceBacklog(record.backlog);
   const start = record.offset - backlog.length;
   const reset = after === undefined || after < start || after > record.offset;
   return {

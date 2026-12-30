@@ -197,6 +197,9 @@ export class OmpTransport extends EventEmitter {
     if (!child.stdout || !child.stderr) {
       throw new OmpRpcError("startup", "omp started without pipes");
     }
+    child.stdin?.on("error", (error) => {
+      this.emit("stdin_error", error);
+    });
     child.stdout.on("data", (chunk: Buffer) => this.handleStdout(chunk));
     child.stderr.on("data", (chunk: Buffer) => this.handleStderr(chunk));
 
@@ -222,7 +225,7 @@ export class OmpTransport extends EventEmitter {
     params?: RpcCommandParams<K>,
     options: { timeoutMs?: number; id?: string; unwrap?: boolean } = {},
   ): Promise<RpcCommandResult<K>> {
-    if (!this.child || this.exited) {
+    if (!this.child || this.exited || this.closing) {
       return Promise.reject(new OmpRpcError("exit", `omp is not running, ${command} was not sent`, { command }));
     }
     const id = options.id ?? `w${++this.nextId}`;
@@ -234,7 +237,6 @@ export class OmpTransport extends EventEmitter {
         this.pending.delete(id);
         reject(new OmpRpcError("timeout", `omp did not answer ${command} within ${timeoutMs} ms`, { command }));
       }, timeoutMs);
-      timer.unref();
       const unwrap = options.unwrap !== false;
       this.pending.set(id, {
         command,
@@ -263,6 +265,9 @@ export class OmpTransport extends EventEmitter {
    * dispatched ahead of the command queue, so this never waits for a pending request.
    */
   writeControl(frame: RpcHostReply | ExtensionUiResponse): void {
+    if (!this.child || this.exited || this.closing) {
+      throw new OmpRpcError("exit", `omp is not running, ${String(frame.type)} was not sent`);
+    }
     this.writeFrame({ ...frame });
   }
 
@@ -280,7 +285,6 @@ export class OmpTransport extends EventEmitter {
             reject(new OmpRpcError("timeout", `omp sent no prompt_result for ${id} within ${timeoutMs} ms`));
           }, timeoutMs)
         : undefined;
-      timer?.unref();
       this.promptWaiters.set(id, { resolve, reject, timer });
     });
   }
@@ -290,29 +294,31 @@ export class OmpTransport extends EventEmitter {
   /** End the child: close stdin, wait, then escalate to SIGTERM and SIGKILL. */
   async close(graceMs = 3_000): Promise<void> {
     if (this.closing) {
-      await this.exitPromise;
+      if (!this.exited) await this.exitPromise;
       return;
     }
     this.closing = true;
-    const child = this.child;
     this.failAll(new OmpRpcError("exit", "the omp process was closed"));
-    if (!child) return;
-    const exited = this.exitPromise ?? new Promise<void>((resolve) => {
-      this.exitPromise = new Promise<void>((settle) => {
-        child.once("exit", () => settle());
-      });
+    const child = this.child;
+    if (!child || this.exited) return;
+    const exited = this.exitPromise ??= new Promise<void>((resolve) => {
       child.once("exit", () => resolve());
     });
     child.stdin?.end();
-    await Promise.race([exited, after(graceMs).then(() => { child.kill("SIGTERM"); })]);
-    await Promise.race([exited, after(graceMs).then(() => { child.kill("SIGKILL"); })]);
+    await waitOrTimeout(exited, graceMs, () => {
+      if (!this.exited) child.kill("SIGTERM");
+    });
+    if (this.exited) return;
+    await waitOrTimeout(exited, graceMs, () => {
+      if (!this.exited) child.kill("SIGKILL");
+    });
   }
 
   private writeFrame(frame: OmpRpcFrame): void {
-    if (!this.child || this.exited) {
+    if (!this.child || this.exited || this.closing || !this.child.stdin || this.child.stdin.writableEnded || this.child.stdin.destroyed) {
       throw new OmpRpcError("exit", `omp is not running, ${String(frame.type)} was not sent`);
     }
-    this.child.stdin?.write(encodeCommandFrame(frame));
+    this.child.stdin.write(encodeCommandFrame(frame));
   }
 
   private handleStdout(chunk: Buffer): void {
@@ -322,7 +328,9 @@ export class OmpTransport extends EventEmitter {
     } catch (error) {
       const protocolError = new OmpRpcError("protocol", (error as Error).message);
       if (!this.readyFrame) this.rejectReady(protocolError);
+      this.failAll(protocolError);
       this.emit("protocol_error", protocolError);
+      void this.close();
       return;
     }
     for (const frame of frames) this.handleFrame(frame);
@@ -420,7 +428,6 @@ export class OmpTransport extends EventEmitter {
   private withTimeout<T>(promise: Promise<T>, timeoutMs: number, onTimeout: () => Error): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => reject(onTimeout()), timeoutMs);
-      timer.unref();
       promise.then(
         (value) => { clearTimeout(timer); resolve(value); },
         (error) => { clearTimeout(timer); reject(error); },
@@ -429,9 +436,19 @@ export class OmpTransport extends EventEmitter {
   }
 }
 
-function after(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    timer.unref();
-  });
+async function waitOrTimeout(exited: Promise<void>, ms: number, onTimeout: () => void): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      exited,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          onTimeout();
+          resolve();
+        }, ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }

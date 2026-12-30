@@ -948,7 +948,7 @@ export function PluginsConfig({
   // omp's plugins: a different panel, without pi's scopes, resource lists or
   // update checks (docs/agents/settings-ui.md).
   if (data?.runtime === "omp") {
-    return <OmpPluginsPanel embedded={embedded} cwd={cwd} sessionId={sessionId} onClose={onClose} onReloaded={onReloaded} />;
+    return <OmpPluginsPanel embedded={embedded} cwd={cwd} onClose={onClose} />;
   }
   const addBusy = busyKey?.startsWith("install:") ?? false;
   const availableUpdateCount = Object.values(updateStatuses).filter(

@@ -1,8 +1,9 @@
 # The omp runtime
 
 pi-web's second agent runtime (ADR 0010). The HTTP, API and SSE contract is unchanged; an
-`omp --mode rpc` child process owns the session behind it. `PI_WEB_AGENT_RUNTIME=omp` picks the
-runtime, `PI_WEB_OMP_BINARY` and `PI_WEB_OMP_AGENT_DIR` point it at another install. Files:
+`omp --mode rpc` child process owns the session behind it. `omp` is the default runtime;
+`PI_WEB_AGENT_RUNTIME=pi` falls back to pi's in-process runtime, while `PI_WEB_OMP_BINARY`
+and `PI_WEB_OMP_AGENT_DIR` point omp at another install. Files:
 `lib/omp-rpc/wire.ts` (omp's wire types), `lib/omp-rpc/transport.ts` (the child process and its
 frames), `lib/omp-rpc/omp-session.ts` (one omp session), `lib/omp-rpc/omp-wrapper.ts` (the
 shared `SessionWrapper` shape `lib/rpc-manager.ts` registers), `lib/omp-rpc/event-projection.ts`
@@ -12,7 +13,10 @@ runtime and where), `lib/omp-rpc/omp-catalog.ts` (omp's own model catalogue for 
 `lib/settings/` (the one selector and pi/omp adapters for settings resources, `/api/models` and
 `/api/project-trust`), and the omp branch of `startRpcSession` in `lib/rpc-manager.ts`. The
 remaining direct `ompRuntimeEnabled()` callers are session policy (rename / fork / auto-name /
-`set_tools`), MCP (its own file scope) and `web-plugins` (pi session cards).
+`set_tools`), MCP (its own file scope), `web-plugins` (pi session cards), and the pi-only
+`app/api/auth/*`, `app/api/models/default`, `app/api/models/enabled`, `app/api/models/refresh` and
+`app/api/provider-usage/query` routes (guarded with a 409 `omp-runtime` refusal via
+`ompRuntimeRefusal()` in `lib/settings/http.ts`).
 
 ## Session interface (`lib/session-wrapper.ts`)
 

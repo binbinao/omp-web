@@ -31,6 +31,7 @@ const SDK_MODULES = {
   mcpConfig: "dist/extensions/mcp/config.js",
   mcpOAuth: "dist/extensions/mcp/oauth.js",
   mcpServers: "dist/core/mcp-servers.js",
+  authStorage: "dist/core/auth-storage.js",
   configValues: "dist/core/resolve-config-value.js",
 } as const;
 
@@ -49,6 +50,7 @@ const MEMBERS = {
   getMcpToolExposure: { module: "mcpServers", kind: "function" },
   signInMcpServer: { module: "mcpOAuth", kind: "function" },
   McpOAuthCredentialStore: { module: "mcpOAuth", kind: "class" },
+  FileAuthStorageBackend: { module: "authStorage", kind: "class" },
   // pi 1.5.1 moved it to pi-mcp/oauth; runtime.js re-exports the class oauth.js throws.
   McpSignInCancelledError: { module: "mcpRuntime", kind: "class" },
   resolveConfigValueOrThrow: { module: "configValues", kind: "function" },
@@ -220,8 +222,9 @@ export interface PiSdkInternals {
   validateMcpServerConfig: (name: string, value: unknown) => McpServerConfig | string;
   getMcpToolExposure: (config: McpServerConfig, toolName: string) => McpExposure;
   signInMcpServer: (options: McpSignInOptions) => Promise<void>;
-  /** pi-web always uses the default store, `mcp-auth.json` in the agent directory. */
-  McpOAuthCredentialStore: new () => McpOAuthCredentialStore;
+  FileAuthStorageBackend: new (authPath?: string) => unknown;
+  /** Backed by `<settingsAgentDir>/mcp-auth.json` and locked in `<settingsAgentDir>`. */
+  McpOAuthCredentialStore: new (backend?: unknown, lockDir?: string) => McpOAuthCredentialStore;
   McpSignInCancelledError: new () => Error;
   resolveConfigValueOrThrow: (config: string, description: string, env?: Record<string, string>) => string;
   resolveHeadersOrThrow: (

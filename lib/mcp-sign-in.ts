@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { McpRefusalReason, McpSignInFailure, McpSignInFlowInfo, McpSignInPhase, McpTestResult } from "./api-types";
 import {
+  createMcpCredentialStore,
   guardedCredentialStore,
   mcpOAuthUrl,
   McpSignedOutError,
@@ -11,6 +12,7 @@ import {
   noteMcpSignOut,
   type McpSignInWriteGuard,
 } from "./mcp-sign-out";
+import { settingsAgentDir } from "./omp-rpc/omp-runtime";
 import { recordMcpStatus } from "./mcp-status";
 import {
   closeTestConnection,
@@ -230,11 +232,14 @@ export function openMcpSignInConnection(
 }
 
 /** The SDK's own pieces: its connection (through Pi Web's transport factory), sign-in and credential store. */
-export function createMcpSignInDeps(internals: McpSignInInternals): McpSignInDeps {
+export function createMcpSignInDeps(
+  internals: McpSignInInternals,
+  agentDir: string = settingsAgentDir(),
+): McpSignInDeps {
   return {
     open: (target, guard) => openMcpSignInConnection(target, internals, { guard }),
     signIn: (options) => internals.signInMcpServer(options),
-    store: (name, url) => new internals.McpOAuthCredentialStore().forServer(name, url),
+    store: (name, url) => createMcpCredentialStore(internals, agentDir).forServer(name, url),
     isCancelled: (error) => error instanceof internals.McpSignInCancelledError || (error instanceof Error && error.name === "McpSignInCancelledError"),
   };
 }
@@ -670,12 +675,12 @@ export function signOutMcpServer(
   name: string,
   url: string,
   agentDir: string,
-  internals: Pick<PiSdkInternals, "McpOAuthCredentialStore">,
+  internals: Pick<PiSdkInternals, "McpOAuthCredentialStore" | "FileAuthStorageBackend">,
 ): boolean {
   noteMcpSignOut(mcpSignInKey(name, url));
   cancelMcpSignInsFor(name, url);
   if (!existsSync(join(agentDir, "mcp-auth.json"))) return false;
-  return new internals.McpOAuthCredentialStore().remove(name, url);
+  return createMcpCredentialStore(internals, agentDir).remove(name, url);
 }
 
 /** Ends and forgets every flow; for tests. */
