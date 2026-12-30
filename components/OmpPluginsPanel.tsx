@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { sendAgentCommand } from "@/lib/agent-client";
 import { shortenPath } from "@/lib/display-path";
 import { errorMessage } from "@/lib/errors";
 import type { PluginsResponse } from "@/lib/api-types";
@@ -39,13 +38,11 @@ function packageKey(pkg: { source: string }): string {
 export function OmpPluginsPanel({
   embedded,
   cwd,
-  sessionId,
   onClose,
-  onReloaded,
 }: {
   embedded: boolean;
   cwd: string;
-  sessionId: string | null;
+  sessionId?: string | null;
   onClose: () => void;
   onReloaded?: () => void;
 }) {
@@ -60,8 +57,6 @@ export function OmpPluginsPanel({
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [installSource, setInstallSource] = useState("");
-  const [reloadNeeded, setReloadNeeded] = useState(Boolean(sessionId));
-  const [reloading, setReloading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -110,7 +105,6 @@ export function OmpPluginsPanel({
         if (action === "update") setActionMessage(t("i18n.packageUpdated"));
         if (action === "enable" || action === "disable") {
           setActionMessage(action === "enable" ? t("i18n.packageEnabled") : t("i18n.packageDisabled"));
-          setReloadNeeded(Boolean(sessionId));
         }
       } catch (cause) {
         setActionError(errorMessage(cause));
@@ -118,7 +112,7 @@ export function OmpPluginsPanel({
         setBusyKey(null);
       }
     },
-    [cwd, sessionId, t],
+    [cwd, t],
   );
 
   const toggle = useCallback(
@@ -134,20 +128,6 @@ export function OmpPluginsPanel({
     void run("install", source, "install");
   };
 
-  const reloadSession = async () => {
-    if (!sessionId) return;
-    setReloading(true);
-    try {
-      await sendAgentCommand(sessionId, { type: "reload" });
-      setReloadNeeded(false);
-      onReloaded?.();
-    } catch (cause) {
-      setActionError(errorMessage(cause));
-    } finally {
-      setReloading(false);
-    }
-  };
-
   const packages = data?.packages ?? [];
   const extensions = data?.standaloneExtensions ?? [];
   const diagnostics = data?.diagnostics ?? [];
@@ -160,14 +140,8 @@ export function OmpPluginsPanel({
         <div className="agents-feature-copy">
           <strong>{t("i18n.plugins")}</strong>
           <span>{t("plugins.ompNote")}</span>
-          {reloadNeeded && <span role="status" className="agents-feature-reload-notice">{t("agents.reloadRequired")}</span>}
         </div>
         <div className="agents-feature-actions">
-          {reloadNeeded && sessionId && (
-            <ConfigButton size="small" onClick={() => void reloadSession()} disabled={reloading || anyBusy}>
-              {reloading ? t("agents.reloading") : t("agents.reloadSession")}
-            </ConfigButton>
-          )}
         </div>
       </div>
       <ConfigSplitView>

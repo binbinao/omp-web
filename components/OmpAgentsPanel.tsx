@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { sendAgentCommand } from "@/lib/agent-client";
 import { shortenPath } from "@/lib/display-path";
 import { errorMessage } from "@/lib/errors";
 import type { SubagentProfilesResponse } from "@/lib/api-types";
@@ -54,14 +53,12 @@ function draftOf(profile: SubagentProfile): Draft {
 export function OmpAgentsPanel({
   embedded,
   cwd,
-  sessionId,
   onClose,
-  onReloaded,
   onDirtyChange,
 }: {
   embedded: boolean;
   cwd: string;
-  sessionId: string | null;
+  sessionId?: string | null;
   onClose: () => void;
   onReloaded?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -79,8 +76,6 @@ export function OmpAgentsPanel({
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [reloadNeeded, setReloadNeeded] = useState(Boolean(sessionId));
-  const [reloading, setReloading] = useState(false);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -222,25 +217,10 @@ export function OmpAgentsPanel({
       const data = (await response.json()) as { profile?: SubagentProfile; error?: string };
       if (!response.ok || !data.profile) throw new Error(data.error || `HTTP ${response.status}`);
       setProfiles((current) => current.map((item) => (profileKey(item) === profileKey(profile) ? data.profile! : item)));
-      setReloadNeeded(Boolean(sessionId));
     } catch (cause) {
       setActionError(errorMessage(cause));
     } finally {
       setTogglingKey(null);
-    }
-  };
-
-  const reloadSession = async () => {
-    if (!sessionId) return;
-    setReloading(true);
-    try {
-      await sendAgentCommand(sessionId, { type: "reload" });
-      setReloadNeeded(false);
-      onReloaded?.();
-    } catch (cause) {
-      setActionError(errorMessage(cause));
-    } finally {
-      setReloading(false);
     }
   };
 
@@ -254,14 +234,8 @@ export function OmpAgentsPanel({
         <div className="agents-feature-copy">
           <strong>{t("agents.builtInTitle")}</strong>
           <span>{t("agents.ompNote")}</span>
-          {reloadNeeded && <span role="status" className="agents-feature-reload-notice">{t("agents.reloadRequired")}</span>}
         </div>
         <div className="agents-feature-actions">
-          {reloadNeeded && sessionId && (
-            <ConfigButton size="small" onClick={() => void reloadSession()} disabled={reloading || busy}>
-              {reloading ? t("agents.reloading") : t("agents.reloadSession")}
-            </ConfigButton>
-          )}
         </div>
       </div>
       <ConfigSplitView>
