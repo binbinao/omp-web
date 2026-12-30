@@ -69,8 +69,9 @@ test("release workflow exists and defines v* tag trigger, npm pack/publish, desk
   const publishStep = allSteps.find((s) => (s.run ?? "").includes("npm publish"));
   assert.ok(publishStep, "must have an npm publish step");
   assert.ok(
-    String(publishStep.if ?? "").includes("NPM_TOKEN")
-      && String(publishStep.if ?? "").includes("refs/tags/v"),
+    String(publishStep.if ?? "").includes("refs/tags/v")
+      && (publishStep.env?.NPM_TOKEN ?? "").includes("secrets.NPM_TOKEN")
+      && String(publishStep.run ?? "").includes("NPM_TOKEN"),
     "npm publish must be gated on tag refs and NPM_TOKEN",
   );
 
