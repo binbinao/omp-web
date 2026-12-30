@@ -387,3 +387,33 @@ test("a level picked while a started session's model switch is in flight, or bac
   assert.equal(state.result().displayThinkingLevel, "medium");
   assert.equal(pi.level, "medium");
 });
+
+test("exposes configWrite from /api/models capabilities and skips default writes when false", async (t) => {
+  let configWrite = false;
+  let defaultPutCalls = 0;
+  const state = await setup(t, async (url, init) => {
+    if (url.startsWith("/api/models?")) {
+      return Response.json({
+        models: { "local:m": "M" },
+        modelList: [{ id: "m", name: "M", provider: "local", providerName: "Local" }],
+        capabilities: { configWrite },
+      });
+    }
+    if (url === "/api/models/default" && init?.method === "PUT") {
+      defaultPutCalls++;
+      return Response.json({ ok: true });
+    }
+    throw new Error(`unexpected ${url}`);
+  });
+
+  assert.equal(state.result().configWrite, false);
+  await state.result().handleSetDefaultModel("local", "m");
+  await state.result().handleSetDefaultThinkingLevel("high");
+  assert.equal(defaultPutCalls, 0);
+
+  configWrite = true;
+  state.refresh();
+  await state.step();
+  assert.equal(state.result().configWrite, true);
+});
+

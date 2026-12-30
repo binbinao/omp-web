@@ -47,6 +47,7 @@ export type ModelsResponse = {
   isScoped?: boolean;
   /** The asked folder is gone and the list came from the repo its worktree branched from (#1891). */
   missingCwd?: string;
+  capabilities?: { configWrite?: boolean };
 };
 
 // Retry temporary model-list failures without requiring a page refresh.
@@ -103,6 +104,8 @@ export function useSessionModels(options: SessionModelsOptions) {
   const [modelsMissingCwd, setModelsMissingCwd] = useState<string | null>(null);
   const [modelScopeWarnings, setModelScopeWarnings] = useState<string[]>([]);
   const [isModelScopeActive, setIsModelScopeActive] = useState(false);
+  const [configWrite, setConfigWrite] = useState(true);
+  const configWriteRef = useRef(true);
   // Every available model, fetched only when the selector switches to "all" or the
   // shown model is outside the scope; null until then and after each loadModels.
   const [allModelList, setAllModelList] = useState<ModelEntry[] | null>(null);
@@ -324,6 +327,9 @@ export function useSessionModels(options: SessionModelsOptions) {
     setModelError(d.modelError ?? null);
     setModelScopeWarnings(d.modelScopeWarnings ?? []);
     setIsModelScopeActive(Boolean(d.isScoped));
+    const canWriteConfig = d.capabilities?.configWrite !== false;
+    configWriteRef.current = canWriteConfig;
+    setConfigWrite(canWriteConfig);
     // The maps below replace the ones loadAllModels merged into: load that list again.
     setAllModelList(null);
     allModelsLoadRef.current = null;
@@ -427,6 +433,7 @@ export function useSessionModels(options: SessionModelsOptions) {
   }, [loadModels]);
 
   const handleSetDefaultModel = useCallback(async (provider: string, modelId: string) => {
+    if (!configWriteRef.current) return;
     try {
       await saveDefaultPreferences({ provider, modelId });
     } catch (e) {
@@ -480,6 +487,7 @@ export function useSessionModels(options: SessionModelsOptions) {
   }, [isNew, ensuringNewSessionRef, sessionHookMountedRef, sessionIdRef]);
 
   const handleSetDefaultThinkingLevel = useCallback(async (level: ConcreteThinkingLevel) => {
+    if (!configWriteRef.current) return;
     try {
       await saveDefaultPreferences({ thinkingLevel: level });
     } catch (e) {
@@ -513,7 +521,7 @@ export function useSessionModels(options: SessionModelsOptions) {
   }, [loadModels, modelsRefreshKey]);
 
   return {
-    modelNames, modelList, modelsListed, modelError, modelsMissingCwd, modelScopeWarnings, isModelScopeActive, allModelList,
+    modelNames, modelList, modelsListed, modelError, modelsMissingCwd, modelScopeWarnings, isModelScopeActive, configWrite, allModelList,
     modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, newSessionThinkingLevel,
     newSessionDefaultModel, savedDefaultThinkingLevel, currentModel, displayModel, displayThinkingLevel, modelSwitching,
     newSessionModelOverrideRef, thinkingLevelOverrideRef, modelPicksRef,

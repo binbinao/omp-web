@@ -240,6 +240,7 @@ export interface UseAgentSessionOptions {
   onNewSessionChoicesChange?: (choices: NewSessionChoices) => void;
   /** The page's translator, for the notices the hook writes itself. */
   t: Translate;
+  runtime?: "pi" | "omp";
 }
 
 // Session id -> user entry being edited. ChatWindow remounts per session, so a
@@ -351,7 +352,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const {
     session, newSessionCwd, newSessionDraftKey, onAgentEnd, onSessionEnded, onToolEnd, onAttentionNeeded, onSessionCreated, onSessionForked, onSideSession,
     modelsRefreshKey, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsPanelOpen,
-    onOpenSettings, onDebugSnapshotReaderChange, onPromptSent, onStreamOutput, isReadingHistory,
+    onOpenSettings, onDebugSnapshotReaderChange, onPromptSent, onStreamOutput, isReadingHistory, runtime = "pi",
   } = opts;
 
   const isNew = session === null && newSessionCwd !== null;
@@ -469,7 +470,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   // Set once loadSession exists below: a model switch reloads the session.
   const loadSessionRef = useRef<(sid: string, showLoading?: boolean, includeState?: boolean) => Promise<unknown>>(async () => false);
   const {
-    modelNames, modelList, modelsListed, modelError, modelsMissingCwd, modelScopeWarnings, isModelScopeActive, allModelList,
+    modelNames, modelList, modelsListed, modelError, modelsMissingCwd, modelScopeWarnings, isModelScopeActive, configWrite, allModelList,
     modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, newSessionThinkingLevel,
     newSessionDefaultModel, savedDefaultThinkingLevel, currentModel, displayModel, displayThinkingLevel, modelSwitching,
     newSessionModelOverrideRef, thinkingLevelOverrideRef, modelPicksRef,
@@ -569,6 +570,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   });
 
   const setToolPresetState = opts.setToolPreset ?? setToolPreset;
+  const toolPresetRef = useRef<ToolPreset>(toolPreset);
+  toolPresetRef.current = toolPreset;
   const existingSessionId = session?.id;
 
   // The tool preset is remembered per project (#2204). A fresh composer's project can be known only
@@ -2217,7 +2220,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       return translate("sidebar.forkFailed", { error: e instanceof Error ? e.message : String(e) });
     }
   }, [onSessionForked, opts.chatInputRef, translate]);
-  const canForkMissingCwd = Boolean(missingCwd) && !isNew && Boolean(session?.id)
+  const canForkMissingCwd = runtime !== "omp" && Boolean(missingCwd) && !isNew && Boolean(session?.id)
     && session?.relation?.kind !== "subagent" && session?.relation?.kind !== "side";
 
   const handleNavigate = useCallback(async (entryId: string): Promise<boolean> => {
@@ -2300,6 +2303,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
    * message's first line. Answers the refusal to show, or null.
    */
   const startSideChat = useCallback(async (prompt: string | null, name?: string): Promise<string | null> => {
+    if (runtime === "omp") {
+      return translate("sidebar.forkFailed", { error: "Side chats are not available with the omp runtime" });
+    }
     // The route refuses these too; a tab has nowhere to open another tab from.
     const relationKind = opts.session?.relation?.kind;
     if (relationKind === "side" || relationKind === "subagent") return translate(SIDE_REFUSAL_MESSAGES[relationKind]);
@@ -2311,7 +2317,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     if ("error" in result) return result.error;
     onSideSession?.(result.session, prompt);
     return null;
-  }, [onSideSession, opts.session?.relation?.kind, translate]);
+  }, [onSideSession, opts.session?.relation?.kind, runtime, translate]);
 
   const handleBuiltinSlashCommand = useCallback(async (text: string): Promise<BuiltinSlashCommandResult> => {
     if (!text.startsWith("/")) return { handled: false };
@@ -2370,6 +2376,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         }
 
         case "reload": {
+          if (runtime === "omp") return complete({ handled: true, error: "omp reloads its own configuration" });
           if (!sid) return complete({ handled: true, error: "No active session to reload" });
           await sendAgentCommand(sid, { type: "reload" });
           await Promise.all([
@@ -2426,6 +2433,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         }
 
         case "clone": {
+          if (runtime === "omp") return complete({ handled: true, error: "omp has no session clone; use fork" });
           if (!sid) return complete({ handled: true, error: "No active session to clone" });
           if (agentRunningRef.current || bashRunningRef.current) {
             return complete({ handled: true, error: "Cannot clone while the session is running" });
@@ -2449,6 +2457,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         }
 
         case "side": {
+          if (runtime === "omp") return complete({ handled: true, error: "Side chats are not available with the omp runtime" });
           const error = await startSideChat(args || null);
           return complete(error ? { handled: true, error } : { handled: true, action: "openSideChat" });
         }
@@ -2459,7 +2468,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     } catch (e) {
       return complete({ handled: true, error: e instanceof Error ? e.message : String(e) });
     }
-  }, [activeLeafId, addNotice, ensureNewSession, handleCompact, isCompacting, loadModels, loadSession, loadSlashCommands, loadTools, promoteNewSession, onOpenSettings, onSessionForked, onSessionStatsPanelOpen, opts.chatInputRef, sessionStats, slashCommandsForMcp, startSideChat, translate]);
+  }, [activeLeafId, addNotice, ensureNewSession, handleCompact, isCompacting, loadModels, loadSession, loadSlashCommands, loadTools, promoteNewSession, onOpenSettings, onSessionForked, onSessionStatsPanelOpen, opts.chatInputRef, runtime, sessionStats, slashCommandsForMcp, startSideChat, translate]);
 
   // Let AgentSession.prompt decide atomically whether to queue against the
   // current run or start a new turn if it settled while the request was in
@@ -2546,6 +2555,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   }, [addNotice, restoreRecalledPrompts]);
 
   const handleToolPresetChange = useCallback(async (preset: ToolPreset) => {
+    const previousPreset = toolPresetRef.current;
+    const previousPicked = pickedToolPresetRef.current;
+    const previousPinned = sessionToolsPinnedRef.current;
     const toolNames = getToolNamesForPreset(preset);
     pickedToolPresetRef.current = preset;
     if (presetProjectKeyRef.current) setPreferredToolPreset(presetProjectKeyRef.current, preset);
@@ -2591,8 +2603,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       }
     } catch (e) {
       console.error("Failed to set tools:", e);
+      pickedToolPresetRef.current = previousPicked;
+      sessionToolsPinnedRef.current = previousPinned;
+      if (presetProjectKeyRef.current) setPreferredToolPreset(presetProjectKeyRef.current, previousPreset);
+      setToolPresetState(previousPreset);
+      addNotice({ type: "error", message: e instanceof Error ? e.message : String(e) });
     }
-  }, [applyExtensionDisplays, cancelEventStreamGrace, clearSlashCommands, closeEvents, dropExtensionUiRequests, loadTools, maintainEventsConnected, setToolPresetState, syncLiveModel]);
+  }, [addNotice, applyExtensionDisplays, cancelEventStreamGrace, clearSlashCommands, closeEvents, dropExtensionUiRequests, loadTools, maintainEventsConnected, setToolPresetState, syncLiveModel]);
 
   // What a session read with its state (`loadSession(…, includeState)`) says is
   // under way on the server: a run or command, a `!` command, a compaction. The
@@ -2783,7 +2800,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   return {
     // State
     data, loading, error, activeLeafId, messages, activeToolResults, toolClocks, entryIds, messageKeys, liveUserEntryIds, historyCursor, hasEarlierMessages, earlierTurnCount, streamingStore,
-    agentRunning, modelNames, modelList, modelsListed, modelError, missingCwd, canForkMissingCwd, modelScopeWarnings, isModelScopeActive, allModelList, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, toolPreset, thinkingLevel,
+    agentRunning, modelNames, modelList, modelsListed, modelError, missingCwd, canForkMissingCwd, modelScopeWarnings, isModelScopeActive, configWrite, allModelList, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, toolPreset, thinkingLevel,
     retryInfo, contextUsage, systemPrompt, forkingEntryId,
     isCompacting, compactError, compactResult, currentModel, displayModel, modelSwitching, sessionStats, autoCompactionEnabled,
     slashCommands, slashCommandsLoading, queuedMessages,

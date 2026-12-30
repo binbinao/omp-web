@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { sendAgentCommand } from "@/lib/agent-client";
 import { shortenPath } from "@/lib/display-path";
 import { errorMessage } from "@/lib/errors";
 import { readJsonOrThrow } from "@/lib/fetch-json";
@@ -53,13 +52,11 @@ interface GroupStatus {
 export function OmpSkillsPanel({
   embedded,
   cwd,
-  sessionId,
   onClose,
-  onReloaded,
 }: {
   embedded: boolean;
   cwd: string;
-  sessionId: string | null;
+  sessionId?: string | null;
   onClose: () => void;
   onReloaded?: () => void;
 }) {
@@ -79,8 +76,6 @@ export function OmpSkillsPanel({
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
-  const [reloadNeeded, setReloadNeeded] = useState(Boolean(sessionId));
-  const [reloading, setReloading] = useState(false);
   const [instructions, setInstructions] = useState<string | null>(null);
   const [instructionsError, setInstructionsError] = useState<string | null>(null);
 
@@ -152,7 +147,6 @@ export function OmpSkillsPanel({
         return;
       }
       setSkills((prev) => prev.map((s) => (s.filePath === skill.filePath ? { ...s, disableModelInvocation: next } : s)));
-      setReloadNeeded(Boolean(sessionId));
     } catch (e) {
       setSaveError(errorMessage(e));
     } finally {
@@ -162,7 +156,7 @@ export function OmpSkillsPanel({
         return n;
       });
     }
-  }, [cwd, sessionId]);
+  }, [cwd]);
 
   const setGroupSkills = useCallback(async (group: string, groupSkills: SkillInfo[], enabled: boolean) => {
     const targets = skillsToSwitch(groupSkills, enabled);
@@ -182,7 +176,6 @@ export function OmpSkillsPanel({
       const d = await readJsonOrThrow<{ results?: SkillToggleResult[] }>(res);
       if (!d.results) throw new Error(`HTTP ${res.status}`);
       setSkills((prev) => applySkillToggleResults(prev, d.results!, disableModelInvocation));
-      setReloadNeeded(Boolean(sessionId));
       const failures = d.results.filter((result) => result.error);
       if (failures.length > 0) {
         const names = new Map(targets.map((skill) => [skill.filePath, skill.name]));
@@ -204,7 +197,7 @@ export function OmpSkillsPanel({
       });
       setBulkGroup(null);
     }
-  }, [cwd, sessionId, t]);
+  }, [cwd, t]);
 
   const install = async () => {
     const spec = installSpec.trim();
@@ -231,20 +224,6 @@ export function OmpSkillsPanel({
     }
   };
 
-  const reloadSession = async () => {
-    if (!sessionId) return;
-    setReloading(true);
-    try {
-      await sendAgentCommand(sessionId, { type: "reload" });
-      setReloadNeeded(false);
-      onReloaded?.();
-    } catch (e) {
-      setActionError(errorMessage(e));
-    } finally {
-      setReloading(false);
-    }
-  };
-
   const groups: { label: string; skills: SkillInfo[] }[] = [];
   for (const scope of ["project", "global", "path"] as const) {
     const inScope = skills.filter((skill) => sourceLabel(skill) === scope);
@@ -257,14 +236,8 @@ export function OmpSkillsPanel({
         <div className="agents-feature-copy">
           <strong>{t("common.skills")}</strong>
           <span>{t("skills.ompNote")}</span>
-          {reloadNeeded && <span role="status" className="agents-feature-reload-notice">{t("agents.reloadRequired")}</span>}
         </div>
         <div className="agents-feature-actions">
-          {reloadNeeded && sessionId && (
-            <ConfigButton size="small" onClick={() => void reloadSession()} disabled={reloading || toggling.size > 0 || installing}>
-              {reloading ? t("agents.reloading") : t("agents.reloadSession")}
-            </ConfigButton>
-          )}
         </div>
       </div>
       <ConfigSplitView>
