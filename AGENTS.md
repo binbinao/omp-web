@@ -68,6 +68,10 @@ Default triage state labels: `needs-triage`, `needs-info`, `ready-for-agent`, `r
 
 Single-context: `GLOSSARY.md` at repo root plus `docs/adr/`. See `docs/agents/domain.md`.
 
+### 默认技能
+
+`.agents/skills/` 随仓库提交，内含 [binbinao/mattpocock-skills-zh-CN](https://github.com/binbinao/mattpocock-skills-zh-CN) 的 30 个技能，omp / pi 在本项目内开箱即用。来源与提交记录在 `.agents/skills.manifest.json`；用 `scripts/sync-default-skills.sh [ref]` 更新，不要手改技能文件。`lib/default-skills.test.mjs` 校验清单与目录一致。
+
 ### 中文输出
 
 使用简体中文交流时，表达应自然、直接。普通叙述使用完整中文；专用概念首次出现时可附英文，后文沿用一致的中文称呼。产品名、命令、代码标识符和配置值保持原样。提问、任务和状态汇报应清楚说明实际行动与结果，不逐字直译英文，不堆砌术语。涉及状态、条件和操作时，保持含义准确。
