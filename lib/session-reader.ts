@@ -148,10 +148,17 @@ export function readLatestSessionEntryId(filePath: string | undefined): string |
   return undefined;
 }
 
+function readSessionHeadEntries(filePath: string, maxBytes: number): SessionEntry[] {
+  const initial = parseSessionEntries(readBoundedLines(filePath, maxBytes, SESSION_RELATION_MAX_LINES));
+  const first = initial[0] as { type?: string } | undefined;
+  if (first?.type !== TITLE_SLOT_TYPE) return initial;
+  return parseSessionEntries(
+    readBoundedLines(filePath, maxBytes, SESSION_RELATION_MAX_LINES + 1),
+  ).slice(1);
+}
+
 function readSessionRelationEntries(filePath: string): SessionEntry[] {
-  const prefixEntries = parseSessionEntries(
-    readBoundedLines(filePath, SESSION_RELATION_MAX_BYTES, SESSION_RELATION_MAX_LINES).slice(1),
-  );
+  const prefixEntries = readSessionHeadEntries(filePath, SESSION_RELATION_MAX_BYTES).slice(1);
   const isSubagent = prefixEntries.some((entry) => (
     entry.type === "custom" && entry.customType === SUBAGENT_META_TYPE
   ));
@@ -165,13 +172,15 @@ function readSessionRelationEntries(filePath: string): SessionEntry[] {
 
 /**
  * A session file's header, and the session it hangs under when it is a subagent's or a side
- * chat's. Reads two lines, not the file: pi-web writes the entry that names the parent right after
- * the header. A subagent's holds its prompt too, so that line is read whole however long it is.
+ * chat's. Reads two lines (or three when an omp title slot leads), not the file: pi-web writes
+ * the entry that names the parent right after the header. A subagent's holds its prompt too, so
+ * that line is read whole however long it is.
  */
 export function readSessionHead(filePath: string): { header: SessionHeader; familyParentId: string | null } | null {
-  const [header, ...entries] = parseSessionEntries(
-    readBoundedLines(filePath, Number.POSITIVE_INFINITY, SESSION_RELATION_MAX_LINES),
-  ) as [SessionHeader | undefined, ...SessionEntry[]];
+  const [header, ...entries] = readSessionHeadEntries(filePath, Number.POSITIVE_INFINITY) as [
+    SessionHeader | undefined,
+    ...SessionEntry[],
+  ];
   if (header?.type !== "session" || typeof header.id !== "string") return null;
   const familyParentId = readSubagentParentSessionId(entries) ?? readSideRelation(entries)?.parentSessionId ?? null;
   return { header, familyParentId };

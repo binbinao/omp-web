@@ -17,11 +17,14 @@
  *    keeps no no-op copies of them.
  */
 import { randomUUID } from "crypto";
+import { existsSync, statSync } from "fs";
 import { errorMessage } from "../errors";
 // Type-only: the transcript's message shape is pi-ai's, which omp's frames also carry.
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ServerAgentEvent } from "../agent-events";
 import type { DebugWrapperSnapshot } from "../debug-types";
+import { openSessionManager, resolveSessionPath } from "../session-reader";
+import { expandSessionReferences, resolveSessionReferenceForSend } from "../session-reference";
 import type { StartupIssue } from "../startup-issues";
 import type { SessionWrapper } from "../session-wrapper";
 import type { BrowserCommand } from "./command-map";
@@ -309,7 +312,31 @@ export class OmpAgentSessionWrapper implements SessionWrapper {
     this.#bashRunning = type === "bash";
     this.#compacting = type === "compact";
     try {
-      return await this.#omp.send(command as BrowserCommand);
+      let outbound = command;
+      if (
+        (type === "prompt" || type === "steer" || type === "follow_up" || type === "abort_and_prompt")
+        && typeof command.message === "string"
+      ) {
+        const expanded = await expandSessionReferences(
+          command.message,
+          (id, maxChars) => resolveSessionReferenceForSend(
+            id,
+            {
+              openSessionManager,
+              resolveSessionPath: async (refId) => {
+                const filePath = await resolveSessionPath(refId);
+                return filePath && existsSync(filePath) ? filePath : null;
+              },
+              modifiedAt: async (filePath) => statSync(filePath).mtime.toISOString(),
+            },
+            maxChars,
+          ),
+        );
+        if (expanded !== command.message) {
+          outbound = { ...command, message: expanded };
+        }
+      }
+      return await this.#omp.send(outbound as BrowserCommand);
     } catch (error) {
       // A refused prompt never started a run: the count must not wait for a prompt_result that
       // belongs to nothing.
