@@ -29,11 +29,16 @@ jobs:
         run: |
           tarball=$(npm pack --silent)
           echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
-      - if: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.NPM_TOKEN != '' }}
+      - if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish "${{ steps.pack.outputs.tarball }}" --access public
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            npm publish "${{ steps.pack.outputs.tarball }}" --access public
+          else
+            echo "NPM_TOKEN not set; skipping npm publish"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: npm-tarball
