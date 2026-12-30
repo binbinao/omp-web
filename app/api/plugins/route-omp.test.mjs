@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { delimiter, isAbsolute, join } from "node:path";
 import test, { after } from "node:test";
 import { createJiti } from "jiti";
 
@@ -31,6 +31,12 @@ after(() => {
 
 const jiti = createJiti(import.meta.url, { alias: { "@": process.cwd() } });
 const { GET, POST } = await jiti.import("./route.ts");
+const { resolveOmpBinary } = await jiti.import("@/lib/omp-rpc/paths.ts");
+const ompBinary = resolveOmpBinary(process.env, homedir());
+const hasOmp = isAbsolute(ompBinary)
+  ? existsSync(ompBinary)
+  : (process.env.PATH ?? "").split(delimiter).some((dir) => dir && existsSync(join(dir, ompBinary)));
+const skipNoOmp = hasOmp ? false : "omp is not installed";
 
 // A minimal plugin omp can install from a local path, offline.
 const pluginDir = join(root, "tiny-plugin");
@@ -70,7 +76,7 @@ test("a standalone extension file is listed read-only", async () => {
   assert.equal(extension.enabled, true);
 });
 
-test("install, disable, enable and remove run through omp's CLI", async () => {
+test("install, disable, enable and remove run through omp's CLI", { skip: skipNoOmp }, async () => {
   const install = await post({ action: "install", source: pluginDir });
   assert.equal(install.status, 200);
   assert.deepEqual(install.body.packages.map((pkg) => pkg.packageName), ["tiny-plugin"]);

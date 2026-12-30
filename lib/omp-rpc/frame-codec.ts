@@ -129,12 +129,17 @@ export class RpcFrameDecoder {
   }
 
   push(value: unknown): Record<string, unknown> | undefined {
-    if (!isRecord(value)) throw new RpcFrameError("RPC frame must be an object");
-    if (!isRpcChunkFrame(value)) {
-      if (this.#pending) throw new RpcFrameError("RPC chunk sequence interrupted");
-      return value;
+    try {
+      if (!isRecord(value)) throw new RpcFrameError("RPC frame must be an object");
+      if (!isRpcChunkFrame(value)) {
+        if (this.#pending) throw new RpcFrameError("RPC chunk sequence interrupted");
+        return value;
+      }
+      return this.#pushChunk(value);
+    } catch (error) {
+      this.#pending = undefined;
+      throw error;
     }
-    return this.#pushChunk(value);
   }
 
   #pushChunk(value: RpcChunkFrame): Record<string, unknown> | undefined {
