@@ -542,7 +542,7 @@ test("a new session puts the caret in the fresh composer on desktop only (#1313)
   assert.equal(frames.length, 0);
 });
 
-test("a new session or a fork reads no session list of its own: the sidebar's reload completes its row", async () => {
+test("a new session reads no session list of its own: the sidebar's reload completes its row", async () => {
   const { mergeCatalogRow } = await jiti.import("./session-catalog-helpers.ts");
   const requests = [];
   let selected = null;
@@ -560,16 +560,13 @@ test("a new session or a fork reads no session list of its own: the sidebar's re
     router: { replace() {} },
   });
   vm.runInContext(stripTypeScriptTypes(`${callbackBody("handleSessionCreated", "deliverSessionNotification")}
-    ${callbackBody("handleSessionForked", "handleInitialRestoreDone")}
-    globalThis.created = handleSessionCreated;
-    globalThis.forked = handleSessionForked;`), context);
+    globalThis.created = handleSessionCreated;`), context);
 
   context.created({ id: "new", cwd: "/p", path: "", created: "", modified: "", messageCount: 1, firstMessage: "hi", transient: true }, "draft");
-  context.forked("fork");
   assert.deepEqual(requests, []);
-  assert.equal(refreshes, 2);
+  assert.equal(refreshes, 1);
   // What handleSessionsChange does with the sidebar's reloaded row.
-  const row = { id: "fork", cwd: "/p", path: "/fork.jsonl", projectKey: "/p-key", created: "", modified: "", messageCount: 3, firstMessage: "hi", transient: false };
+  const row = { id: "new", cwd: "/p", path: "/new.jsonl", projectKey: "/p-key", created: "", modified: "", messageCount: 1, firstMessage: "hi", transient: false };
   const merged = mergeCatalogRow(selected, row);
   assert.equal(merged.projectKey, "/p-key");
   assert.equal(merged.transient, false);

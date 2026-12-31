@@ -64,6 +64,25 @@ test("only a folder that is not there gets the typed missing answer (#1879)", as
   assert.match(body.error, /EACCES/);
 });
 
+test("existing pi-cwd directories remain valid ordinary project folders", async (t) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "pi-web-legacy-cwd-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const legacyRoot = path.join(home, "pi-cwd");
+  const legacyProject = path.join(legacyRoot, "project");
+  await mkdir(legacyProject, { recursive: true });
+
+  for (const dir of [legacyRoot, legacyProject]) {
+    const { status, body } = await validate(dir);
+    assert.equal(status, 200);
+    assert.deepEqual(body, {
+      success: true,
+      cwd: dir,
+      projectRoot: dir,
+      projectKey: projectIdentityKey(dir),
+    });
+  }
+});
+
 test("on Windows, a ~\\ path is the folder under home, not under the server's cwd", { skip: process.platform !== "win32" }, async (t) => {
   const inside = await mkdtemp(path.join(os.homedir(), ".pi-web-cwd-validate-"));
   t.after(() => rm(inside, { recursive: true, force: true }));

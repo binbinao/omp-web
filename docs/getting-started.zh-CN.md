@@ -60,8 +60,6 @@ npx https://github.com/binbinao/omp-web/releases/download/v0.28.0/binbinao-omp-w
 
 启动后浏览器会自动打开 **http://127.0.0.1:30141**。如果没自动打开，手动在浏览器地址栏输入这个地址。
 
-> omp 是默认的对话引擎，不用额外设置。想改用 pi，启动时加 `PI_WEB_AGENT_RUNTIME=pi`。
-
 不想用了：回到终端按 `Ctrl+C`（或关闭桌面应用），服务就停了。数据不会丢，下次启动接着用。
 
 ## 第一次使用：五步

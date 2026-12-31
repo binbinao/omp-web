@@ -3,13 +3,11 @@ import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 import type { McpServerConfig } from "@earendil-works/pi-coding-agent";
 import type { McpErrorResponse, McpRefusalReason, McpScope } from "./api-types";
-import { isMcpDisabledByOperator, MCP_DISABLE_VARIABLE } from "./builtin-extensions";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "./file-access";
 import { readMcpServerDefinition, readMcpServerEntry } from "./mcp-config-read";
 import { findWebPasswordField } from "./mcp-transport";
 import { loadPiSdkInternals, type PiSdkInternals } from "./pi-sdk-internals";
-import { getProjectTrustStatus } from "./project-trust";
-import { settingsAgentDir, ompRuntimeEnabled } from "./omp-rpc/omp-runtime";
+import { settingsAgentDir } from "./omp-rpc/omp-runtime";
 import { hasJsonContentType, isApiRequestAllowed } from "./request-security";
 import { errorMessage } from "./errors";
 import { isRecord } from "./is-record";
@@ -129,17 +127,12 @@ export async function validateMcpProject(value: unknown): Promise<McpRequestProj
 }
 
 /**
- * The SDK's internals, or MCP off as every Settings › MCP route reads it: the
- * operator's switch (`PI_WEB_DISABLE_MCP`), which nothing in the browser may
- * override, or SDK modules that cannot load, without which nothing can be
- * checked, written or connected through Pi Web's transport. `-builtin:mcp`
- * does not count: a project may reverse that setting, and an explicit action
- * still works. `doing` ends the operator's message ("so Pi Web …").
+ * The SDK's internals, or MCP off when SDK modules cannot load, without which
+ * nothing can be checked, written or connected through Omp Web's transport.
  */
-export async function mcpInternalsOrRefusal(doing: string): Promise<PiSdkInternals | McpEntryRefusal> {
+export async function mcpInternalsOrRefusal(): Promise<PiSdkInternals | McpEntryRefusal> {
   // Under the omp runtime the operator's switch does not count: omp sessions
   // connect MCP themselves whatever this process says.
-  if (!ompRuntimeEnabled() && isMcpDisabledByOperator()) return mcpEntryRefusal(409, "mcp-off", `${MCP_DISABLE_VARIABLE} is set, so Omp Web ${doing}`);
   const internals = await loadPiSdkInternals();
   if (!internals.ok) return mcpEntryRefusal(409, "mcp-off", `Omp Web cannot load the SDK's MCP modules: ${internals.reason}`);
   return internals;
@@ -156,36 +149,13 @@ export function readMcpScope(value: unknown): McpScope | undefined {
 }
 
 /**
- * Whether a decision, exact or inherited, trusts the project: the MCP host's
- * rule (`mayReadProjectConfigNow()`). Never `trusted`, which a folder with no
- * trust-requiring resources has without any decision; without this, a route
- * would run an untrusted repository's command. Undefined when trusted.
- */
-export function mcpProjectTrustRefusal(
-  cwd: string,
-  agentDir: string,
-  untrustedMessage = "The project is not trusted, so Omp Web does not start its MCP servers",
-): McpEntryRefusal | undefined {
-  try {
-    const status = getProjectTrustStatus(cwd, agentDir);
-    // A folder that requires no trust reports an unreadable store here instead of throwing.
-    if (status.decisionError !== undefined) return mcpEntryRefusal(409, "trust-unreadable", status.decisionError);
-    if (status.decision !== true) return mcpEntryRefusal(403, "project-untrusted", untrustedMessage);
-    return undefined;
-  } catch (error) {
-    return mcpEntryRefusal(409, "trust-unreadable", errorMessage(error));
-  }
-}
-
-/**
  * Reads `{ scope, name, cwd? }` from a JSON POST and the entry it names, in
  * the order a refusal is most useful: origin (403 `request-denied`), JSON
  * (415, 400 `invalid-request`), the cwd (`cwd-*`; required for a project
- * entry), MCP off (409 `mcp-off`: `PI_WEB_DISABLE_MCP`, or SDK modules that
- * cannot load; `-builtin:mcp` does not count, an explicit action still
- * works), the project's trust, then the entry: its file's problems, missing
- * (`server-missing`), not an object, refused by the SDK's validator
- * (`server-invalid`), or referencing PI_WEB_PASSWORD (`web-password`).
+ * entry), MCP off (409 `mcp-off`: SDK modules that cannot load), the entry:
+ * its file's problems, missing (`server-missing`), not an object, refused by
+ * validation (`server-invalid`), or referencing PI_WEB_PASSWORD
+ * (`web-password`).
  */
 export async function readConnectableMcpEntry(req: Request): Promise<McpConnectableEntry | McpEntryRefusal> {
   if (!isApiRequestAllowed(req)) return mcpEntryRefusal(403, "request-denied", "Untrusted API request");
@@ -204,27 +174,22 @@ export async function readConnectableMcpEntry(req: Request): Promise<McpConnecta
   }
 
   let project: McpRequestProject | undefined;
-  if ((body.cwd !== undefined && body.cwd !== null) && !ompRuntimeEnabled()) {
-    const result = await validateMcpProject(body.cwd);
-    if (isMcpEntryRefusal(result)) return result;
-    project = result;
+  if (body.cwd !== undefined) {
+    const checked = await validateMcpProject(body.cwd);
+    if (isMcpEntryRefusal(checked)) return checked;
+    project = checked;
   }
-  if (scope === "project") {
-    if (ompRuntimeEnabled()) return mcpEntryRefusal(400, "invalid-request", "omp has no project mcp.json: its MCP servers live in one global file");
-    if (!project) return mcpEntryRefusal(400, "invalid-request", "A project server needs the project's cwd");
+  if (scope === "project" && !project) {
+    return mcpEntryRefusal(400, "invalid-request", "A project server needs the project's cwd");
   }
 
-  const internals = await mcpInternalsOrRefusal("connects no MCP server");
+  const internals = await mcpInternalsOrRefusal();
   if (isMcpEntryRefusal(internals)) return internals;
 
   const agentDir = settingsAgentDir();
-  if (scope === "project" && project) {
-    const refused = mcpProjectTrustRefusal(project.cwd, agentDir);
-    if (refused) return refused;
-  }
 
   try {
-    const read = readMcpServerEntry({ agentDir, scope, name, project });
+    const read = readMcpServerEntry({ agentDir, scope, name, ...(scope === "project" ? { project } : {}) });
     if (!read.ok) {
       const params = { path: read.path, ...(read.reason === "server-missing" ? { name } : {}) };
       if (read.reason === "unreadable") return mcpEntryRefusal(500, "internal", read.error, params);
@@ -248,7 +213,7 @@ export async function readConnectableMcpEntry(req: Request): Promise<McpConnecta
       sourcePath: read.sourcePath,
       configKey,
       config,
-      cwd: project?.cwd ?? homedir(),
+      cwd: project ? project.cwd : homedir(),
     };
   } catch (error) {
     return mcpEntryRefusal(500, "internal", errorMessage(error));

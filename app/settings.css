@@ -2544,22 +2544,6 @@
   min-width: 0;
 }
 
-/* The Code mode pane's budget field: a short number field, its unit and Save
-   on one line, wrapping in the narrow phone pane. */
-.mcp-codemode-budget {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-/* Two classes: it reuses .mcp-add-input, which comes later and takes the pane's width. */
-.mcp-add-input.mcp-codemode-budget-input {
-  width: 96px;
-  flex-shrink: 0;
-}
-
 /* A server's exposure dropdown, sized to its longest option, with its Saving… beside it. */
 .mcp-exposure-choice {
   display: flex;
@@ -2917,7 +2901,6 @@ select.mcp-add-input {
 @supports (-webkit-touch-callout: none) {
   @media (display-mode: standalone) {
     .settings-dialog-backdrop,
-    .project-trust-backdrop,
     .config-panel-root.is-modal {
       padding-top: max(59px, env(safe-area-inset-top));
       padding-right: max(8px, env(safe-area-inset-right));
@@ -2934,7 +2917,6 @@ select.mcp-add-input {
 
   @media (display-mode: standalone) and (orientation: landscape) {
     .settings-dialog-backdrop,
-    .project-trust-backdrop,
     .config-panel-root.is-modal {
       padding-top: max(8px, env(safe-area-inset-top));
       padding-right: max(59px, env(safe-area-inset-right));

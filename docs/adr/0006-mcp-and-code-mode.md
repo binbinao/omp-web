@@ -2,11 +2,18 @@
 
 ## Status
 
-Accepted. Implemented in phases (see "Rollout"); P0, P1, and P2 are in place.
-Normal sessions load pi's built-in `codemode`, `tool-search`, and `mcp`
-extensions and connect the servers in the global `mcp.json` and in a trusted
-project's `.pi/mcp.json`. Settings › MCP lists, adds, switches, removes,
-tests, and signs in to those servers, and holds the Code mode choice.
+Superseded by [ADR 0012](0012-omp-only-runtime.md) (omp-native MCP). Omp Web now runs
+exclusively on `omp`, manages both global `<agentDir>/mcp.json` and project
+`<cwd>/.omp/mcp.json` (with `.mcp.json` variants read-only), accepts `stdio`,
+`http`, and `sse` transports with omp's server-name rules, toggles servers via
+`disabledServers`/`enabledServers` in `<agentDir>/mcp.json`, and removes pi's
+`trust.json` UI, raw pi syntax toggle, and Code mode controls.
+
+Historical note (previously accepted): implemented in phases (see "Rollout"); P0, P1, and P2 were in place.
+Normal sessions loaded pi's built-in `codemode`, `tool-search`, and `mcp`
+extensions and connected the servers in the global `mcp.json` and in a trusted
+project's `.pi/mcp.json`. Settings › MCP listed, added, switched, removed,
+tested, and signed in to those servers, and held the Code mode choice.
 Per-entry approval of project servers was dropped after P1 in favor of the
 CLI's project trust (see "Safety"). Statements that building P2 proved wrong
 are corrected in place below.

@@ -16,8 +16,6 @@ import { open, readdir, stat } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { basename, join } from "node:path";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { ompRuntimeEnabled } from "./omp-rpc/omp-runtime";
 import { ompAgentDirOverride, resolveOmpAgentDir, resolveOmpSessionsDir } from "./omp-rpc/paths";
 import { writePrivateFileAtomicSync } from "./atomic-file";
 import { isRecord } from "./is-record";
@@ -559,9 +557,9 @@ function getIndex(): Map<string, IndexEntry> {
 	return globalThis.__piWebScanIndex;
 }
 
-/** The agent directory the scan roots at: omp's own under the omp runtime. */
+/** The agent directory the scan roots at. */
 function scanAgentDir(): string {
-	return ompRuntimeEnabled() ? (ompAgentDirOverride() ?? resolveOmpAgentDir()) : getAgentDir();
+	return ompAgentDirOverride() ?? resolveOmpAgentDir();
 }
 
 function indexFilePath(agentDir = scanAgentDir()): string {
@@ -685,7 +683,7 @@ export async function listSessionsIncremental(
 	const deferDetails = options.deferDetails ?? false;
 
 	const agentDir = scanAgentDir();
-	const sessionsDir = ompRuntimeEnabled() ? resolveOmpSessionsDir(agentDir) : join(agentDir, "sessions");
+	const sessionsDir = resolveOmpSessionsDir(agentDir);
 	const files = await enumerateSessionFiles(sessionsDir);
 	globalThis.__piSessionMembership = { files: new Set(files) };
 

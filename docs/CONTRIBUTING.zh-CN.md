@@ -2,12 +2,12 @@
 
 [English](../CONTRIBUTING.md)
 
-Omp Web 是 [omp coding agent](https://omp.sh/) 的本地浏览器界面，同时把 pi 的进程内运行时保留在同一套接口后面：默认读写 omp 的 agent 目录和配置，选择 pi 运行时后读写 pi 的。被拒的 PR 大多不是做得不好，而是超出了这个范围，所以开始做新功能之前请先读一下这一页。
+Omp Web 是 [omp coding agent](https://omp.sh/) 的本地浏览器界面，直接读写 omp 的 agent 目录和配置。被拒的 PR 大多不是做得不好，而是超出了这个范围，所以开始做新功能之前请先读一下这一页。
 
 ## Omp Web 做什么
 
 - **做浏览器比终端更擅长的事。** 按项目浏览会话；查看文件、diff 和工具输出；用表单配置模型、技能、agent、插件和 MCP 服务器，不必手改 JSON；在手机上或局域网里的另一台机器上使用智能体。
-- **行为与所驱动的运行时一致。** 在 omp 运行时下以 omp CLI 和配置为准；在 pi 运行时下以 pi CLI、扩展和 pi 的 TUI（`@earendil-works/pi-tui`）为准。同一个会话在 Omp Web 和对应运行时里应表现相同。
+- **行为与所驱动的运行时一致。** 以 omp CLI 和配置为准。同一个会话在 Omp Web 和 omp 里应表现相同。
 
 ## 不在范围内
 

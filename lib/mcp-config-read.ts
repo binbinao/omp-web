@@ -1,66 +1,48 @@
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { CONFIG_DIR_NAME, type McpServerConfig } from "@earendil-works/pi-coding-agent";
+import type { McpServerConfig } from "@earendil-works/pi-coding-agent";
 import type {
-  CodemodeSandboxStatus,
-  McpAvailability,
-  McpCodemodeInfo,
   McpConfigFieldRef,
   McpConfigFileInfo,
   McpConfigFileProblem,
-  McpProjectInfo,
   McpResponse,
   McpScope,
   McpServerInfo,
   McpTransportKind,
   McpVariableReference,
 } from "./api-types";
-import {
-  isMcpDisabledByOperator,
-  MCP_DISABLE_VARIABLE,
-  peekCodemodeSandbox,
-  readBuiltinExtensionSwitches,
-  type BuiltinExtensionName,
-  type BuiltinExtensionSwitch,
-} from "./builtin-extensions";
-import {
-  CODEMODE_INLINE_BUDGET_DEFAULT,
-  CODEMODE_INLINE_BUDGET_MAX,
-  readCodemodePreference,
-  readCodemodeSettings,
-  readProjectCodemodeInlineBudget,
-  readProjectCodemodeMode,
-  readProjectCodemodeOverride,
-} from "./codemode-settings";
-import { getGlobalSettingsPath } from "./global-settings-file";
 import { mcpConfigKey, mcpEntryConfigKey } from "./mcp-config-key";
 import { jsonErrorMessage } from "./mcp-json-error";
+import {
+  OMP_CONFIG_DIR_NAME,
+  ompMcpServerEnabled,
+  type OmpServerToggleSets,
+  parseOmpServerToggleList,
+  validateOmpMcpServerConfig,
+} from "./mcp-omp-config";
 import { isMcpOverrideEntry, MCP_OVERRIDE_KEYS, mcpOverrideRefusal } from "./mcp-override";
 import { maskArgs, maskCommand, maskUrl } from "./mcp-secrets";
 import { mcpOAuthStoreKeys } from "./mcp-sign-out";
-import { readMcpHostInactive, withMcpStatuses } from "./mcp-status";
+import { withMcpStatuses } from "./mcp-status";
 import { findWebPasswordField, resolvedConfigValues, WEB_PASSWORD_VARIABLE } from "./mcp-transport";
 import { realPathOrResolved, samePath } from "./paths";
 import { hasParentDirectorySegment, isPathWithinRoots, resolveRealRoots } from "./path-security";
 import { loadPiSdkInternals, type PiSdkInternals } from "./pi-sdk-internals";
-import { ompRuntimeEnabled } from "./omp-rpc/omp-runtime";
-import { freshFolderTrustBreadth, getProjectTrustStatus, hasTrustRelevantEntries } from "./project-trust";
 import { errorCode, errorMessage } from "./errors";
 import { isRecord } from "./is-record";
 
-// What Settings › MCP and the trust dialog list (ADR 0006): the entries of the
-// global `mcp.json` and of a project's `.pi/mcp.json`, read from the files
-// only. Nothing here spawns a process, opens a connection, or resolves a
-// value — no `${VAR}` is expanded and no `!command` runs — so it never calls
-// the SDK's transport, its value resolvers, `oauthSettings()`, or its OAuth
-// credential store, which creates `mcp-auth.json` and a lock just to read it.
+// What Settings › MCP lists: the entries of the global `<agentDir>/mcp.json`
+// (and read-only `<agentDir>/.mcp.json`) and a project's `<cwd>/.omp/mcp.json`
+// (and read-only `<cwd>/.omp/.mcp.json`), read from the files only. Nothing
+// here spawns a process, opens a connection, or resolves a value — no `${VAR}`
+// is expanded and no `!command` runs — so it never calls the SDK's transport,
+// its value resolvers, `oauthSettings()`, or its OAuth credential store, which
+// creates `mcp-auth.json` and a lock just to read it.
 //
-// The SDK's `loadMcpConfig()` cannot serve: it reads the project file only once
-// the project is trusted, and merges by name, so a project entry hides the
-// global one it replaces. Each file is read and parsed here as the SDK reads
-// it, and each entry checked with the SDK's own validator. A project entry
-// without `command`, `url` or `type` is an override of the global server of
-// its name (pi 1.0.1), listed as the global server with its changes.
+// Validation uses omp's server-name rule (letters, digits, `_`, `.`, `:`, `-`,
+// and single spaces, max 100 chars) and supports `stdio`, `http`, and `sse`
+// transports (`lib/mcp-omp-config.ts`). Enable/disable overrides are read from
+// `disabledServers` and `enabledServers` in the user config file.
 
 export type McpConfigReadInternals = Pick<
   PiSdkInternals,
@@ -71,8 +53,16 @@ export function globalMcpConfigPath(agentDir: string): string {
   return join(agentDir, "mcp.json");
 }
 
+export function globalAltMcpConfigPath(agentDir: string): string {
+  return join(agentDir, ".mcp.json");
+}
+
 export function projectMcpConfigPath(cwd: string): string {
-  return join(cwd, CONFIG_DIR_NAME, "mcp.json");
+  return join(cwd, OMP_CONFIG_DIR_NAME, "mcp.json");
+}
+
+export function projectAltMcpConfigPath(cwd: string): string {
+  return join(cwd, OMP_CONFIG_DIR_NAME, ".mcp.json");
 }
 
 // `configKey`, which statuses are compared against: an HMAC of the entry's
@@ -150,12 +140,23 @@ function readResolvedFile(realPath: string, info: McpConfigFileInfo, maxBytes: n
 }
 
 /**
- * The global file is the user's own: a symbolic link is followed wherever it
- * leads, and a dangling one reads as no file, as it does for the SDK.
+ * Reads a global MCP config file (`mcp.json` or read-only `.mcp.json`). A
+ * symbolic link is followed wherever it leads, and a dangling one reads as no
+ * file.
  */
-function readGlobalFile(agentDir: string): { info: McpConfigFileInfo; text?: string } {
-  const path = globalMcpConfigPath(agentDir);
-  const info: McpConfigFileInfo = { scope: "global", path, exists: false, problems: [] };
+function readGlobalFile(
+  agentDir: string,
+  fileName: "mcp.json" | ".mcp.json" = "mcp.json",
+): { info: McpConfigFileInfo; text?: string } {
+  const path = join(agentDir, fileName);
+  const readOnly = fileName === ".mcp.json";
+  const info: McpConfigFileInfo = {
+    scope: "global",
+    path,
+    exists: false,
+    ...(readOnly ? { readOnly: true } : {}),
+    problems: [],
+  };
   let realPath: string;
   try {
     realPath = realpathSync(path);
@@ -166,19 +167,11 @@ function readGlobalFile(agentDir: string): { info: McpConfigFileInfo; text?: str
     }
     return { info };
   }
-  if (!samePath(realPath, join(realPathOrResolved(agentDir), "mcp.json"))) info.realPath = realPath;
+  if (!samePath(realPath, join(realPathOrResolved(agentDir), fileName))) info.realPath = realPath;
   return { info, text: readResolvedFile(realPath, info, undefined) };
 }
 
-/**
- * The project file is whatever the repository committed, and may be read
- * before anyone trusted it. A link, in the file or in a folder above it, is
- * followed only when its real path stays inside `allowedRoots` (the folders
- * `/api/files` may read); a dangling one is refused rather than read as no
- * file. The same rule as the rest of the file access allow-list: a link is
- * authorized by where it resolves.
- */
-/** Where a project's `.pi/mcp.json` leads under the link rule, before anything is read from it. */
+/** Where a project's `.omp/mcp.json` (or `.omp/.mcp.json`) leads under the link rule. */
 export type ProjectMcpConfigLocation =
   | { kind: "found"; path: string; realPath: string }
   | { kind: "missing"; path: string }
@@ -202,12 +195,15 @@ function isSymbolicLink(path: string): boolean {
 
 /**
  * The project file under the link rule: its real path, a link in the file or
- * in `.pi/` above it included, must be inside `allowedRoots`, and a dangling
- * link is refused rather than taken for a missing file. Settings › MCP reads,
- * and `lib/mcp-config-file.ts` writes, only what this lets through.
+ * in `.omp/` above it included, must be inside `allowedRoots`, and a dangling
+ * link is refused rather than taken for a missing file.
  */
-export function locateProjectMcpConfig(cwd: string, allowedRoots: Set<string>): ProjectMcpConfigLocation {
-  const path = projectMcpConfigPath(cwd);
+export function locateProjectMcpConfig(
+  cwd: string,
+  allowedRoots: Set<string>,
+  fileName: "mcp.json" | ".mcp.json" = "mcp.json",
+): ProjectMcpConfigLocation {
+  const path = join(cwd, OMP_CONFIG_DIR_NAME, fileName);
   if (hasParentDirectorySegment(path)) return { kind: "refused", path, reason: "unreadable", error: "the path has a .. segment" };
   let realPath: string;
   try {
@@ -225,15 +221,15 @@ export function locateProjectMcpConfig(cwd: string, allowedRoots: Set<string>): 
 
 /**
  * Where a project file that does not exist yet would be created, under the
- * same rule: inside the real `.pi/` folder when there is one, which must
- * resolve inside `allowedRoots` (a dangling `.pi` link is refused), else in a
- * `.pi/` the writer creates in the project folder's real path.
+ * same rule: inside the real `.omp/` folder when there is one, which must
+ * resolve inside `allowedRoots` (a dangling `.omp` link is refused), else in a
+ * `.omp/` the writer creates in the project folder's real path.
  */
 export function projectMcpConfigCreatePath(
   cwd: string,
   allowedRoots: Set<string>,
 ): { ok: true; realPath: string } | { ok: false; reason: "link-dangling" | "link-outside" | "unreadable"; error: string } {
-  const dir = join(cwd, CONFIG_DIR_NAME);
+  const dir = join(cwd, OMP_CONFIG_DIR_NAME);
   if (hasParentDirectorySegment(dir)) return { ok: false, reason: "unreadable", error: "the path has a .. segment" };
   let realDir: string;
   try {
@@ -242,7 +238,7 @@ export function projectMcpConfigCreatePath(
     if (isSymbolicLink(dir)) return { ok: false, reason: "link-dangling", error: "a symbolic link to nothing" };
     if (errorCode(error) !== "ENOENT") return { ok: false, reason: "unreadable", error: errorMessage(error) };
     try {
-      realDir = join(realpathSync(cwd), CONFIG_DIR_NAME);
+      realDir = join(realpathSync(cwd), OMP_CONFIG_DIR_NAME);
     } catch (cwdError) {
       return { ok: false, reason: "unreadable", error: errorMessage(cwdError) };
     }
@@ -253,12 +249,23 @@ export function projectMcpConfigCreatePath(
   return { ok: true, realPath: join(realDir, "mcp.json") };
 }
 
-function readProjectFile(cwd: string, allowedRoots: Set<string>): { info: McpConfigFileInfo; text?: string } {
-  const location = locateProjectMcpConfig(cwd, allowedRoots);
-  const info: McpConfigFileInfo = { scope: "project", path: location.path, exists: false, problems: [] };
+function readProjectFile(
+  cwd: string,
+  allowedRoots: Set<string>,
+  fileName: "mcp.json" | ".mcp.json" = "mcp.json",
+): { info: McpConfigFileInfo; text?: string } {
+  const location = locateProjectMcpConfig(cwd, allowedRoots, fileName);
+  const readOnly = fileName === ".mcp.json";
+  const info: McpConfigFileInfo = {
+    scope: "project",
+    path: location.path,
+    exists: false,
+    ...(readOnly ? { readOnly: true } : {}),
+    problems: [],
+  };
   if (location.kind === "missing") return { info };
   const realPath = location.realPath;
-  if (realPath !== undefined && !samePath(realPath, join(realPathOrResolved(cwd), CONFIG_DIR_NAME, "mcp.json"))) info.realPath = realPath;
+  if (realPath !== undefined && !samePath(realPath, join(realPathOrResolved(cwd), OMP_CONFIG_DIR_NAME, fileName))) info.realPath = realPath;
   if (location.kind === "refused") {
     info.exists = true;
     problem(info, location.reason, location.error);
@@ -267,31 +274,36 @@ function readProjectFile(cwd: string, allowedRoots: Set<string>): { info: McpCon
   return { info, text: readResolvedFile(location.realPath, info, PROJECT_MCP_CONFIG_MAX_BYTES) };
 }
 
-/** The file's `mcpServers` entries, parsed as the SDK's `loadMcpConfig()` parses them. */
-function parseConfigText(info: McpConfigFileInfo, text: string): [name: string, value: unknown][] {
-  // A leading byte-order mark is dropped, as the SDK's `loadMcpConfig()` drops it.
+interface ParsedConfigFile {
+  entries: [name: string, value: unknown][];
+  disabledServers: string[];
+  enabledServers: string[];
+}
+
+/** The file's `mcpServers` entries and optional `disabledServers` / `enabledServers` arrays. */
+function parseConfigText(info: McpConfigFileInfo, text: string): ParsedConfigFile {
   const source = text.replace(/^\uFEFF/, "");
   let parsed: unknown;
   try {
     parsed = JSON.parse(source);
   } catch (error) {
     problem(info, "unparsable", jsonErrorMessage(error, source));
-    return [];
+    return { entries: [], disabledServers: [], enabledServers: [] };
   }
   if (!isRecord(parsed) || (parsed.mcpServers !== undefined && !isRecord(parsed.mcpServers))) {
     problem(info, "invalid-shape", 'expected an object with an "mcpServers" object');
-    return [];
-  }
-  if (typeof parsed.autoEnableCodemode === "boolean") info.autoEnableCodemode = parsed.autoEnableCodemode;
-  else if (parsed.autoEnableCodemode !== undefined) {
-    problem(info, "auto-enable-codemode-invalid", "autoEnableCodemode must be a boolean");
+    return { entries: [], disabledServers: [], enabledServers: [] };
   }
   const entries = Object.entries(isRecord(parsed.mcpServers) ? parsed.mcpServers : {});
   if (info.scope === "project" && entries.length > MCP_PROJECT_MAX_SERVERS) {
     problem(info, "too-many-servers", `declares ${entries.length} servers, more than ${MCP_PROJECT_MAX_SERVERS}`);
-    return [];
+    return { entries: [], disabledServers: [], enabledServers: [] };
   }
-  return entries;
+  return {
+    entries,
+    disabledServers: parseOmpServerToggleList(parsed.disabledServers),
+    enabledServers: parseOmpServerToggleList(parsed.enabledServers),
+  };
 }
 
 /** What `mcp-auth.json` holds, by the SDK's keys: whether a record is there at all, and whether it has an access token. */
@@ -351,8 +363,9 @@ function authStateOf(state: McpAuthState, name: string, url: string): { signedIn
  * entry has no transport.
  */
 function transportOf(config: Record<string, unknown>, refused: boolean): McpTransportKind | undefined {
+  const { type } = config;
+  if (type === "sse") return typeof config.url === "string" || !refused ? "sse" : undefined;
   if (refused) {
-    const { type } = config;
     if (typeof config.url === "string" && (type === undefined || type === "http" || type === "streamable-http")) return "http";
     if (typeof config.command === "string" && (type === undefined || type === "stdio")) return "stdio";
     return undefined;
@@ -367,13 +380,15 @@ interface DescribeContext {
   authState: McpAuthState | undefined;
   /** Project entries are shown with their command and arguments as written (`McpConfigReadOptions.projectUntrusted`). */
   revealProjectCommands: boolean;
+  /** User-level `disabledServers` / `enabledServers` override sets from `<agentDir>/mcp.json`. */
+  toggles: OmpServerToggleSets;
 }
 
 interface DescribedServer {
   info: McpServerInfo;
-  /** Whether the SDK would load it: valid, or not checked because the validator is unavailable. */
+  /** Whether omp would load it: valid, or not checked because the validator is unavailable. */
   loads: boolean;
-  /** The entry has a `url` and a truthy `auth`, which `loadMcpConfig()` refuses in a project file. */
+  /** The entry has a `url` and a truthy `auth`, which is restricted to the global file. */
   sendsProviderToken: boolean;
   /** What was described: the entry as written, or for a project override the global entry with its keys. */
   value: unknown;
@@ -408,11 +423,12 @@ function describeServer(
   value: unknown,
   scope: McpScope,
   sourcePath: string,
-  { internals, authState, revealProjectCommands }: DescribeContext,
+  { internals, authState, revealProjectCommands, toggles }: DescribeContext,
+  readOnly = false,
 ): DescribedServer {
-  const validation = internals?.validateMcpServerConfig(name, value);
+  const validation = internals ? validateOmpMcpServerConfig(name, value) : undefined;
   const config: Record<string, unknown> = isRecord(value) ? value : {};
-  // `mcpConfigKey()` is total; should it ever throw, the entry is listed as one pi refuses,
+  // `mcpConfigKey()` is total; should it ever throw, the entry is listed as invalid,
   // rather than the whole file (and the global one with it) failing to list.
   let configKey = "";
   let keyError: string | undefined;
@@ -421,12 +437,14 @@ function describeServer(
   } catch (error) {
     keyError = `server "${name}": cannot be read: ${errorMessage(error)}`;
   }
+  const entryEnabled = config.enabled !== false;
   const info: McpServerInfo = {
     name,
     scope,
     sourcePath,
+    ...(readOnly ? { readOnly: true } : {}),
     configKey,
-    enabled: config.enabled !== false,
+    enabled: ompMcpServerEnabled(name, entryEnabled, toggles),
     validated: internals !== undefined,
     envNames: isRecord(config.env) ? Object.keys(config.env) : [],
     headerNames: isRecord(config.headers) ? Object.keys(config.headers) : [],
@@ -448,9 +466,6 @@ function describeServer(
   }
   if (typeof config.description === "string" && config.description.trim()) info.description = config.description;
 
-  // Masking hides what looks like a secret by shape and by position (any value after `--token`),
-  // which the author of the entry chooses. For a repository nobody has trusted yet, that would let
-  // it hide the very command trusting the folder runs (`npx -y •••`), so it is shown as written.
   const revealCommand = scope === "project" && revealProjectCommands;
   if (typeof config.command === "string") {
     const command = revealCommand ? { value: config.command, masked: false } : maskCommand(config.command);
@@ -469,11 +484,11 @@ function describeServer(
     info.url = url.value;
     info.masked ||= url.masked;
   }
-  // The SDK's rule (runtime.js usesOAuth): `url` present, no `auth` and no Authorization header.
-  if (transport === "http" && isRecord(config.auth) && typeof config.auth.provider === "string" && config.auth.provider) {
+  const isRemote = transport === "http" || transport === "sse";
+  if (isRemote && isRecord(config.auth) && typeof config.auth.provider === "string" && config.auth.provider) {
     info.authProvider = config.auth.provider;
   }
-  info.usesOAuth = transport === "http" && !config.auth && !info.headerNames.some((header) => header.toLowerCase() === "authorization");
+  info.usesOAuth = isRemote && !config.auth && !info.headerNames.some((header) => header.toLowerCase() === "authorization");
   if (info.usesOAuth && authState && typeof config.url === "string") {
     const stored = authStateOf(authState, name, config.url);
     if (stored) {
@@ -543,53 +558,28 @@ function describeOverride(
   return described;
 }
 
-/** The namespace pi gives a server's tools (`mcpNamespace()`): `mcp__<name>`, `-` as `_`. */
-function mcpNamespace(name: string): string {
-  return `mcp__${name.replace(/-/g, "_")}`;
-}
-
 /**
- * Refuses what `loadMcpConfig()` refuses beyond the validator, in its order
- * (global file first, then the project's): a name whose namespace another
- * loaded entry already has (`a-b` beside `a_b`; the later one is skipped),
- * and `auth` in the project file, which would let a repository pick where a
- * provider's token goes. Each is listed as an entry pi refuses, with its
- * words, so it never connects and never replaces a global entry. A project
- * override is checked by neither: it keeps the global entry's name, and its
- * `auth` is the global entry's.
+ * Refuses `auth` in a project file, which would let a repository pick where a
+ * provider's token goes.
  */
 function refuseAsLoaderDoes(described: DescribedServer[]): void {
-  const loaded = new Set<string>();
   for (const server of described) {
     if (!server.loads || server.info.override) continue;
     const { info } = server;
-    const clash = [...loaded].find((other) => other !== info.name && mcpNamespace(other) === mcpNamespace(info.name));
-    if (clash !== undefined) {
-      info.invalidError = `server "${info.name}" conflicts with "${clash}"`;
-      server.loads = false;
-      continue;
-    }
     if (info.scope === "project" && server.sendsProviderToken) {
       info.invalidError = `server "${info.name}": auth is only allowed in the global mcp.json`;
       server.loads = false;
-      continue;
     }
-    loaded.add(info.name);
   }
 }
 
 export interface McpConfigReadOptions {
   agentDir: string;
-  /** The project to read `.pi/mcp.json` from; its file must resolve inside `allowedRoots`. */
+  /** The project to read `.omp/mcp.json` (and read-only `.omp/.mcp.json`) from; must resolve inside `allowedRoots`. */
   project?: { cwd: string; allowedRoots: Set<string> };
-  /** The SDK's validator and value parsers; without them entries are listed unchecked. */
+  /** The SDK's value parsers; without them entries are listed unchecked. */
   internals?: McpConfigReadInternals;
-  /**
-   * No decision trusts the project, so its entries are repository content
-   * shown for someone to decide on: their `command` and `args` are listed as
-   * written, not masked. A URL is still masked (its host never is), and env
-   * and header values are never sent at all.
-   */
+  /** Show project command/args as written without masking. */
   projectUntrusted?: boolean;
 }
 
@@ -599,38 +589,65 @@ export interface McpConfigRead {
 }
 
 function describeConfigs(options: McpConfigReadOptions): { files: McpConfigFileInfo[]; described: DescribedServer[] } {
+  const global = readGlobalFile(options.agentDir, "mcp.json");
+  const parsedGlobal = global.text !== undefined
+    ? parseConfigText(global.info, global.text)
+    : { entries: [] as [string, unknown][], disabledServers: [] as string[], enabledServers: [] as string[] };
+  const toggles: OmpServerToggleSets = {
+    disabledServers: new Set(parsedGlobal.disabledServers),
+    enabledServers: new Set(parsedGlobal.enabledServers),
+  };
   const context: DescribeContext = {
     internals: options.internals,
     authState: readAuthState(options.agentDir),
     revealProjectCommands: options.projectUntrusted === true,
+    toggles,
   };
   const files: McpConfigFileInfo[] = [];
   const described: DescribedServer[] = [];
-  const global = readGlobalFile(options.agentDir);
+
   files.push(global.info);
-  if (global.text !== undefined) {
-    for (const [name, value] of parseConfigText(global.info, global.text)) {
-      described.push(describeServer(name, value, "global", global.info.path, context));
+  for (const [name, value] of parsedGlobal.entries) {
+    described.push(describeServer(name, value, "global", global.info.path, context, false));
+  }
+
+  const globalAlt = readGlobalFile(options.agentDir, ".mcp.json");
+  if (globalAlt.info.exists || globalAlt.info.problems.length > 0) {
+    files.push(globalAlt.info);
+    if (globalAlt.text !== undefined) {
+      const parsedAlt = parseConfigText(globalAlt.info, globalAlt.text);
+      for (const [name, value] of parsedAlt.entries) {
+        described.push(describeServer(name, value, "global", globalAlt.info.path, context, true));
+      }
     }
   }
+
   if (options.internals) refuseAsLoaderDoes(described);
   if (options.project) {
-    // The global entries the SDK loaded before it reads the project file: what an override changes.
     const loadedGlobals = new Map(described.filter((server) => server.loads).map((server) => [server.info.name, server]));
-    const project = readProjectFile(options.project.cwd, options.project.allowedRoots);
+    const project = readProjectFile(options.project.cwd, options.project.allowedRoots, "mcp.json");
     files.push(project.info);
     if (project.text !== undefined) {
-      for (const [name, value] of parseConfigText(project.info, project.text)) {
+      const parsedProject = parseConfigText(project.info, project.text);
+      for (const [name, value] of parsedProject.entries) {
         described.push(isRecord(value) && isMcpOverrideEntry(value)
           ? describeOverride(name, value, loadedGlobals.get(name), project.info.path, context)
-          : describeServer(name, value, "project", project.info.path, context));
+          : describeServer(name, value, "project", project.info.path, context, false));
+      }
+    }
+
+    const projectAlt = readProjectFile(options.project.cwd, options.project.allowedRoots, ".mcp.json");
+    if (projectAlt.info.exists || projectAlt.info.problems.length > 0) {
+      files.push(projectAlt.info);
+      if (projectAlt.text !== undefined) {
+        const parsedProjectAlt = parseConfigText(projectAlt.info, projectAlt.text);
+        for (const [name, value] of parsedProjectAlt.entries) {
+          described.push(describeServer(name, value, "project", projectAlt.info.path, context, true));
+        }
       }
     }
     if (options.internals) refuseAsLoaderDoes(described);
   }
-  // A project entry the SDK loads replaces the global one of its name once the
-  // project is trusted, or with an override changes it; an invalid one is
-  // skipped and leaves the global in place.
   const projectEntries = described.filter(({ info, loads }) => info.scope === "project" && loads);
   const projectNames = new Set(projectEntries.filter(({ info }) => !info.override).map(({ info }) => info.name));
   const overrideNames = new Set(projectEntries.filter(({ info }) => info.override).map(({ info }) => info.name));
@@ -649,7 +666,7 @@ function describeConfigs(options: McpConfigReadOptions): { files: McpConfigFileI
   return { files, described };
 }
 
-/** The servers of the global and the project file, each described from the files alone. */
+/** The servers of the global and project files (including read-only `.mcp.json` variants). */
 export function readMcpServerConfigs(options: McpConfigReadOptions): McpConfigRead {
   const { files, described } = describeConfigs(options);
   return { files, servers: described.map(({ info }) => info) };
@@ -658,15 +675,11 @@ export function readMcpServerConfigs(options: McpConfigReadOptions): McpConfigRe
 /** A listed entry with what a session would connect for it; for a route, never for the browser. */
 export interface McpServerDefinition {
   info: McpServerInfo;
-  /**
-   * What `loadMcpConfig()` hands a session: the validator's copy of the entry,
-   * or for a project override of the global entry with the override's keys.
-   * Absent when pi refuses it (`info.invalidError` says why).
-   */
+  /** The validator's copy of the entry; absent when invalid (`info.invalidError` says why). */
   config?: McpServerConfig;
 }
 
-/** Entry `name` of `scope` as the listing reads it, with the config a session would connect; undefined when not listed. */
+/** Entry `name` of `scope` as the listing reads it; undefined when not listed. */
 export function readMcpServerDefinition(options: McpConfigReadOptions & { scope: McpScope; name: string }): McpServerDefinition | undefined {
   const found = describeConfigs(options).described
     .find(({ info }) => info.scope === options.scope && info.name === options.name);
@@ -674,7 +687,7 @@ export function readMcpServerDefinition(options: McpConfigReadOptions & { scope:
   return found.info.invalidError === undefined && found.config ? { info: found.info, config: found.config } : { info: found.info };
 }
 
-/** One entry as its file holds it, for a route that connects it; never sent to the browser. */
+/** One entry as its file holds it, for a route that connects or modifies it; never sent to the browser. */
 export type McpServerEntryRead =
   | {
       ok: true;
@@ -682,6 +695,8 @@ export type McpServerEntryRead =
       value: unknown;
       /** The configured path of its file, as `McpServerInfo.sourcePath` names it. */
       sourcePath: string;
+      /** True when the entry comes from a read-only `.mcp.json` file. */
+      readOnly?: boolean;
     }
   | {
       ok: false;
@@ -692,9 +707,8 @@ export type McpServerEntryRead =
     };
 
 /**
- * The entry `name` of the global file or the project's, read and parsed as
- * the listing reads it, under the same link rule, so a route acts only on an
- * entry the panel can list and never on a config the browser sent.
+ * The entry `name` of the global files (`mcp.json`, then `.mcp.json`) or the
+ * project's (`.omp/mcp.json`, then `.omp/.mcp.json`), read under the link rule.
  */
 export function readMcpServerEntry(options: {
   agentDir: string;
@@ -705,141 +719,32 @@ export function readMcpServerEntry(options: {
 }): McpServerEntryRead {
   const { scope, name, project } = options;
   if (scope === "project" && !project) throw new Error("a project entry needs the project");
-  const { info, text } = scope === "global" || !project
-    ? readGlobalFile(options.agentDir)
-    : readProjectFile(project.cwd, project.allowedRoots);
-  const entries = text === undefined ? [] : parseConfigText(info, text);
-  for (const problem of info.problems) {
-    if (problem.reason !== "auto-enable-codemode-invalid") {
-      return { ok: false, reason: problem.reason, error: problem.error, path: info.path };
+  const primary = scope === "global" || !project
+    ? readGlobalFile(options.agentDir, "mcp.json")
+    : readProjectFile(project.cwd, project.allowedRoots, "mcp.json");
+  const primaryParsed = primary.text === undefined ? undefined : parseConfigText(primary.info, primary.text);
+  for (const fileProblem of primary.info.problems) {
+    if (fileProblem.reason !== "auto-enable-codemode-invalid") {
+      return { ok: false, reason: fileProblem.reason, error: fileProblem.error, path: primary.info.path };
     }
   }
-  const found = entries.find(([entryName]) => entryName === name);
-  if (!found) return { ok: false, reason: "server-missing", error: `${info.path} does not define MCP server "${name}"`, path: info.path };
-  return { ok: true, value: found[1], sourcePath: info.path };
-}
+  const foundPrimary = primaryParsed?.entries.find(([entryName]) => entryName === name);
+  if (foundPrimary) return { ok: true, value: foundPrimary[1], sourcePath: primary.info.path };
 
-/** Whether a decision, exact or inherited, trusts the project; one that cannot be read does not. */
-function projectTrustedByDecision(cwd: string, agentDir: string): boolean {
-  try {
-    return getProjectTrustStatus(cwd, agentDir).decision === true;
-  } catch {
-    return false;
+  const alt = scope === "global" || !project
+    ? readGlobalFile(options.agentDir, ".mcp.json")
+    : readProjectFile(project.cwd, project.allowedRoots, ".mcp.json");
+  if (alt.info.exists || alt.info.problems.length > 0) {
+    const altParsed = alt.text === undefined ? undefined : parseConfigText(alt.info, alt.text);
+    const foundAlt = altParsed?.entries.find(([entryName]) => entryName === name);
+    if (foundAlt) return { ok: true, value: foundAlt[1], sourcePath: alt.info.path, readOnly: true };
   }
-}
-
-export interface ProjectMcpServers {
-  file: McpConfigFileInfo;
-  servers: McpServerInfo[];
-}
-
-/**
- * What a project's `.pi/mcp.json` declares, for the trust dialog: read as
- * `GET /api/mcp` reads it, from the file only and whether or not the project
- * is trusted. The global file is read too, only to tell which project entries
- * replace a global one of their name.
- */
-export async function readProjectMcpServers(options: {
-  agentDir: string;
-  cwd: string;
-  allowedRoots: Set<string>;
-}): Promise<ProjectMcpServers> {
-  const internals = await loadPiSdkInternals();
-  const { files, servers } = readMcpServerConfigs({
-    agentDir: options.agentDir,
-    project: { cwd: options.cwd, allowedRoots: options.allowedRoots },
-    internals: internals.ok ? internals : undefined,
-    projectUntrusted: !projectTrustedByDecision(options.cwd, options.agentDir),
-  });
-  const file = files.find((info) => info.scope === "project");
-  if (!file) throw new Error("the project file was not read");
-  return { file, servers: servers.filter((server) => server.scope === "project") };
+  return { ok: false, reason: "server-missing", error: `${primary.info.path} does not define MCP server "${name}"`, path: primary.info.path };
 }
 
 // ---------------------------------------------------------------------------
 // GET /api/mcp
 // ---------------------------------------------------------------------------
-
-function mcpAvailability(
-  environment: NodeJS.ProcessEnv,
-  internals: Awaited<ReturnType<typeof loadPiSdkInternals>>,
-  mcpSwitch: BuiltinExtensionSwitch | undefined,
-): McpAvailability {
-  if (isMcpDisabledByOperator(environment)) {
-    return { available: false, reason: "operator-disabled", error: `${MCP_DISABLE_VARIABLE} is set` };
-  }
-  if (!internals.ok) {
-    return {
-      available: false,
-      reason: "internals-unavailable",
-      error: "Omp Web cannot load the SDK's MCP modules",
-      detail: internals.reason,
-    };
-  }
-  if (mcpSwitch && !mcpSwitch.enabled) {
-    return {
-      available: false,
-      reason: "builtin-disabled",
-      error: "the extensions setting turns builtin:mcp off",
-      ...(mcpSwitch.settingsPath ? { settingsPath: mcpSwitch.settingsPath } : {}),
-    };
-  }
-  return { available: true };
-}
-
-/**
- * Code mode as a session would get it: the global preference, mode and inline
- * budget, the sandbox self-test and `-builtin:codemode` (both as the project's
- * sessions see it and as the global settings alone say), and, given
- * `trustedCwd`, the project settings that decide any of them there whatever
- * the global value.
- */
-async function codemodeInfo(
-  agentDir: string,
-  codemodeSwitch: BuiltinExtensionSwitch | undefined,
-  trustedCwd: string | undefined,
-): Promise<McpCodemodeInfo> {
-  const peek = await peekCodemodeSandbox();
-  const sandbox: CodemodeSandboxStatus = !peek.checked
-    ? { state: "not-checked" }
-    : peek.available
-      ? { state: "available" }
-      : { state: "unavailable", error: peek.reason };
-  const info: McpCodemodeInfo = { sandbox, builtinDisabled: codemodeSwitch?.enabled === false };
-  if (codemodeSwitch?.settingsPath) info.builtinSettingsPath = codemodeSwitch.settingsPath;
-  // What the global `extensions` alone say, which is what Always on, a global setting, depends on.
-  const globalSwitch = codemodeSwitch?.global ?? codemodeSwitch;
-  if (globalSwitch?.enabled === false) {
-    info.globalBuiltinSettingsPath = globalSwitch.settingsPath ?? getGlobalSettingsPath(agentDir);
-  }
-  try {
-    info.preference = await readCodemodePreference(getGlobalSettingsPath(agentDir));
-  } catch (error) {
-    info.preferenceError = errorMessage(error);
-  }
-  const projectOverride = trustedCwd === undefined ? undefined : readProjectCodemodeOverride(trustedCwd);
-  if (projectOverride) info.projectOverride = projectOverride;
-  // Read on its own: a malformed defaultTools leaves the codemode object readable, and the other way round.
-  try {
-    const settingsPath = getGlobalSettingsPath(agentDir);
-    const { mode, inlineBudget } = await readCodemodeSettings(settingsPath);
-    info.mode = { ...mode, settingsPath };
-    const projectMode = trustedCwd === undefined ? undefined : readProjectCodemodeMode(trustedCwd);
-    if (projectMode) info.mode.projectOverride = projectMode;
-    info.inlineBudget = { ...inlineBudget, settingsPath, default: CODEMODE_INLINE_BUDGET_DEFAULT, max: CODEMODE_INLINE_BUDGET_MAX };
-    const projectBudget = trustedCwd === undefined ? undefined : readProjectCodemodeInlineBudget(trustedCwd);
-    if (projectBudget) info.inlineBudget.projectOverride = projectBudget;
-  } catch (error) {
-    info.modeError = errorMessage(error);
-    info.inlineBudgetError = info.modeError;
-  }
-  return info;
-}
-
-function withHostInactive(cwd: string | undefined): Pick<McpResponse, "hostInactive"> {
-  const hostInactive = readMcpHostInactive(cwd);
-  return hostInactive ? { hostInactive } : {};
-}
 
 export interface McpOverviewOptions {
   agentDir: string;
@@ -848,96 +753,28 @@ export interface McpOverviewOptions {
 }
 
 /**
- * Everything Settings › MCP shows, from files and process state only: whether
- * MCP and Code mode can run, the servers of both files with the last known
- * status of each (`lib/mcp-status.ts`, for the entry as the file holds it
- * now, from a test or an open session), an open session whose `/mcp` is
- * another extension's, and the project's trust, read fresh. A project that is
- * not trusted is listed too, with the command each entry would run, which is
- * the point: it can be checked before anyone trusts it.
+ * Everything Settings › MCP shows, from files and process state only.
  */
 export async function readMcpOverview(options: McpOverviewOptions): Promise<McpResponse> {
-  const { agentDir, project, environment = process.env } = options;
+  const { agentDir, project } = options;
   const internals = await loadPiSdkInternals();
-  // omp loads one global mcp.json and has no project file, no Code mode and no
-  // builtin switches: the panel lists that file alone, with none of pi's
-  // tool-exposure parts (docs/agents/mcp-settings.md, "omp runtime"). The
-  // operator's PI_WEB_DISABLE_MCP does not count either, since omp sessions
-  // connect MCP themselves whatever this process says.
-  if (ompRuntimeEnabled(environment)) {
-    const { files, servers } = readMcpServerConfigs({
-      agentDir,
-      project: undefined,
-      internals: internals.ok ? internals : undefined,
-    });
-    const listedFiles = files.filter((file) => !file.problems.some((item) => item.reason !== "auto-enable-codemode-invalid"));
-    return {
-      mcp: internals.ok
-        ? { available: true }
-        : {
-          available: false,
-          reason: "internals-unavailable",
-          error: "Omp Web cannot load the SDK's MCP modules",
-          detail: internals.reason,
-        },
-      files,
-      servers: withMcpStatuses(servers, listedFiles),
-    };
-  }
-  let projectInfo: McpProjectInfo | undefined;
-  if (project) {
-    projectInfo = { cwd: project.cwd };
-    try {
-      projectInfo.trust = getProjectTrustStatus(project.cwd, agentDir);
-    } catch (error) {
-      projectInfo.trustError = errorMessage(error);
-    }
-    const trust = projectInfo.trust;
-    // A fresh folder: adding a project server trusts it in the same step, unless that would trust too
-    // much, or a link to nothing where the SDK looks would need trust later. The same checks, in the
-    // same order, as trustFreshFolderAndWrite(), so the pane never offers a step the route refuses.
-    if (trust && !trust.requiresTrust && trust.decision === null && trust.decisionError === undefined) {
-      const breadth = freshFolderTrustBreadth(project.cwd, { agentDir, knownFolders: project.allowedRoots });
-      projectInfo.trustFolder = breadth
-        ? { allowed: false, reason: "trust-too-broad", breadth }
-        : hasTrustRelevantEntries(project.cwd)
-          ? { allowed: false, reason: "folder-not-fresh" }
-          : { allowed: true };
-    }
-  }
-  // Whether sessions load the project's settings, as `projectTrustReloadOptions()` decides when one
-  // starts: a folder that requires trust only with a decision that trusts it, never while trust.json
-  // cannot be read; one that requires none has no `.pi/settings.json`, which alone requires trust.
-  const projectSettingsLoad = projectInfo?.trust?.trusted === true;
-  let switches: Record<BuiltinExtensionName, BuiltinExtensionSwitch> | undefined;
-  try {
-    switches = await readBuiltinExtensionSwitches({
-      agentDir,
-      cwd: project?.cwd,
-      projectTrusted: projectSettingsLoad,
-    });
-  } catch (error) {
-    // A settings file that cannot be read leaves the built-ins as the session would find them: on.
-    console.warn(`[pi-web] cannot read the extensions settings for Settings › MCP: ${errorMessage(error)}`);
-  }
   const { files, servers } = readMcpServerConfigs({
     agentDir,
     project,
     internals: internals.ok ? internals : undefined,
-    // The panel's rule for a project's servers being read (`trust.decision === true`).
-    projectUntrusted: projectInfo?.trust?.decision !== true,
   });
-  // A file whose servers are all listed: statuses of names it no longer defines can go.
   const listedFiles = files.filter((file) => !file.problems.some((item) => item.reason !== "auto-enable-codemode-invalid"));
   return {
-    mcp: mcpAvailability(environment, internals, switches?.mcp),
-    codemode: await codemodeInfo(agentDir, switches?.codemode, project && projectSettingsLoad ? project.cwd : undefined),
+    mcp: internals.ok
+      ? { available: true }
+      : {
+        available: false,
+        reason: "internals-unavailable",
+        error: "Omp Web cannot load the SDK's MCP modules",
+        detail: internals.reason,
+      },
     files,
     servers: withMcpStatuses(servers, listedFiles),
-    ...(switches?.["tool-search"].enabled === false
-      ? { toolSearchDisabled: switches["tool-search"].settingsPath ? { settingsPath: switches["tool-search"].settingsPath } : {} }
-      : {}),
-    ...(projectInfo ? { project: projectInfo } : {}),
-    ...withHostInactive(project?.cwd),
+    ...(project ? { project: { cwd: project.cwd } } : {}),
   };
 }

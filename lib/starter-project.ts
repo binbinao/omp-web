@@ -3,14 +3,14 @@ import { runtimeHome } from "./runtime-home";
 import path from "path";
 import { DEFAULT_CWD_PARENT, STARTER_DIR } from "./default-cwd-name";
 
-// The no-project page's "Starter project": an ordinary folder, ~/pi-cwd/starter,
-// with a few files to try pi on. Nothing else in Pi Web knows about it: the
-// guide is its AGENTS.md, which pi reads in this folder only, so `pi` run there
+// The no-project page's "Starter project": an ordinary folder, ~/omp-cwd/starter,
+// with a few files to try omp on. Nothing else in Omp Web knows about it: the
+// guide is its AGENTS.md, which omp reads in this folder only, so `omp` run there
 // in a terminal guides the same way.
 
 const AGENTS_MD = `# Starter project
 
-This folder is a sandbox for someone trying pi for the first time. They may not be a programmer.
+This folder is a sandbox for someone trying omp for the first time. They may not be a programmer.
 
 ## When the user greets you, says "start", or asks what you can do
 

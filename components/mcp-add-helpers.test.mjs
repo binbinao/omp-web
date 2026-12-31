@@ -11,7 +11,6 @@ const {
   MCP_IMPORT_SOURCE_KEYS,
   mcpAddAnalysis,
   mcpAddDraftWithPaste,
-  mcpAddOffersRawPi,
   mcpAddPreview,
   mcpAddProjectMode,
   mcpAddRequest,
@@ -63,11 +62,9 @@ const SAMPLES = {
   "cli-option-wrong-transport": [{ cli: "claude", option: "--env", transport: "http" }],
   "cli-invalid-pair": [{ cli: "pi", option: "--env", value: "NOPE" }],
   "cli-not-a-server": [{ cli: "pi", command: "mcp remove" }],
-  "pi-help": [{}],
   "field-required": [{ field: "env.TOKEN" }],
   "field-invalid-option": [{ field: "input.region" }],
   "field-reference-invalid": [{ field: "env.TOKEN", problem: "name" }, { field: "args.1", problem: "target" }, { field: "env.TOKEN", problem: "missing" }],
-  "sse-transport": [{ server: "old", url: "https://x/sse" }, { url: "https://x/sse", suggestedUrl: "https://x/mcp" }, {}],
   "websocket-transport": [{ server: "ws", url: "wss://x" }, {}],
   "unsupported-transport": [{ server: "x", type: "grpc" }, { type: "grpc" }],
   "ambiguous-command-and-url": [{ server: "x" }, {}],
@@ -110,7 +107,6 @@ const SAMPLES = {
   "cli-option-as-arg": [{ cli: "claude", option: "--verbose" }],
   "cli-extra-arguments": [{ cli: "claude", arguments: "--x y" }],
   "mcp-remote-bridge": [{ url: "https://x/mcp" }],
-  "looks-like-pi-config": [{}],
   "workspace-folder-relative": [{ field: "cwd", from: "${workspaceFolder}" }],
   "home-variable-translated": [{ field: "env.A", from: "${userHome}", to: "${HOME}" }],
   "name-taken": [{ name: "docs", suggestedName: "docs-2" }],
@@ -133,7 +129,7 @@ const SAMPLES = {
 
 test("every importer note has words in every locale, each variant included, with nothing left to fill in", () => {
   assert.deepEqual(Object.keys(SAMPLES).sort(), [...MCP_IMPORT_NOTE_CODES].sort(), "one sample per note code");
-  assert.equal(MCP_IMPORT_NOTE_CODES.length, 84);
+  assert.equal(MCP_IMPORT_NOTE_CODES.length, 81);
   for (const locale of getSupportedLocales()) {
     const translate = translator(locale);
     for (const [code, samples] of Object.entries(SAMPLES)) {
@@ -171,7 +167,7 @@ test("a note names the server it is about, a field by its label, and the validat
   assert.equal(mcpImportNoteText({ code: "field-required", params: { field: "input.pat" } }, t, fields), "Fill in GitHub PAT.");
   assert.equal(
     mcpImportNoteText({ code: "invalid-config", params: { server: "x", problem: "args", index: 2 } }, t),
-    "x: pi would refuse it: args[2] is not text.",
+    "x: Invalid configuration: args[2] is not text.",
   );
   assert.equal(
     mcpImportNoteText({ code: "cli-option-wrong-transport", params: { cli: "claude", option: "--env", transport: "http" } }, t),
@@ -183,8 +179,8 @@ test("a note names the server it is about, a field by its label, and the validat
 
 // ---------------------------------------------------------------------------
 
-const globalFile = { scope: "global", path: "/Users/me/.pi/agent/mcp.json", exists: true, problems: [] };
-const projectFile = { scope: "project", path: "/Users/me/repo/.pi/mcp.json", exists: false, problems: [] };
+const globalFile = { scope: "global", path: "/Users/me/.omp/agent/mcp.json", exists: true, problems: [] };
+const projectFile = { scope: "project", path: "/Users/me/repo/.omp/mcp.json", exists: false, problems: [] };
 const fresh = { requiresTrust: false, trusted: true, decision: null, inherited: false };
 
 function overview({ trust = fresh, trustFolder = { allowed: true }, servers = [], mcp = { available: true }, files } = {}) {
@@ -200,46 +196,31 @@ function overview({ trust = fresh, trustFolder = { allowed: true }, servers = []
 const draft = (overrides) => ({ ...EMPTY_MCP_ADD_DRAFT, ...overrides });
 const analyse = (overrides, data = overview(), cwd = "/Users/me/repo") => mcpAddAnalysis(draft(overrides), data, cwd);
 
-test("a project server is written where a decision trusts the folder, trusted with it when fresh, or not at all", () => {
+test("a project server is written whenever the project is listed, without trust checks", () => {
   const cwd = "/Users/me/repo";
-  assert.deepEqual(mcpAddProjectMode(overview(), cwd), { kind: "trust-and-write", folder: cwd });
-  assert.deepEqual(mcpAddProjectMode(overview({ trust: { ...fresh, decision: true, decisionPath: "/Users/me", inherited: true }, trustFolder: null }), cwd), { kind: "write" });
-  assert.deepEqual(mcpAddProjectMode(overview({ trust: { requiresTrust: true, trusted: true, decision: true, decisionPath: cwd, inherited: false }, trustFolder: null }), cwd), { kind: "write" });
+  assert.deepEqual(mcpAddProjectMode(overview(), cwd), { kind: "write" });
+  assert.deepEqual(mcpAddProjectMode({ ...overview(), project: { cwd } }, cwd), { kind: "write" });
   const block = (data, at = cwd) => mcpAddProjectMode(data, at).block;
   assert.deepEqual(block(overview(), null), { kind: "no-project" });
   assert.deepEqual(block({ ...overview(), project: undefined }), { kind: "project-not-listed" });
-  assert.deepEqual(block(overview({ trust: { requiresTrust: true, trusted: false, decision: null, inherited: false }, trustFolder: null })), { kind: "project-untrusted", trustable: true });
-  assert.deepEqual(block(overview({ trust: { ...fresh, decision: false, decisionPath: "/Users", inherited: true }, trustFolder: null })), { kind: "untrusted-decision" });
-  assert.deepEqual(block(overview({ trust: { ...fresh, decisionError: "locked" }, trustFolder: null })), { kind: "trust-unreadable" });
-  assert.deepEqual(block({ ...overview(), project: { cwd } }), { kind: "trust-unreadable" });
-  const breadth = { kind: "contains-folder", path: "/Users/me/repo/app" };
-  assert.deepEqual(block(overview({ trustFolder: { allowed: false, reason: "trust-too-broad", breadth } })), { kind: "trust-too-broad", breadth });
-  assert.deepEqual(block(overview({ trustFolder: { allowed: false, reason: "folder-not-fresh" } })), { kind: "folder-not-fresh" });
 });
 
-test("the analysis previews the paste, and Add trusts a fresh folder only for a project server", () => {
+test("the analysis previews the paste and builds add requests without rawPi or trustFolder", () => {
   const global = analyse({ text: "npx -y @scope/lint-mcp" });
   assert.equal(global.scope, "global");
   assert.equal(global.name, "lint");
   assert.equal(global.submitBlock, undefined);
-  assert.equal(global.trustFolder, false);
   assert.deepEqual(mcpAddRequest(draft({ text: "npx -y @scope/lint-mcp" }), global), {
-    action: "add", text: "npx -y @scope/lint-mcp", values: {}, server: 0, name: "lint", scope: "global", rawPi: false,
+    action: "add", text: "npx -y @scope/lint-mcp", values: {}, server: 0, name: "lint", scope: "global",
   });
   const project = analyse({ text: "npx -y @scope/lint-mcp", scope: "project" });
-  assert.equal(project.trustFolder, true);
-  assert.equal(mcpAddRequest(draft({ text: "npx -y @scope/lint-mcp", scope: "project" }), project).trustFolder, true);
+  assert.equal(mcpAddRequest(draft({ text: "npx -y @scope/lint-mcp", scope: "project" }), project).scope, "project");
   assert.deepEqual(mcpAddRequest(draft({ text: "x" }), project, ["GH_TOKEN"]).confirmHostEnv, ["GH_TOKEN"]);
-  // The paste's own scope hint picks a project a decision already trusts, and global anywhere else:
-  // pasted text never preselects trusting a fresh folder.
-  const trustedRepo = overview({ trust: { requiresTrust: true, trusted: true, decision: true, decisionPath: "/Users/me/repo", inherited: false }, trustFolder: null });
-  assert.equal(analyse({ text: "pi mcp add -l lint -- npx lint-mcp" }, trustedRepo).scope, "project");
-  const fromReadme = analyse({ text: "pi mcp add -l lint -- npx lint-mcp" });
-  assert.equal(fromReadme.scope, "global", "a fresh folder");
-  assert.equal(fromReadme.trustFolder, false);
-  assert.equal(analyse({ text: "pi mcp add -l lint -- npx lint-mcp" }, overview(), null).scope, "global");
-  const secret = analyse({ text: "pi mcp add -l gh --env GITHUB_TOKEN=ghp_0123456789abcdefghijklmnopqrstuvwxyz01 -- npx gh-mcp" }, trustedRepo);
-  assert.equal(secret.scope, "global", "nor where its literal secret keeps it out of the project");
+  // A paste with a project scope hint picks project when the project is listed, and global without one.
+  assert.equal(analyse({ text: "claude mcp add --scope project lint -- npx lint-mcp" }).scope, "project");
+  assert.equal(analyse({ text: "claude mcp add --scope project lint -- npx lint-mcp" }, overview(), null).scope, "global");
+  const secret = analyse({ text: "claude mcp add --scope project -e GITHUB_TOKEN=ghp_0123456789abcdefghijklmnopqrstuvwxyz01 gh -- npx gh-mcp" });
+  assert.equal(secret.scope, "global", "a literal secret keeps it out of the project");
   assert.deepEqual(secret.projectBlock, { kind: "secret", fields: ["env.GITHUB_TOKEN"], fixed: false });
   assert.equal(secret.submitBlock, undefined);
 });
@@ -325,7 +306,6 @@ test("a literal secret in the paste can be read from a variable instead, which o
   assert.equal(stored.fill.config.headers.Authorization, "Bearer ${API_TOKEN}");
   const body = mcpAddRequest(draft({ text, scope: "project", secretReferences: { "headers.Authorization": "API_TOKEN" } }), stored);
   assert.deepEqual(body.secretReferences, { "headers.Authorization": "API_TOKEN" });
-  assert.equal(body.trustFolder, true);
   // A secret where pi reads no variable keeps it global, and the reason says why.
   const inUrl = analyse({ text: "https://api.example.com/mcp?api_key=abcdef0123456789abcdef01" });
   assert.deepEqual(inUrl.pasteSecrets, []);
@@ -432,11 +412,11 @@ test("a paste replaced by another server's drops what was typed for the first; a
 test("Add waits, with a reason, for a free valid name, the values, and a scope it may write", () => {
   const taken = analyse({ text: "https://mcp.example.com/mcp", name: "docs" }, overview({ servers: [{ name: "docs", scope: "global" }] }));
   assert.deepEqual(taken.submitBlock, { kind: "name-taken", name: "docs", suggestedName: "docs-2", path: globalFile.path });
-  assert.deepEqual(analyse({ text: "https://mcp.example.com/mcp", name: "a b" }).submitBlock, { kind: "name-invalid" });
+  assert.deepEqual(analyse({ text: "https://mcp.example.com/mcp", name: "a!b" }).submitBlock, { kind: "name-invalid" });
   const text = JSON.stringify({ servers: { gh: { type: "http", url: "https://api.example.com/mcp", headers: { Authorization: "Bearer ${input:pat}" } } }, inputs: [{ id: "pat", type: "promptString", password: true, description: "GitHub PAT" }] });
   assert.deepEqual(analyse({ text }).submitBlock, { kind: "fields", fields: ["pat"] });
   assert.deepEqual(analyse({ text: "nothing to see | here" }).submitBlock, { kind: "nothing" });
-  const password = analyse({ text: JSON.stringify({ mcpServers: { pw: { url: "https://pw/mcp", headers: { A: "${PI_WEB_PASSWORD}" } } } }), rawPi: true });
+  const password = analyse({ text: JSON.stringify({ mcpServers: { pw: { url: "https://pw/mcp", headers: { A: "${PI_WEB_PASSWORD}" } } } }) });
   assert.deepEqual(password.submitBlock, { kind: "web-password" });
   const broken = analyse({ text: "npx x" }, overview({ files: [{ ...globalFile, problems: [{ reason: "unparsable", error: "x" }] }, projectFile] }));
   assert.deepEqual(broken.submitBlock, { kind: "scope", block: { kind: "file-problem", path: globalFile.path, reason: "unparsable" } });
@@ -454,7 +434,7 @@ test("a config pi's validator refuses once the values are filled in blocks Add, 
   assert.equal(blocked.submitBlock?.kind, "config-invalid");
   assert.equal(blocked.submitBlock.note.code, "invalid-config");
   assert.equal(blocked.submitBlock.note.params.url, blocked.preview.target, "the URL as the preview shows it");
-  assert.equal(mcpImportNoteText(blocked.submitBlock.note, t), "pi would refuse it: https://my server/mcp is not an http or https URL.");
+  assert.equal(mcpImportNoteText(blocked.submitBlock.note, t), "Invalid configuration: https://my server/mcp is not an http or https URL.");
   // A value that makes a valid URL does not.
   assert.equal(analyse({ text, values: { [field.id]: "mcp.example.com" } }).submitBlock, undefined);
 
@@ -508,27 +488,11 @@ test("whoever wrote an install link cannot choose what its preview hides before 
   assert.equal(mcpAddPreview(keyed, {}, fillMcpImportFields(keyed, {})).target, "https://mcp.example.com/mcp?api_key=sk-0123456789abcdef0123", "the pasted text is on the page already");
 });
 
-test("the pi-config toggle is offered only where the importer reads the paste differently with it", () => {
-  assert.equal(mcpAddOffersRawPi("npx x"), false);
-  assert.equal(mcpAddOffersRawPi("pi mcp add gh --url https://x.example.com/mcp"), false, "pi mcp add is pi syntax already");
-  assert.equal(mcpAddOffersRawPi("{ \"mcpServers\": {"), false, "nothing to read either way");
-  // VS Code, Zed, opencode and registry JSON are always other clients' syntax.
-  for (const other of [
-    { servers: { gh: { type: "http", url: "https://x.example.com/mcp", headers: { A: "!echo hi" } } } },
-    { context_servers: { gh: { command: "npx", args: ["gh"], env: { A: "!echo hi" } } } },
-    { mcp: { gh: { type: "remote", url: "https://x.example.com/mcp" } } },
-  ]) {
-    const text = JSON.stringify(other);
-    assert.equal(parseMcpImport(text).ok, true, text);
-    assert.equal(mcpAddOffersRawPi(text), false, text);
-  }
+test("env fields take variables while args do not", () => {
   const json = JSON.stringify({ mcpServers: { x: { command: "npx", args: ["--key", "YOUR_KEY"], env: { TOKEN: "YOUR_TOKEN" } } } });
-  const parsed = parseMcpImport(json);
-  assert.equal(mcpAddOffersRawPi(json), true);
-  assert.equal(mcpAddOffersRawPi(JSON.stringify({ command: "npx", env: { A: "!x" } })), true, "one server's JSON");
-  const fields = parsed.servers[0].fields;
+  const fields = parseMcpImport(json).servers[0].fields;
   assert.equal(mcpFieldTakesVariable(fields.find((field) => field.targets[0].path[0] === "env")), true);
-  assert.equal(mcpFieldTakesVariable(fields.find((field) => field.targets[0].path[0] === "args")), false, "pi substitutes nothing in args");
+  assert.equal(mcpFieldTakesVariable(fields.find((field) => field.targets[0].path[0] === "args")), false);
 });
 
 test("the helpers and the pane only use words from the locale files", () => {

@@ -16,13 +16,12 @@
 import { readdirSync, readFileSync, unlinkSync } from "fs";
 import { dirname, join } from "path";
 import { writeSessionFileAtomicSync } from "./atomic-file";
-import { abortSubagent, getRpcSession, getRpcSessionInfos, getRunningRpcSessionIds } from "./rpc-manager";
+import { getRpcSession, getRunningRpcSessionIds } from "./rpc-manager";
 import {
   invalidateSessionListCache,
   invalidateSessionManagerCache,
   invalidateSessionPathCache,
   listAllSessions,
-  mergeSessionLists,
   readSessionHead,
   readSessionHeader,
   resolveSessionPath,
@@ -105,11 +104,8 @@ export async function deleteSessions(
 
   const targetPathKeys = new Set([...targets.values()].map((path) => sessionPathKey(path)));
   const targetDirs = new Set([...targets.values()].map((path) => dirname(path)));
-  // Deleting a session also deletes every persisted or live subagent below it.
-  const sessions = mergeSessionLists(
-    await listAllSessions({ force: true }),
-    getRpcSessionInfos({ includeTransient: true }),
-  );
+  // Deleting a session also deletes every persisted subagent below it.
+  const sessions = await listAllSessions({ force: true });
   const childrenByParent = new Map<string, string[]>();
   for (const session of sessions) {
     if (session.relation?.kind === "subagent" || session.relation?.kind === "side") {
@@ -259,7 +255,6 @@ export async function deleteSessions(
   }
 
   for (const deletedId of deletedSessionIds) {
-    try { await abortSubagent(deletedId); } catch { /* ordinary session, idle or completed */ }
     await getRpcSession(deletedId)?.shutdown();
   }
   for (const [deletedId, deletedPath] of deletedPaths) {

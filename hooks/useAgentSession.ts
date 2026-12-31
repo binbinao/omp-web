@@ -1,7 +1,6 @@
 "use client";
 
 import type { AgentWireEvent } from "@/lib/agent-events";
-import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import { useExtensionUi, type ExtensionUiDialogRequest } from "./useExtensionUi";
 import { useNoticeQueue } from "./useNoticeQueue";
 import { useSessionEventStream, type EventStreamGraceCheck } from "./useSessionEventStream";
@@ -21,9 +20,7 @@ import type {
 } from "@/lib/types";
 import { normalizeToolCalls } from "@/lib/normalize";
 import { AgentCommandError, agentStatusUrl, EXTENSION_REPORTED_CODE, isPromptRejectedError, sendAgentCommand } from "@/lib/agent-client";
-import { createSideChat, SIDE_REFUSAL_MESSAGES } from "@/lib/side-chat-client";
 import { missingCwdFromBody } from "@/lib/missing-cwd";
-import { forkFailureMessage } from "@/lib/sidebar-actions";
 import {
   deleteSessionViewSnapshot,
   getSessionViewSnapshot,
@@ -33,10 +30,8 @@ import {
 import { sessionViewReadUrl, snapshotOfSessionRead } from "@/lib/session-view-prefetch";
 import { fromLoadedStart, VISIBLE_PAGE_SIZE } from "@/lib/chat-lazy-load";
 import type { EntryLabels } from "@/lib/entry-labels";
-import { clearDraft, getDraft, holdStoredDraft, parkedNewSessionDraftKey, rekeyDraft, restoreDraftSubmission, setDraft, type ChatDraft } from "@/lib/draft-store";
-import { getPreferredToolPreset, setPreferredToolPreset } from "@/lib/tool-preset-preference";
-import { workspaceKeyOf } from "@/lib/workspace-memory";
-import { CONFIGURED_TOOL_PRESET, getPresetFromToolNames, getToolNamesForPreset, type ToolEntry, type ToolPreset } from "@/lib/tool-presets";
+import { clearDraft, getDraft, holdStoredDraft, parkedNewSessionDraftKey, rekeyDraft, restoreDraftSubmission } from "@/lib/draft-store";
+import type { ToolEntry } from "@/lib/tool-presets";
 import type { SessionStatsInfo } from "@/lib/pi-types";
 import { mergeSessionStats, type SessionFileStats } from "@/lib/session-stats";
 import { formatSessionSummary } from "@/lib/session-stats-format";
@@ -211,9 +206,6 @@ export interface UseAgentSessionOptions {
   onSessionCreated?: (session: SessionInfo, sourceDraftKey: string) => void;
   /** A fork to open. `session` is its row when it may belong to another project (a fork into another folder). */
   onSessionForked?: (newSessionId: string, session?: SessionInfo) => void;
-  /** `/side`: a side chat was forked from this session; open its tab. The
-   *  prompt argument, if any, seeds the new chat's composer. */
-  onSideSession?: (session: SessionInfo, prompt: string | null) => void;
   modelsRefreshKey?: number;
   chatInputRef?: React.RefObject<ChatInputHandle | null>;
   onBranchDataChange?: (tree: SessionTreeNode[], activeLeafId: string | null, onLeafChange: (leafId: string | null) => void, locked: boolean, labels: EntryLabels | undefined) => void;
@@ -226,8 +218,7 @@ export interface UseAgentSessionOptions {
   onSessionStatsPanelOpen?: () => void;
   /** Opens Settings on a section; a bare `/mcp` the built-in MCP extension owns opens Settings › MCP. */
   onOpenSettings?: (section: SettingsSection) => void;
-  setToolPreset?: (preset: ToolPreset) => void;
-  /** The project a tool preset pick is remembered for (`workspaceKeyOf`); may still be the raw cwd for the first renders. */
+  /** Kept for compatibility with callers passing the workspace key. */
   projectKey?: string | null;
   /** A prompt was sent: the transcript anchors its message (useTranscriptScroll's `anchorPrompt`). */
   onPromptSent?: () => void;
@@ -241,7 +232,6 @@ export interface UseAgentSessionOptions {
   onNewSessionChoicesChange?: (choices: NewSessionChoices) => void;
   /** The page's translator, for the notices the hook writes itself. */
   t: Translate;
-  runtime?: AgentRuntimeKind;
 }
 
 // Session id -> user entry being edited. ChatWindow remounts per session, so a
@@ -355,9 +345,9 @@ type SessionLoad =
 
 export function useAgentSession(opts: UseAgentSessionOptions) {
   const {
-    session, newSessionCwd, newSessionDraftKey, onAgentEnd, onSessionEnded, onToolEnd, onAttentionNeeded, onSessionCreated, onSessionForked, onSideSession,
+    session, newSessionCwd, newSessionDraftKey, onAgentEnd, onSessionEnded, onToolEnd, onAttentionNeeded, onSessionCreated, onSessionForked,
     modelsRefreshKey, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsPanelOpen,
-    onOpenSettings, onDebugSnapshotReaderChange, onPromptSent, onStreamOutput, isReadingHistory, runtime = "pi",
+    onOpenSettings, onDebugSnapshotReaderChange, onPromptSent, onStreamOutput, isReadingHistory,
   } = opts;
 
   const isNew = session === null && newSessionCwd !== null;
@@ -385,7 +375,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [agentRunning, setAgentRunning] = useState(false);
   const [bashRunning, setBashRunning] = useState(false);
   const [pendingBash, setPendingBash] = useState<PendingBash | null>(null);
-  const [toolPreset, setToolPreset] = useState<ToolPreset>(CONFIGURED_TOOL_PRESET);
   const [promptMissingCwd, setPromptMissingCwd] = useState<string | null>(null);
   const [retryInfo, setRetryInfo] = useState<{ attempt: number; maxAttempts: number; errorMessage?: string } | null>(null);
   const [contextUsage, setContextUsage] = useState<{ percent: number | null; contextWindow: number; tokens: number | null } | null>(null);
@@ -416,7 +405,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const {
     openExtensionUiCount, awaitsAnswer, extensionDialog, waitingExtensionDialogCount, waitingCustomUis, longLivedCustomUis,
     extensionStatuses, extensionWidgets, extensionFooter, extensionHeader, webCardWaits, webCardFallbacks, webCardsRevision,
-    handleExtensionUiRequest, removeExtensionDialog, extensionUiConnected, dropExtensionUiRequests, applyExtensionDisplays,
+    handleExtensionUiRequest, removeExtensionDialog, extensionUiConnected, applyExtensionDisplays,
     sendExtensionCustomInput, resizeExtensionCustomUi, resizeExtensionFooter, answerWebCard, messageWebCard, fallBackWebCard,
   } = useExtensionUi({ sessionIdRef, addNotice, onAttentionNeeded, chatInputRef: opts.chatInputRef });
   // The id commands go to, as state: a fresh composer's session has one before the page's
@@ -424,10 +413,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [commandSessionId, setCommandSessionId] = useState<string | null>(session?.id ?? null);
   const endedSessionRef = useRef<string | null>(null);
   const sessionPropIdRef = useRef<string | null>(session?.id ?? null);
-  // False while the session carries no tool selection of its own, so its loadout
-  // follows settings.json defaultTools and the picker must say so rather than
-  // labelling it with whichever preset the resolved tools happen to match.
-  const sessionToolsPinnedRef = useRef(false);
   const agentRunningRef = useRef(false);
   const sdkAgentActiveRef = useRef(false);
   const rpcPromptPendingRef = useRef(false);
@@ -480,7 +465,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     newSessionDefaultModel, savedDefaultThinkingLevel, currentModel, displayModel, displayThinkingLevel, modelSwitching,
     newSessionModelOverrideRef, thinkingLevelOverrideRef, modelPicksRef,
     setPendingModel, syncLiveModel, applySessionRead, applyNewSessionStartState,
-    loadModels, loadAllModels, handleModelChange, handleSetDefaultModel, handleThinkingLevelChange, handleSetDefaultThinkingLevel,
+    loadAllModels, handleModelChange, handleSetDefaultModel, handleThinkingLevelChange, handleSetDefaultThinkingLevel,
   } = useSessionModels({
     isNew,
     session,
@@ -573,34 +558,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     onReattached: (sid) => readAfterReattachRef.current(sid),
     onDebugSnapshotReaderChange,
   });
-
-  const setToolPresetState = opts.setToolPreset ?? setToolPreset;
-  const toolPresetRef = useRef<ToolPreset>(toolPreset);
-  toolPresetRef.current = toolPreset;
-  const existingSessionId = session?.id;
-
-  // The tool preset is remembered per project (#2204). A fresh composer's project can be known only
-  // after its first renders (a worktree's key is its cwd until the sidebar's listing answers): what
-  // was picked meanwhile is remembered for the real project too, else that project's pick is shown.
-  // An existing session shows the pick only until its own selection has loaded, so it reads it once.
-  const presetProjectKey = opts.projectKey ?? (session ? workspaceKeyOf(session) : newSessionCwd);
-  const presetProjectKeyRef = useRef(presetProjectKey);
-  const pickedToolPresetRef = useRef<ToolPreset | null>(null);
-  useLayoutEffect(() => {
-    presetProjectKeyRef.current = presetProjectKey;
-    if (!presetProjectKey) return;
-    if (pickedToolPresetRef.current) {
-      setPreferredToolPreset(presetProjectKey, pickedToolPresetRef.current);
-      return;
-    }
-    // A session started, or starting, has the preset the composer showed then.
-    if (!isNew || sessionIdRef.current || ensuringNewSessionRef.current) return;
-    setToolPresetState(getPreferredToolPreset(presetProjectKey));
-  }, [isNew, presetProjectKey, setToolPresetState]);
-  useLayoutEffect(() => {
-    if (!existingSessionId || newSessionPromotedRef.current || !presetProjectKeyRef.current) return;
-    setToolPresetState(getPreferredToolPreset(presetProjectKeyRef.current));
-  }, [existingSessionId, setToolPresetState]);
 
   const composerDraftKey = session?.id ?? newSessionDraftKey ?? undefined;
 
@@ -835,10 +792,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         setHasEarlierMessages(view.context.hasMore);
         setEarlierTurnCount(view.context.turnsBefore ?? 0);
       }
-      // Tool-preset state is independent of the view cache: it must be applied
-      // on every read, cached window or not (#700).
-      sessionToolsPinnedRef.current = d.toolNames !== undefined;
-      setToolPresetState(d.toolNames !== undefined ? getPresetFromToolNames(d.toolNames) : CONFIGURED_TOOL_PRESET);
       // Without the live state, the read's own reasoning level shows.
       applySessionRead(includeState ? null : d.context.thinkingLevel);
       setError(null);
@@ -897,7 +850,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (loadFlightsRef.current.get(flightKey) === flight) loadFlightsRef.current.delete(flightKey);
     });
     return flight;
-  }, [applyExtensionDisplays, applyLiveUsage, applySessionRead, closeEvents, maintainEventsConnected, readAgain, setToolPresetState, syncLiveModel]);
+  }, [applyExtensionDisplays, applyLiveUsage, applySessionRead, closeEvents, maintainEventsConnected, readAgain, syncLiveModel]);
   loadSessionRef.current = loadSession;
 
   const loadContext = useCallback(async (sid: string, leafId: string | null, before?: string | null, options?: { tail?: number; through?: string; signal?: AbortSignal }) => {
@@ -959,15 +912,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     try {
       const tools = await sendAgentCommand<ToolEntry[]>(sid, { type: "get_tools" });
       if (!tools || !sessionHookMountedRef.current || sessionIdRef.current !== sid) return null;
-      const { getPresetFromTools } = await import("@/lib/tool-presets");
-      setToolPresetState(sessionToolsPinnedRef.current ? getPresetFromTools(tools) : CONFIGURED_TOOL_PRESET);
       onSystemToolsChange?.(tools);
       return tools;
     } catch (e) {
       console.error("Failed to load tools:", e);
       return null;
     }
-  }, [onSystemToolsChange, setToolPresetState]);
+  }, [onSystemToolsChange]);
 
   const promoteNewSession = useCallback((messageCount = 0, firstMessage = "(no messages)") => {
     const sid = sessionIdRef.current;
@@ -1005,17 +956,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       const selectedModel = newSessionModelOverrideRef.current;
       const selectedThinkingLevel = thinkingLevelOverrideRef.current;
       if (selectedModel) setPendingModel(selectedModel);
-      // Undefined means the user never overrode the loadout: omit the field entirely
-      // so pi resolves settings.json defaultTools instead of being pinned to ours (#700).
-      const toolNames = getToolNamesForPreset(toolPreset);
-      sessionToolsPinnedRef.current = toolNames !== undefined;
       const res = await fetch("/api/agent/new", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           cwd: newSessionCwd,
           type: "ensure_session",
-          ...(toolNames !== undefined ? { toolNames } : {}),
           ...(selectedModel ? { provider: selectedModel.provider, modelId: selectedModel.modelId } : {}),
           ...(selectedThinkingLevel
             ? { thinkingLevel: selectedThinkingLevel }
@@ -1023,8 +969,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         }),
       });
       if (!res.ok) {
-        // The server's reason (a project folder that no longer exists, a model Chat only
-        // cannot load) beats a bare status.
+        // The server's reason (a project folder that no longer exists) beats a bare status.
         const body = await res.json().catch(() => null) as { error?: unknown } | null;
         const message = typeof body?.error === "string" ? body.error : `HTTP ${res.status}`;
         const cwdGone = missingCwdFromBody(body);
@@ -1048,7 +993,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     } finally {
       ensuringNewSessionRef.current = null;
     }
-  }, [applyNewSessionStartState, isNew, newSessionCwd, toolPreset, newSessionModelOverrideRef, setPendingModel, thinkingLevelOverrideRef]);
+  }, [applyNewSessionStartState, isNew, newSessionCwd, newSessionModelOverrideRef, setPendingModel, thinkingLevelOverrideRef]);
 
   // Opening the System or Tools panel may initialize an otherwise dormant
   // session. This is deliberately a non-prompt command: it creates no message
@@ -1070,14 +1015,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     slashCommandsRef.current = commands;
     setSlashCommands(commands);
   }, []);
-
-  // The session's tools changed (set_tools may have rebuilt it as Chat only): forget the
-  // list and the request under way, so the next reader asks the session as it is now.
-  const clearSlashCommands = useCallback(() => {
-    slashCommandsGenerationRef.current += 1;
-    slashCommandsLoadRef.current = null;
-    replaceSlashCommands([]);
-  }, [replaceSlashCommands]);
 
   // Null when get_commands failed, which an empty list (a Chat-only session's) must not be mistaken for.
   const requestSlashCommands = useCallback((): Promise<SlashCommandInfo[] | null> => {
@@ -2172,62 +2109,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
   }, [restoreRecalledPrompts]);
 
-  /** `draft` is what the new session's composer starts with: the forked message, as pi's /fork leaves it in the editor. */
-  const handleFork = useCallback(async (entryId: string, draft?: ChatDraft) => {
-    if (bashRunningRef.current) return;
-    const sid = sessionIdRef.current;
-    if (!sid) return;
-    setForkingEntryId(entryId);
-    try {
-      const result = await sendAgentCommand<{ cancelled?: boolean; newSessionId?: string }>(sid, {
-        type: "fork",
-        entryId,
-      });
-      const { cancelled, newSessionId } = result ?? {};
-      if (!cancelled && newSessionId) {
-        if (draft) setDraft(newSessionId, draft);
-        onSessionForked?.(newSessionId);
-      }
-    } catch (e) {
-      console.error("Fork failed:", e);
-      addNotice({ type: "error", message: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setForkingEntryId(null);
-    }
-  }, [addNotice, onSessionForked]);
-
-  /**
-   * pi's Fork for a session whose folder is gone (pi 1.5.2): the whole session
-   * copied into `cwd`, a folder that exists (POST /api/sessions/[id]/fork
-   * `{ cwd }`), then opened. The draft goes along, as the refused prompt was
-   * given back to it. Resolves to an error to show, or null.
-   */
-  const forkIntoCwd = useCallback(async (cwd: string): Promise<string | null> => {
-    const sid = sessionIdRef.current;
-    if (!sid) return translate("sidebar.forkNotFound");
-    try {
-      const res = await fetch(`/api/sessions/${encodeURIComponent(sid)}/fork`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd }),
-      });
-      const data = await res.json().catch(() => ({})) as { sessionId?: string; session?: SessionInfo; code?: string; error?: string };
-      if (!res.ok || !data.sessionId || !data.session) {
-        const { key, params } = forkFailureMessage(data.code, data.error ?? `HTTP ${res.status}`);
-        return translate(key, params);
-      }
-      const input = opts.chatInputRef?.current;
-      if (input) input.rekeyDraft(sid, data.sessionId);
-      else rekeyDraft(sid, data.sessionId);
-      onSessionForked?.(data.sessionId, data.session);
-      return null;
-    } catch (e) {
-      return translate("sidebar.forkFailed", { error: e instanceof Error ? e.message : String(e) });
-    }
-  }, [onSessionForked, opts.chatInputRef, translate]);
-  const canForkMissingCwd = runtime !== "omp" && Boolean(missingCwd) && !isNew && Boolean(session?.id)
-    && session?.relation?.kind !== "subagent" && session?.relation?.kind !== "side";
-
   const handleNavigate = useCallback(async (entryId: string): Promise<boolean> => {
     if (bashRunningRef.current) return false;
     const sid = sessionIdRef.current;
@@ -2302,28 +2183,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const dismissCompactError = useCallback(() => setCompactError(null), []);
 
 
-  /**
-   * Fork this session into a side chat and open its tab: `/side` and the selected-text
-   * popover. `prompt` is its first message, `name` what to call it instead of that
-   * message's first line. Answers the refusal to show, or null.
-   */
-  const startSideChat = useCallback(async (prompt: string | null, name?: string): Promise<string | null> => {
-    if (runtime === "omp") {
-      return translate("sidebar.forkFailed", { error: "Side chats are not available with the omp runtime" });
-    }
-    // The route refuses these too; a tab has nowhere to open another tab from.
-    const relationKind = opts.session?.relation?.kind;
-    if (relationKind === "side" || relationKind === "subagent") return translate(SIDE_REFUSAL_MESSAGES[relationKind]);
-    // Unlike the other built-ins, no ensureNewSession(): forking a session
-    // that does not exist yet has nothing to inherit.
-    const sourceId = sessionIdRef.current;
-    if (!sourceId) return translate("sideChat.error.noSession");
-    const result = await createSideChat(sourceId, translate, name);
-    if ("error" in result) return result.error;
-    onSideSession?.(result.session, prompt);
-    return null;
-  }, [onSideSession, opts.session?.relation?.kind, runtime, translate]);
-
   const handleBuiltinSlashCommand = useCallback(async (text: string): Promise<BuiltinSlashCommandResult> => {
     if (!text.startsWith("/")) return { handled: false };
     const match = text.match(/^\/([^\s]+)(?:\s+([\s\S]*))?$/);
@@ -2380,19 +2239,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           });
         }
 
-        case "reload": {
-          if (runtime === "omp") return complete({ handled: true, error: "omp reloads its own configuration" });
-          if (!sid) return complete({ handled: true, error: "No active session to reload" });
-          await sendAgentCommand(sid, { type: "reload" });
-          await Promise.all([
-            loadSession(sid, false, true),
-            loadTools(sid),
-            loadSlashCommands(),
-            loadModels(),
-          ]);
-          return complete({ handled: true, message: "Reloaded session resources" });
-        }
-
         case "name": {
           if (!sid) return complete({ handled: true, error: "No active session to name" });
           if (!args) return complete({ handled: true, error: "Usage: /name <name>" });
@@ -2437,43 +2283,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           return complete({ handled: true, message: "Copied last assistant message" });
         }
 
-        case "clone": {
-          if (runtime === "omp") return complete({ handled: true, error: "omp has no session clone; use fork" });
-          if (!sid) return complete({ handled: true, error: "No active session to clone" });
-          if (agentRunningRef.current || bashRunningRef.current) {
-            return complete({ handled: true, error: "Cannot clone while the session is running" });
-          }
-          const appended = appendedLeafRef.current;
-          const result = await sendAgentCommand<{ cancelled?: boolean; byExtension?: boolean; newSessionId?: string }>(sid, {
-            type: "clone",
-            leafId: appended?.base === activeLeafId && appended.lastEntryId === entryIdsRef.current.at(-1)
-              ? appended.leafId
-              : activeLeafId,
-          });
-          // A `session_before_fork` handler said no: as pi's /clone, nothing more is said
-          // (the handler tells why, if it wants to).
-          if (result?.cancelled && result.byExtension) return { handled: true };
-          if (result?.cancelled || !result?.newSessionId) {
-            return complete({ handled: true, error: "Cannot clone an empty or unsaved session" });
-          }
-          const completed = complete({ handled: true, message: "Cloned current session branch" });
-          onSessionForked?.(result.newSessionId);
-          return completed;
-        }
-
-        case "side": {
-          if (runtime === "omp") return complete({ handled: true, error: "Side chats are not available with the omp runtime" });
-          const error = await startSideChat(args || null);
-          return complete(error ? { handled: true, error } : { handled: true, action: "openSideChat" });
-        }
-
         default:
           return { handled: false };
       }
     } catch (e) {
       return complete({ handled: true, error: e instanceof Error ? e.message : String(e) });
     }
-  }, [activeLeafId, addNotice, ensureNewSession, handleCompact, isCompacting, loadModels, loadSession, loadSlashCommands, loadTools, promoteNewSession, onOpenSettings, onSessionForked, onSessionStatsPanelOpen, opts.chatInputRef, runtime, sessionStats, slashCommandsForMcp, startSideChat, translate]);
+  }, [addNotice, ensureNewSession, handleCompact, isCompacting, loadSession, promoteNewSession, onOpenSettings, onSessionStatsPanelOpen, opts.chatInputRef, sessionStats, slashCommandsForMcp, translate]);
 
   // Let AgentSession.prompt decide atomically whether to queue against the
   // current run or start a new turn if it settled while the request was in
@@ -2558,63 +2374,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       addNotice({ type: "error", message: "Failed to recall queued messages" });
     }
   }, [addNotice, restoreRecalledPrompts]);
-
-  const handleToolPresetChange = useCallback(async (preset: ToolPreset) => {
-    const previousPreset = toolPresetRef.current;
-    const previousPicked = pickedToolPresetRef.current;
-    const previousPinned = sessionToolsPinnedRef.current;
-    const toolNames = getToolNamesForPreset(preset);
-    pickedToolPresetRef.current = preset;
-    if (presetProjectKeyRef.current) setPreferredToolPreset(presetProjectKeyRef.current, preset);
-    setToolPresetState(preset);
-    const sid = sessionIdRef.current ?? await ensuringNewSessionRef.current;
-    if (!sid) {
-      sessionToolsPinnedRef.current = toolNames !== undefined;
-      return;
-    }
-    try {
-      // Omitting toolNames retracts the session's pin so it follows the configured
-      // defaults again; the server rebuilds the session to resolve them.
-      const result = await sendAgentCommand<{ sessionId?: string; recreated?: boolean }>(sid, {
-        type: "set_tools",
-        ...(toolNames !== undefined ? { toolNames } : {}),
-      });
-      sessionToolsPinnedRef.current = toolNames !== undefined;
-      const activeSessionId = result?.sessionId ?? sid;
-      if (activeSessionId !== sid || result?.recreated) {
-        cancelEventStreamGrace();
-        closeEvents("set_tools");
-        // The old wrapper cancels its pending extension UI only after its stream has
-        // closed, so those close events never arrive; drop the requests here instead
-        // of leaving them queued in front of the new wrapper's.
-        dropExtensionUiRequests();
-        sessionIdRef.current = activeSessionId;
-        if (result?.recreated && sessionPropIdRef.current === activeSessionId) {
-          maintainEventsConnected(activeSessionId);
-        }
-      }
-      clearSlashCommands();
-      applyExtensionDisplays({ extensionStatuses: [], extensionWidgets: [], extensionFooter: null, extensionHeader: null });
-      const [state] = await Promise.all([
-        sendAgentCommand<AgentStateResponse>(activeSessionId, { type: "get_state" }),
-        loadTools(activeSessionId),
-      ]);
-      if (sessionHookMountedRef.current && sessionIdRef.current === activeSessionId) {
-        setSystemPrompt(state.systemPrompt ?? "");
-        syncLiveModel(state);
-        // A tool change that kept the wrapper kept its extensions' displays too, and no event
-        // will repeat them: the cleared ones come back from the state.
-        applyExtensionDisplays(state);
-      }
-    } catch (e) {
-      console.error("Failed to set tools:", e);
-      pickedToolPresetRef.current = previousPicked;
-      sessionToolsPinnedRef.current = previousPinned;
-      if (presetProjectKeyRef.current) setPreferredToolPreset(presetProjectKeyRef.current, previousPreset);
-      setToolPresetState(previousPreset);
-      addNotice({ type: "error", message: e instanceof Error ? e.message : String(e) });
-    }
-  }, [addNotice, applyExtensionDisplays, cancelEventStreamGrace, clearSlashCommands, closeEvents, dropExtensionUiRequests, loadTools, maintainEventsConnected, setToolPresetState, syncLiveModel]);
 
   // What a session read with its state (`loadSession(…, includeState)`) says is
   // under way on the server: a run or command, a `!` command, a compaction. The
@@ -2805,7 +2564,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   return {
     // State
     data, loading, error, activeLeafId, messages, activeToolResults, toolClocks, entryIds, messageKeys, liveUserEntryIds, historyCursor, hasEarlierMessages, earlierTurnCount, streamingStore,
-    agentRunning, modelNames, modelList, modelsListed, modelError, missingCwd, canForkMissingCwd, modelScopeWarnings, isModelScopeActive, configWrite, allModelList, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, toolPreset, thinkingLevel,
+    agentRunning, modelNames, modelList, modelsListed, modelError, missingCwd, modelScopeWarnings, isModelScopeActive, configWrite, allModelList, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, thinkingLevel,
     retryInfo, contextUsage, systemPrompt, forkingEntryId,
     isCompacting, compactError, compactResult, currentModel, displayModel, modelSwitching, sessionStats, autoCompactionEnabled,
     slashCommands, slashCommandsLoading, queuedMessages,
@@ -2821,7 +2580,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     // Refs
     sessionIdRef, agentRunningRef,
     // Actions
-    handleSend, handleAbort, startSideChat, handleFork, forkIntoCwd, handleNavigate, handleModelChange,
+    handleSend, handleAbort, handleNavigate, handleModelChange,
     handleCompact, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     dismissCompactError,
     handleRecallQueue,
@@ -2832,7 +2591,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     addNotice,
     dismissNotice,
     setNoticePaused,
-    handleToolPresetChange, handleThinkingLevelChange, handleSetDefaultModel, handleSetDefaultThinkingLevel, loadTools, loadSlashCommands, requestArgumentCompletions, loadAllModels, setActiveLeafId, setData, setMessages, loadContext,
+    handleThinkingLevelChange, handleSetDefaultModel, handleSetDefaultThinkingLevel, loadTools, loadSlashCommands, requestArgumentCompletions, loadAllModels, setActiveLeafId, setData, setMessages, loadContext,
     dispatch, setAgentRunning, setForkingEntryId,
     bashRunning, pendingBash,
     // Subscriptions

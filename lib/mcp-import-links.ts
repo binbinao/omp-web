@@ -1,5 +1,5 @@
-import { type McpImportFormat, type McpImportNote, nameFromUrl, ServerDraft, setLiteralUrl } from "./mcp-import-core";
-import { type EntryOutcome, mapServerEntry, readInputs, siblingMcpUrl, sseRefusal } from "./mcp-import-json";
+import { type McpImportFormat, type McpImportNote, ServerDraft, setLiteralUrl } from "./mcp-import-core";
+import { type EntryOutcome, mapServerEntry, readInputs } from "./mcp-import-json";
 import { parseJsonc } from "./jsonc";
 import { isRecord } from "./is-record";
 import { safeDecode } from "./safe-decode";
@@ -176,8 +176,6 @@ const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
  * the address from parsing.
  */
 function readEndpoint(url: URL | undefined, text: string): EntryOutcome {
-  const name = nameFromUrl(text) || undefined;
-  if (siblingMcpUrl(text) !== undefined) return { note: sseRefusal(name, text) };
   const draft = new ServerDraft("url", false);
   draft.transport = "http";
   setLiteralUrl(draft, text, false);

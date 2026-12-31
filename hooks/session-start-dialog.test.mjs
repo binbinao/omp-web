@@ -90,37 +90,6 @@ test("a fresh composer holds the stream while get_commands waits on session_star
   hook.unmount();
 });
 
-test("after a tool change rebuilds a fresh composer's session, get_commands holds the new session's stream", async () => {
-  const { hook, sources, commands, open, answer } = setup();
-  await settle();
-  hook.flush();
-
-  const first = hook.result.loadSlashCommands();
-  await settle();
-  answer("get_commands", { commands: [] });
-  await first;
-  await settle();
-  assert.deepEqual(open(), []);
-
-  const changing = hook.result.handleToolPresetChange("readonly");
-  await settle();
-  answer("get_state", {});
-  await changing;
-  await settle();
-
-  // The rebuilt session's session_start may ask its dialog again: "/" shows it through s2's stream.
-  const second = hook.result.loadSlashCommands();
-  await settle();
-  assert.deepEqual(open(), ["/api/agent/s2/events"]);
-  assert.equal(commands.at(-1), "s2 get_commands");
-  sources.at(-1).connect();
-  answer("get_commands", { commands: [] });
-  await second;
-  await settle();
-  assert.deepEqual(open(), []);
-  hook.unmount();
-});
-
 test("opening the System or Tools panel on a fresh composer opens no stream", async () => {
   let loadSystemInfo = null;
   const { hook, open, answer, commands } = setup({ onSystemInfoLoaderChange: (loader) => { loadSystemInfo = loader; } });

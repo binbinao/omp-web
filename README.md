@@ -12,16 +12,9 @@ A local browser UI for the [omp coding agent](https://omp.sh/): browse and resum
 
 遇到问题看 [新手入门](./docs/getting-started.zh-CN.md#常见问题)。
 
-## Runtimes
+## Runtime
 
-Omp Web speaks to two agent runtimes. The environment is read at server start:
-
-| Runtime | Select with | Sessions and config come from |
-| --- | --- | --- |
-| **omp** (default) | unset, or anything other than `pi` | `omp`'s own directories: sessions, models, MCP, skills, task agents and plugins |
-| **pi** (upstream compatible) | `PI_WEB_AGENT_RUNTIME=pi` | pi's `~/.pi/agent` (or `PI_CODING_AGENT_DIR`) |
-
-Under the omp runtime, the settings panels are re-pointed at omp (MCP, Skills, Sub-agents, Plugins read and write omp's files), Settings › Models is a read-only list of omp's own models, and the pi-only controls without an omp equivalent are hidden rather than left pointing at pi's files: session Rename and Fork, steering/follow-up queue modes, notices, the built-in tool switches, the HTTP proxy form, project trust, and pi extension web cards. See [the omp runtime note](docs/agents/omp-runtime.md) for the details.
+Omp Web runs on the `omp` RPC runtime (`omp --mode rpc`). Sessions, models, MCP, skills, task agents, and plugins come from `omp`'s own directories. See [the omp runtime note](docs/agents/omp-runtime.md) and [ADR 0012](docs/adr/0012-omp-only-runtime.md) for details.
 
 ## Features
 
@@ -74,13 +67,12 @@ npx https://github.com/binbinao/omp-web/releases/download/v0.28.0/binbinao-omp-w
 
 > Publishing `@binbinao/omp-web` to the npm registry is automated in `.github/workflows/release.yml` once `NPM_TOKEN` is configured; after publishing, `npx @binbinao/omp-web` can be used directly.
 
-Omp Web runs at [http://127.0.0.1:30141](http://127.0.0.1:30141). To run against pi instead, set `PI_WEB_AGENT_RUNTIME=pi`.
+Omp Web runs at [http://127.0.0.1:30141](http://127.0.0.1:30141).
 
-To leave omp's runtime for pi's own install, or point at another omp binary or state directory:
+To point at another omp binary or state directory:
 
 | Environment variable | Purpose |
 | --- | --- |
-| `PI_WEB_AGENT_RUNTIME` | Defaults to `omp`; set `pi` to fall back to pi's in-process runtime |
 | `PI_WEB_OMP_BINARY` | Path to an `omp` executable other than the one on `PATH` |
 | `PI_WEB_OMP_AGENT_DIR` | omp's state directory, when not its default |
 

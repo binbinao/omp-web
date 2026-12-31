@@ -1,7 +1,6 @@
 "use client";
 
 import type { MessageKey } from "@/lib/i18n/types";
-import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import { useEffect, useImperativeHandle, useLayoutEffect, useState, useCallback, useMemo, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type Ref, type RefObject, type UIEvent as ReactUIEvent } from "react";
 import type { SessionInfo } from "@/lib/types";
 import { listSessionFamilies, type SessionFamily, isHiddenRelation } from "@/lib/session-family";
@@ -59,7 +58,6 @@ import {
 import {
   deleteProjectSessions,
   deleteSessionFamily,
-  forkFailureMessage,
   projectRenameRequest,
   type SessionMenuActionId,
   worktreeCreateFailure,
@@ -78,7 +76,6 @@ import {
   type SidebarMenuIcon,
 } from "@/lib/sidebar-menus";
 import { shortenPath } from "@/lib/display-path";
-import { splitBeforeForkSuffix } from "@/lib/session-fork-name";
 import {
   mergeProjectChoices,
   newSessionContextKey,
@@ -148,7 +145,6 @@ import {
   MessageIcon,
   CopyIcon,
   MoreIcon,
-  ForkIcon,
   OpenInNewTabIcon,
   PencilIcon,
   PinIcon,
@@ -290,7 +286,6 @@ interface Props {
   hiddenFinishedSessionIds?: Set<string>;
   onRunningSessionIdsChange?: (ids: Set<string>) => void;
   onSessionsChange?: (sessions: SessionInfo[]) => void;
-  onRuntimeChange?: (runtime: AgentRuntimeKind) => void;
   /**
    * Whether the sidebar is on screen (`sidebarOpen` in AppShell). A closed one
    * still mounts everything — its rows and the file explorer keep their state for
@@ -316,9 +311,9 @@ export interface SessionSidebarControl {
    * the picker closes without moving the composer.
    */
   openFolderForNewSession(onPicked: (target: NewSessionTarget) => void, returnFocusTo: HTMLElement | null): void;
-  /** "Use default directory": today's ~/pi-cwd folder, validated as the folder picker's, goes to `onPicked`. */
+  /** "Use default directory": today's ~/omp-cwd folder, validated as the folder picker's, goes to `onPicked`. */
   openDefaultDirectoryForNewSession(onPicked: (target: NewSessionTarget) => void): void;
-  /** The no-project page's "Starter project": ~/pi-cwd/starter, created if missing, validated as above. */
+  /** The no-project page's "Starter project": ~/omp-cwd/starter, created if missing, validated as above. */
   openStarterProjectForNewSession(onPicked: (target: NewSessionTarget) => void): void;
   /** Lists the worktrees of the sidebar's cwd again (the composer's worktree menu opening). */
   refreshWorktrees(): void;
@@ -379,7 +374,6 @@ const MENU_ICONS: Record<SidebarMenuIcon, ReactNode> = {
   pin: <PinIcon />,
   "pin-off": <PinOffIcon />,
   pencil: <PencilIcon />,
-  fork: <ForkIcon />,
   "dot-outline": <DotOutlineIcon />,
   dot: <DotIcon />,
   archive: <ArchiveIcon />,
@@ -543,7 +537,7 @@ function buttonAnchor(element: HTMLElement, align: "start" | "end"): SidebarMenu
 
 export { sameIdsOr };
 
-export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSideChat, onNewSession, controlRef, onNewSessionContextChange, initialSessionId, initialSessionLinked, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenFile, onFileEntryMoved, onFileEntryDeleted, onOpenTerminal, explorerRefreshKey, onExplorerRefresh, onAtMention, onAtMentions, onInsertSessionReference, onBackgroundTaskDone, hiddenFinishedSessionIds, onRunningSessionIdsChange, onSessionsChange, onRuntimeChange, visible = true }: Props) {
+export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSideChat, onNewSession, controlRef, onNewSessionContextChange, initialSessionId, initialSessionLinked, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenFile, onFileEntryMoved, onFileEntryDeleted, onOpenTerminal, explorerRefreshKey, onExplorerRefresh, onAtMention, onAtMentions, onInsertSessionReference, onBackgroundTaskDone, hiddenFinishedSessionIds, onRunningSessionIdsChange, onSessionsChange, visible = true }: Props) {
   const { t } = useI18n();
   const isMobile = useIsMobile();
   // The session list's touch layout (tall rows, ⋯ always shown) follows a
@@ -749,7 +743,6 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   // The session list and who runs (hooks/useSessionCatalog.ts).
   const {
     allSessions, setAllSessions, loading, sessionDetailsLoaded, detailsSettled, error,
-    runtime,
     runningSessionIds, awaitingInputSessionIds, subagentsActiveSessionIds,
     loadSessions, runningObservedAtRef, serverClockRef, currentSuppressedCompletionSessionIdsRef,
   } = useSessionCatalog({
@@ -974,9 +967,6 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     if (loading) return;
     onSessionsChange?.(allSessions);
   }, [allSessions, loading, onSessionsChange]);
-  useEffect(() => {
-    onRuntimeChange?.(runtime);
-  }, [onRuntimeChange, runtime]);
 
   // The tab strip's favicon mirrors what the rows show (#1483): a persistent
   // badge after the completion sound fades, cleared the same way the blue dot is.
@@ -1798,35 +1788,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
 
   const restoreFamily = useCallback((family: SessionFamily) => restoreFamilies([family]), [restoreFamilies]);
 
-  const startRename = useCallback((family: SessionFamily) => {
-    if (family.root.transient) return;
-    setConfirmDeleteRootId(null);
-    setRenamingRootId(family.root.id);
-  }, []);
-
-  const commitRename = useCallback(async (family: SessionFamily, renameValue: string) => {
-    const session = family.root;
-    const title = sessionRowTitle(session);
-    const name = renameValue.trim();
-    setRenamingRootId((current) => (current === session.id ? null : current));
-    // No-op when unchanged: the fallback title (first message / id) isn't a
-    // real stored name, so don't persist it as one. (The rename input seeds
-    // from the same collapsed first message, so an untouched rename of a
-    // skill-invoked session stays a no-op instead of persisting raw XML.)
-    if (renameValue === title || name === (session.name ?? "")) return;
-    try {
-      await fetch(`/api/sessions/${encodeURIComponent(session.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
-      });
-      void loadSessions();
-    } catch {
-      // ignore
-    }
-  }, [loadSessions]);
-
-  // A project's display name is pi-web's own (the UI state file): renaming
+  // A project's display name is Omp Web's own (the UI state file): renaming
   // it never selects the project, nor moves, pins or folds its group. The
   // header's field goes as the name is saved; its toggle takes the focus.
   const startProjectRename = useCallback((project: SidebarProject) => {
@@ -1939,88 +1901,6 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     });
   }, [selectedSessionId, allSessions, uiState, runningSessionIds, shownGroupExpansion, groupExpansion, pinnedCollapsed, listMode, recentList, recentCollapsed, loading, uiStateLoaded, mainTreeShown, saveGroupChoices]);
 
-  // Fork (the row menu's F): the server copies the family's current branch
-  // into a new session beside it (POST /api/sessions/[id]/fork) and leaves
-  // the source as it is, running or not. The copy opens where its row is: the
-  // archive view closes (the copy has no pin or archive flag), and the open
-  // session's reveal above brings its row into view (opening its group if the
-  // user collapsed it); the row takes focus when it is still on the source's
-  // row (or fell to the page). Called after a request and from a toast, so
-  // always through openForkedRef: the newest state and AppShell's newest
-  // selection handler, never a click-time closure. `fromRowKey` is the row
-  // whose Fork this answers: focus may move from it, and a phone's drawer
-  // stays open, since the copy looks just like its source and only the
-  // sidebar (its row, the toast) tells them apart. null is the toast's Open,
-  // which opens the copy as a row click does.
-  const openForked = (forked: SessionInfo, fromRowKey: string | null) => {
-    archiveCloseFocusRef.current = null;
-    if (archiveView) {
-      // The main tree's saved position would be put back over the reveal.
-      const main = sessionsPanelRef.current?.querySelector(".sidebar-sessions-view .session-tree-scroll");
-      if (main) panelScrollTopsRef.current.delete(main);
-      setArchiveView(false);
-    }
-    const fromRow = fromRowKey ? `[data-row-key="${CSS.escape(fromRowKey)}"]` : null;
-    openRevealFocusRef.current = {
-      sessionId: forked.id,
-      takeFocusFrom: (active) => (fromRow !== null && active.closest(fromRow) !== null) || active === archiveCloseFocusRef.current,
-    };
-    handleSelectSessionFromList(forked, undefined, undefined, { keepSidebarOpen: fromRowKey !== null });
-    // The route invalidated the list: the next load has the copy.
-    void loadSessions();
-  };
-  const openForkedRef = useRef(openForked);
-  openForkedRef.current = openForked;
-
-  // One fork per session at a time: F again on a session whose fork is under
-  // way does nothing; another session's Fork goes ahead.
-  const forkingIdsRef = useRef(new Set<string>());
-  const forkFamily = useCallback(async (row: SessionRow) => {
-    const source = row.family.root;
-    if (source.transient || forkingIdsRef.current.has(source.id)) return;
-    forkingIdsRef.current.add(source.id);
-    const selectedAtClick = selectedSessionIdRef.current;
-    try {
-      const res = await fetch(`/api/sessions/${encodeURIComponent(source.id)}/fork`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      const data = await res.json().catch(() => ({})) as { session?: SessionInfo; code?: string; error?: string };
-      if (!res.ok || !data.session) {
-        const { key, params } = forkFailureMessage(data.code, data.error ?? `HTTP ${res.status}`);
-        showToast(t(key, params));
-        // Deleted elsewhere (the pi CLI, another window): its row goes.
-        if (data.code === "not_found") void loadSessions();
-        return;
-      }
-      const forked = data.session;
-      // The copy's name ends in the suffix that tells it from its source: the
-      // toast's ellipsis cuts the name before it, never the suffix. A copy
-      // left unnamed (its source had no title) is cut as other toasts are.
-      const title = sessionRowTitle(forked);
-      const { head: message, tail } = splitBeforeForkSuffix(t("sidebar.forkedToast", { title }), title)
-        ?? { head: t("sidebar.forkedToast", { title: shortTitle(title, TOAST_TITLE_MAX) }), tail: undefined };
-      if (selectedSessionIdRef.current !== selectedAtClick) {
-        // Another session was opened meanwhile: the user stays there. The
-        // copy waits in its group, unread (so it shows beyond the group's
-        // limit), and the toast offers to open it.
-        setAllSessions((current) => (current.some((session) => session.id === forked.id) ? current : [forked, ...current]));
-        const forkMarkedAt = serverClockRef.current!.toServer();
-        setUnreadMarks((prev) => new Map(prev).set(forked.id, forkMarkedAt));
-        void loadSessions();
-        showToast(message, [{ id: "open", label: t("sidebar.open"), onClick: () => openForkedRef.current(forked, null) }], tail);
-        return;
-      }
-      openForkedRef.current(forked, row.key);
-      showToast(message, [], tail);
-    } catch (error) {
-      showToast(t("sidebar.forkFailed", { error: errorMessage(error) }));
-    } finally {
-      forkingIdsRef.current.delete(source.id);
-    }
-  }, [loadSessions, showToast, t, serverClockRef, setAllSessions]);
-
   // Open in new tab (the row menu's T): the row's session in a browser tab of
   // its own, by the same link its title carries. This tab's selection, cwd and
   // file tabs stay as they are, and nothing is asked of the server here: the
@@ -2046,8 +1926,6 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
         break;
       case "pin": setFamilyPinned(family, true); break;
       case "unpin": setFamilyPinned(family, false); break;
-      case "rename": startRename(family); break;
-      case "fork": void forkFamily(row); break;
       case "mark-read": markFamilyRead(family, true); break;
       case "mark-unread": markFamilyRead(family, false); break;
       case "archive": archiveFamily(family); break;
@@ -2444,7 +2322,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     const row = menuRow;
     menuTitle = sessionRowTitle(row.family.root);
     menuLabel = t("sidebar.sessionActions");
-    menuEntries = sessionMenuItems(row, t, (id, shiftKey) => runSessionAction(id, row, shiftKey), runtime === "omp");
+    menuEntries = sessionMenuItems(row, t, (id, shiftKey) => runSessionAction(id, row, shiftKey));
   } else if (menu?.kind === "group") {
     // The project as the tree has it now: pinned, unpinned, renamed or moved in another window while the menu is open.
     const project = projectByKey.get(menu.project.key) ?? menu.project;
@@ -2571,7 +2449,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     onRestoreFamily: restoreFamily,
     onOpenRowMenu: openRowMenu,
     onRowContextMenu: handleContextMenu,
-    onRenameCommit: (family: SessionFamily, value: string) => { void commitRename(family, value); },
+    onRenameCommit: () => setRenamingRootId(null),
     onRenameCancel: () => setRenamingRootId(null),
     onRenameProjectCommit: commitProjectRename,
     onRenameProjectCancel: () => { if (renamingProjectKey) endProjectRename(renamingProjectKey); },

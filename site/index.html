@@ -35,18 +35,13 @@
         <p class="hero-note" data-i18n="hero.note">No hosted service and no account — your code and sessions stay on your machine.</p>
       </div>
       <aside class="hero-card">
-        <p class="card-kicker" data-i18n="hero.cardKicker">RUNTIMES</p>
+        <p class="card-kicker" data-i18n="hero.cardKicker">RUNTIME</p>
         <div class="runtime">
           <span class="runtime-dot"></span>
           <strong>omp</strong>
-          <span data-i18n="hero.ompDesc">omp --mode rpc · default</span>
+          <span data-i18n="hero.ompDesc">omp --mode rpc</span>
         </div>
-        <div class="runtime">
-          <span class="runtime-dot alt"></span>
-          <strong>pi</strong>
-          <span data-i18n="hero.piDesc">in-process pi SDK</span>
-        </div>
-        <p class="card-note" data-i18n="hero.cardNote">The same HTTP, API and SSE surface drives either runtime.</p>
+        <p class="card-note" data-i18n="hero.cardNote">Drives the local browser UI over HTTP, API and SSE.</p>
       </aside>
     </section>
 
@@ -68,7 +63,7 @@
         </article>
         <article class="feature">
           <h3 data-i18n="f4.title">MCP, skills &amp; plugins</h3>
-          <p data-i18n="f4.desc">Manage MCP servers, skills, sub-agents and plugins against the runtime's own configuration.</p>
+          <p data-i18n="f4.desc">Manage MCP servers, skills, sub-agents and plugins against omp's own configuration.</p>
         </article>
         <article class="feature">
           <h3 data-i18n="f5.title">Built-in terminal</h3>
@@ -88,10 +83,10 @@
         <pre><code id="quickstart">git clone https://github.com/binbinao/omp-web.git
 cd omp-web
 npm install
-PI_WEB_AGENT_RUNTIME=omp npm run dev</code></pre>
+npm run dev</code></pre>
         <button class="copy" type="button" data-copy-target="quickstart" data-i18n="start.copy">Copy</button>
       </div>
-      <p class="start-note" data-i18n="start.note">Then open http://127.0.0.1:30141. Drop PI_WEB_AGENT_RUNTIME to run against pi instead.</p>
+      <p class="start-note" data-i18n="start.note">Then open http://127.0.0.1:30141.</p>
     </section>
   </main>
 

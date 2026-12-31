@@ -21,7 +21,7 @@ const notoSansMono = Noto_Sans_Mono({
 
 export const metadata: Metadata = {
   title: "Omp Web",
-  description: "Omp Web interface for the pi coding agent",
+  description: "Omp Web interface for the omp coding agent",
   applicationName: "Omp Web",
   icons: {
     icon: [

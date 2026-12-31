@@ -24,7 +24,7 @@ const { ChatInput } = await jiti.import("./ChatInput.tsx");
 /** The names of the composer row's buttons in order, and the folded controls' markup. */
 function render(props) {
   const html = renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(ChatInput, {
-    onSend() {}, onAbort() {}, onSteer() {}, onFollowUp() {}, onSideChat() {}, ...props,
+    onSend() {}, onAbort() {}, onSteer() {}, onFollowUp() {}, ...props,
   })));
   const [row, controls] = html.split('class="chat-input-controls"');
   const buttons = row.slice(row.indexOf("<textarea")).matchAll(/<button\b[^>]*aria-label="([^"]+)"/g);
@@ -40,7 +40,7 @@ test("the fixture stands in for the whole hook module", async () => {
 
 test("on a phone a run's Stop starts the row under the draft, and the folded controls have none", () => {
   const { row, controls } = render({ isStreaming: true });
-  assert.deepEqual(row, ["Stop", "Side chat", "Steer", "Follow-up"]);
+  assert.deepEqual(row, ["Stop", "Steer", "Follow-up"]);
   assert.doesNotMatch(controls, /title="Stop agent"/);
 });
 

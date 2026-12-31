@@ -4,12 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const previousAgentRuntime = process.env.PI_WEB_AGENT_RUNTIME;
-process.env.PI_WEB_AGENT_RUNTIME = "pi";
-test.after(() => {
-  if (previousAgentRuntime === undefined) delete process.env.PI_WEB_AGENT_RUNTIME;
-  else process.env.PI_WEB_AGENT_RUNTIME = previousAgentRuntime;
-});
 import { createJiti } from "jiti";
 
 const jiti = createJiti(import.meta.url, {
@@ -17,7 +11,7 @@ const jiti = createJiti(import.meta.url, {
   interopDefault: true,
   moduleCache: false,
 });
-const { DELETE: deleteSession, GET: getSessionDetail, PATCH: renameSession } = await jiti.import("./[id]/route.ts");
+const { DELETE: deleteSession, GET: getSessionDetail } = await jiti.import("./[id]/route.ts");
 const { GET: getSessionList } = await jiti.import("./route.ts");
 const { GET: getRunningSessions } = await jiti.import("../agent/running/route.ts");
 const { GET: getSessionState } = await jiti.import("./[id]/state/route.ts");
@@ -34,7 +28,7 @@ const {
   updateSessionUiState,
 } = await jiti.import("../../../lib/session-ui-state.ts");
 
-test("list versions expose idle session creation, rename and deletion to other windows", async (t) => {
+test("list versions expose idle session creation and deletion to other windows", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "pi-web-list-sync-"));
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = dir;
@@ -67,15 +61,13 @@ test("list versions expose idle session creation, rename and deletion to other w
 
   const context = { params: Promise.resolve({ id: sessionId }) };
   const url = `http://localhost/api/sessions/${sessionId}`;
-  const renamed = await renameSession(new Request(url, { method: "PATCH", body: JSON.stringify({ name: "Renamed elsewhere" }) }), context);
-  assert.equal(renamed.status, 200);
+  const versionBeforePoll = (await (await getRunningSessions()).json()).sessionListVersion;
   const poll = await (await getRunningSessions()).json();
   assert.deepEqual(poll.runningSessionIds, []);
   assert.deepEqual(poll.awaitingInputSessionIds, [], "the sidebar's awaiting-input badge reads the same poll");
-  assert.ok(poll.sessionListVersion > created.sessionListVersion);
+  assert.equal(poll.sessionListVersion, versionBeforePoll);
   const updated = await list();
   assert.equal(updated.sessionListVersion, poll.sessionListVersion);
-  assert.equal(updated.sessions[0].name, "Renamed elsewhere");
   assert.equal((await list()).sessionListVersion, poll.sessionListVersion, "reads must not create a refresh loop");
 
   assert.equal((await deleteSession(new Request(url, { method: "DELETE" }), context)).status, 200);

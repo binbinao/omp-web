@@ -15,11 +15,9 @@ mkdirSync(join(agentDir, "agents"), { recursive: true });
 mkdirSync(configDir, { recursive: true });
 mkdirSync(cwd, { recursive: true });
 const previous = {
-  runtime: process.env.PI_WEB_AGENT_RUNTIME,
   agentDir: process.env.PI_WEB_OMP_AGENT_DIR,
   configDir: process.env.PI_CONFIG_DIR,
 };
-process.env.PI_WEB_AGENT_RUNTIME = "omp";
 process.env.PI_WEB_OMP_AGENT_DIR = agentDir;
 process.env.PI_CONFIG_DIR = configDir;
 
@@ -141,7 +139,6 @@ test("the settings route reports the omp runtime and refuses writes", async () =
   assert.deepEqual(get.body, {
     enabled: true,
     maxConcurrent: 10,
-    runtime: "omp",
     capabilities: { settingsWrite: false, profilesWrite: true, projectScope: true },
   });
 

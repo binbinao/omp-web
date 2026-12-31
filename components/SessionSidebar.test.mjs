@@ -148,7 +148,7 @@ test("on a desktop the files sit below the sessions by default, both in view", (
   assert.match(html, /^<div class="session-sidebar is-files-below" style="--sidebar-files-height:320px">/);
   // No tabs: the brand (its name says the versions a click shows), then New
   // and the sessions' search. No view options.
-  assert.match(html, /<div class="sidebar-header"><button type="button" class="sidebar-brand" aria-label="Omp Web, versions: web [^",]+, pi [^",]+">Omp Web<\/button><span class="sidebar-header-spacer"><\/span><button type="button" class="sidebar-new-button"/);
+  assert.match(html, /<div class="sidebar-header"><button type="button" class="sidebar-brand" aria-label="Omp Web, version: web [^",]+">Omp Web<\/button><span class="sidebar-header-spacer"><\/span><button type="button" class="sidebar-new-button"/);
   assert.doesNotMatch(html, /role="tablist"|role="tab"|role="tabpanel"|View options|sidebar-title/);
   assert.match(html, /<span class="sidebar-new-label">New<\/span><\/button><button type="button" title="Search conversations" aria-label="Search conversations" aria-expanded="false" aria-controls="session-search-input" class="sidebar-search-toggle">/);
   // Two regions, both shown: the sessions, the separator, the files.
@@ -503,7 +503,7 @@ test("the favicon counts sessions that finished while the tab was hidden (#1484)
 });
 
 test("every way of opening a session reveals its row through one effect keyed on the selected id (#1595)", () => {
-  const effect = between("const mainTreeShown = ", "\n  // Fork (the row menu's F)");
+  const effect = between("const mainTreeShown = ", "\n  // Open in new tab");
   // The tree is on the page: its tab (or no tabs), no archive view and no search results over it.
   assert.match(effect, /\(stacked \|\| sidebarTab === "sessions"\)\s+&& !archiveView\s+&& !\(sessionSearchOpen && sessionSearchQuery\.trim\(\) !== ""\)/);
   // A new selection is noted once, and revealed once when the tree can show it.
@@ -517,11 +517,6 @@ test("every way of opening a session reveals its row through one effect keyed on
   assert.match(effect, /savePinnedCollapsed\(false\);/);
   assert.match(effect, /saveGroupChoices\(next, \[location\.projectKey\]\);/);
 
-  // The fork has no reveal of its own any more: it hands its focus rule to the effect.
-  const fork = callbackBody("openForked");
-  assert.doesNotMatch(fork, /setTreeReveal/);
-  assert.doesNotMatch(fork, /saveGroupChoices/);
-  assert.match(fork, /openRevealFocusRef\.current = \{\s+sessionId: forked\.id,/);
   // Only the open session's effect and a moved group ask the main tree for a row.
   assert.equal(source.match(/\bsetTreeReveal\(\{/g)?.length, 2);
 });

@@ -107,8 +107,6 @@ export function mcpSignOutBlock(
 
 export const MCP_SIGN_IN_BLOCK_KEYS: Record<McpTestBlock, MessageKey> = {
   "mcp-off": "mcp.signIn.blocked.mcp-off",
-  "project-untrusted": "mcp.signIn.blocked.project-untrusted",
-  "trust-unreadable": "mcp.signIn.blocked.trust-unreadable",
   invalid: "mcp.signIn.blocked.invalid",
   "web-password": "mcp.test.blocked.web-password",
 };
@@ -121,8 +119,6 @@ export const MCP_SIGN_IN_BLOCK_KEYS: Record<McpTestBlock, MessageKey> = {
  */
 export const MCP_SIGN_IN_REFUSAL_KEYS: Partial<Record<McpRefusalReason, MessageKey>> = {
   "mcp-off": "mcp.signIn.blocked.mcp-off",
-  "project-untrusted": "mcp.signIn.blocked.project-untrusted",
-  "trust-unreadable": "mcp.signIn.blocked.trust-unreadable",
   "server-invalid": "mcp.signIn.blocked.invalid",
   "web-password": "mcp.test.blocked.web-password",
   "entry-not-object": "mcp.signIn.refused.file",

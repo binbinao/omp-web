@@ -93,7 +93,7 @@ test("a failed newer read does not discard an older poll's usage", async (t) => 
   assert.deepEqual(state.usage(), usage(100));
 });
 
-test("usage replies from an old run, another session or an unmounted hook are ignored", async (t) => {
+test("usage replies from an old run or an unmounted hook are ignored", async (t) => {
   for (const [name, invalidate] of [
     // The run ends and the next prompt starts its own.
     ["an old run", async (state) => {
@@ -103,13 +103,6 @@ test("usage replies from an old run, another session or an unmounted hook are ig
       await state.hook.result.handleSend("next");
       await state.step();
       assert.equal(state.hook.result.agentRunning, true);
-    }],
-    // A tool change rebuilds the session under a new id.
-    ["another session", async (state) => {
-      state.server.commands.set_tools = () => ({ sessionId: "b" });
-      state.server.commands.get_state = () => ({});
-      await state.hook.result.handleToolPresetChange("default");
-      await state.step();
     }],
     ["an unmounted hook", async (state) => { state.unmount(); }],
     // StrictMode's second mount: reads started before it are stale.

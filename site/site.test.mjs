@@ -36,7 +36,9 @@ test("the copy button reads the quick-start command block", () => {
   const block = html.match(/<code id="quickstart">([\s\S]*?)<\/code>/);
   assert.ok(block);
   assert.match(block[1], /git clone https:\/\/github\.com\/binbinao\/omp-web\.git/);
-  assert.match(block[1], /PI_WEB_AGENT_RUNTIME=omp npm run dev/);
+  assert.match(block[1], /\nnpm run dev$/);
+  assert.doesNotMatch(html, /PI_WEB_AGENT_RUNTIME|in-process pi SDK/);
+  assert.doesNotMatch(script, /PI_WEB_AGENT_RUNTIME|in-process pi SDK|进程内 pi SDK/);
   assert.match(html, /data-copy-target="quickstart"/);
   assert.match(script, /navigator\.clipboard\.writeText\(source\.textContent\)/);
 });

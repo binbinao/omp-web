@@ -48,7 +48,7 @@ export interface WebPushNotifier {
    */
   notifySessionComplete: (sessionId: string, title?: string, failed?: boolean) => Promise<void>;
   /**
-   * A run waits on a dialog: the session's title titles it (else "Pi needs your attention"),
+   * A run waits on a dialog: the session's title titles it (else "Omp Web needs your attention"),
    * what the dialog asks is the body (else "An extension is waiting for your input.").
    */
   notifySessionWaiting: (sessionId: string, title: string | undefined, requestId: string, message: string) => Promise<void>;

@@ -140,6 +140,21 @@ export interface SubagentRunInfo {
   resumed?: boolean;
 }
 
+export interface SubagentToolDetails {
+  kind: "pi-web-subagent";
+  sessionId: string;
+  profile: string;
+  description: string;
+  status: SubagentRunInfo["status"];
+  runInBackground: boolean;
+  createdAt: string;
+  completedAt?: string;
+  error?: string;
+  worktreePath?: string;
+  worktreeBranch?: string;
+  worktreeCleanupError?: string;
+}
+
 const DEFAULT_TOOLS = ["read", "bash", "edit", "write", "grep", "find", "ls"];
 // A profile may name `powershell` explicitly; the defaults stay portable, and
 // resolveShellTools() picks the platform's shell for either name at spawn.

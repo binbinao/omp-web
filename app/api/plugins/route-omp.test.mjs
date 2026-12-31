@@ -13,11 +13,9 @@ const configDir = join(root, ".ompcfg");
 mkdirSync(agentDir, { recursive: true });
 mkdirSync(configDir, { recursive: true });
 const previous = {
-  runtime: process.env.PI_WEB_AGENT_RUNTIME,
   agentDir: process.env.PI_WEB_OMP_AGENT_DIR,
   configDir: process.env.PI_CONFIG_DIR,
 };
-process.env.PI_WEB_AGENT_RUNTIME = "omp";
 process.env.PI_WEB_OMP_AGENT_DIR = agentDir;
 process.env.PI_CONFIG_DIR = configDir;
 
@@ -57,10 +55,9 @@ async function getList() {
   return { status: response.status, body: await response.json() };
 }
 
-test("GET lists omp's plugins with the omp runtime flag", async () => {
+test("GET lists omp's plugins", async () => {
   const { status, body } = await getList();
   assert.equal(status, 200);
-  assert.equal(body.runtime, "omp");
   assert.deepEqual(body.packages, []);
   assert.deepEqual(body.standaloneExtensions, []);
   assert.equal(body.projectResourcesLoaded, true);

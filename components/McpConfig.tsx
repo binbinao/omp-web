@@ -3,19 +3,13 @@
 import { useCallback, useEffect, useId, useRef, useState, type Ref } from "react";
 import type { McpExposure } from "@earendil-works/pi-coding-agent";
 import type {
-  CodemodeMode,
   McpActionResponse,
-  McpCodemodeInfo,
-  McpCodemodeInlineBudget,
-  McpCodemodeMode,
-  McpCodemodePreference,
   McpConfigFieldRef,
   McpResponse,
   McpScope,
   McpServerInfo,
   McpServerStatus,
   McpSessionStatus,
-  ProjectTrustStatus,
 } from "@/lib/api-types";
 import { useI18n } from "@/hooks/useI18n";
 import { displayPathWithin, shortenPath } from "@/lib/display-path";
@@ -51,7 +45,6 @@ import {
   ConfigFooterStatus,
   ConfigNotice,
   ConfigPanelShell,
-  ConfigScopeSwitch,
   ConfigScopeTag,
   ConfigSidebar,
   ConfigSidebarGroupLabel,
@@ -63,13 +56,8 @@ import {
   ConfigSplitView,
   ConfigStatusDot,
   ConfigSwitch,
-  ConfigTrustNotice,
 } from "./SettingsUi";
 import {
-  MCP_CODEMODE_MODE_DESCRIPTION_KEYS,
-  MCP_CODEMODE_MODE_KEYS,
-  MCP_CODEMODE_SELECTION,
-  MCP_CODEMODE_STATE_KEYS,
   MCP_EXPOSURE_KEYS,
   MCP_EXPOSURE_OPTIONS,
   MCP_EXPOSURE_SHORT_KEYS,
@@ -80,25 +68,12 @@ import {
   MCP_TEST_SERIAL_KEY,
   isBlockingFileProblem,
   loadMcpOverview,
-  mcpCodemodeAlwaysUnavailableNotice,
-  mcpCodemodeAutomaticNotice,
-  mcpCodemodeBuiltinNotice,
-  mcpCodemodeInlineBudgetNotices,
-  mcpCodemodeModeChanges,
-  mcpCodemodeModeNotices,
-  mcpCodemodeProjectOverrideNotice,
-  mcpExposureReachNotice,
-  mcpCodemodeRowState,
-  mcpCodemodeTone,
-  mcpEffectiveAutoEnableCodemode,
   mcpEmptyDetailKey,
   mcpFileProblems,
   mcpGroupCounts,
   mcpGroupEmptyKey,
   mcpGroupSwitchChecked,
   mcpGroupSwitchTargets,
-  mcpInProjectView,
-  mcpProjectTrustable,
   mcpRowContext,
   mcpRowStateDetailKey,
   mcpRowStateLabelKey,
@@ -119,7 +94,6 @@ import {
   mcpTestRunFor,
   mcpTestStateView,
   mcpTestSummaryKey,
-  mcpTrustNotice,
   mcpUnavailableNotice,
   mcpWithTestResults,
   mcpWriteBlock,
@@ -127,20 +101,9 @@ import {
   pickMcpSelection,
   postMcpAction,
   postMcpTest,
-  mcpInlineBudgetDraftChanges,
-  mcpInlineBudgetDraftOf,
-  parseMcpInlineBudgetDraft,
-  saveMcpCodemodeInlineBudget,
-  saveMcpCodemodeMode,
-  saveMcpCodemodePreference,
-  withMcpCodemodeInlineBudget,
-  withMcpCodemodeMode,
-  withMcpCodemodePreference,
   type McpActionFailure,
   type McpActionRequest,
   type McpActionResult,
-  type McpAutoEnableCodemode,
-  type McpInProjectView,
   type McpLoadFailure,
   type McpNoticeText,
   type McpRowContext,
@@ -170,7 +133,8 @@ import {
   postMcpSignIn,
   type McpSignInRun,
 } from "./mcp-sign-in-helpers";
-import { projectTrustReloadKey, scopeLabel } from "./settings-ui-helpers";
+import {
+ scopeLabel } from "./settings-ui-helpers";
 import type { MessageKey, Translate } from "@/lib/i18n/types";
 
 /** What the panel has loaded; a project the route refused leaves the global listing and `projectError`. */
@@ -196,14 +160,6 @@ function failureText(failure: McpLoadFailure, t: Translate): string {
 function actionFailureText(failure: McpActionFailure, t: Translate): string {
   if (failure.timedOut) return t("mcp.actionTimedOut");
   return failureText(failure, t);
-}
-
-/** What saving the Code mode choice, mode or budget is doing: nothing, waiting for the route, or why it failed. */
-export interface McpCodemodeSaveState {
-  saving: boolean;
-  error: McpLoadFailure | null;
-  /** What the save is about, so its state shows in that row; the choice when absent. */
-  target?: "preference" | "mode" | "inlineBudget";
 }
 
 /** What the last group switch left undone, under that group's heading. */
@@ -233,14 +189,12 @@ export interface McpUndoNotice {
   error?: McpActionFailure;
 }
 
-/** What the last Add wrote, while its notice shows: the server, its file, and the folder it trusted. */
+/** What the last Add wrote, while its notice shows: the server and its file. */
 export interface McpAddedNotice {
   scope: McpScope;
   name: string;
   path: string;
   key: string;
-  /** The project folder the Add trusted in the same step. */
-  trustedFolder?: string;
 }
 
 /**
@@ -288,24 +242,14 @@ export function McpConfig({
   cwd,
   onClose,
   embedded = false,
-  trust,
-  onTrustProject,
-  onProjectTrustChanged,
 }: {
   cwd: string | null;
   onClose: () => void;
   embedded?: boolean;
-  /** The page's trust status for `cwd`; a change reloads the panel. */
-  trust?: ProjectTrustStatus | null;
-  /** Opens the page's trust dialog for `cwd`; without it the trust notice has no button. */
-  onTrustProject?: () => void;
-  /** Hands the page `cwd`'s trust after an Add wrote to its `.pi/mcp.json` (and maybe trusted it). */
-  onProjectTrustChanged?: (cwd: string, status: ProjectTrustStatus) => void;
 }) {
   const [load, setLoad] = useState<McpConfigLoad>({ state: "loading" });
   const [refreshing, setRefreshing] = useState(false);
   const [selected, setSelected] = useState<string | null>(() => getLastSettingsSelection("mcp", cwd));
-  const [codemodeSave, setCodemodeSave] = useState<McpCodemodeSaveState>({ saving: false, error: null });
   // Which change is on its way (`switch:<key>`, `remove:<key>`, `sign-out:<key>`, `group:<scope>`, `undo`); one at a time.
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<McpActionErrorState | null>(null);
@@ -317,7 +261,6 @@ export function McpConfig({
   // A later load (Refresh, or the panel's project changing) wins over an earlier one still on its way.
   const requestRef = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
-  const saveControllerRef = useRef<AbortController | null>(null);
   const actionControllerRef = useRef<AbortController | null>(null);
   // The test request on its way for each server, by key; an entry is only an identity.
   const testRequestsRef = useRef(new Map<string, object>());
@@ -354,72 +297,15 @@ export function McpConfig({
       return;
     }
     setLoad({ state: "loaded", data: result.data, ...(result.projectError ? { projectError: result.projectError } : {}) });
-    setSelected((current) => pickMcpSelection(mcpServerGroups(result.data, Boolean(cwd)), current, Boolean(result.data.codemode)));
+    setSelected((current) => pickMcpSelection(mcpServerGroups(result.data, Boolean(cwd)), current));
   }, [cwd]);
 
-  // A new trust decision for the folder (the trust dialog trusted it, or read
-  // one made elsewhere) loads the panel again, in place, so the project's
-  // servers and notices follow while the selection stays.
-  const trustKey = projectTrustReloadKey(trust);
   useEffect(() => {
     void refresh();
     return () => {
       requestRef.current += 1;
       controllerRef.current?.abort();
     };
-  }, [refresh, trustKey]);
-
-  // The switch is disabled while a save or a server change runs, so only one write is ever on its way.
-  const saveCodemode = useCallback(async (preference: McpCodemodePreference) => {
-    const controller = new AbortController();
-    saveControllerRef.current = controller;
-    setCodemodeSave({ saving: true, error: null, target: "preference" });
-    const result = await saveMcpCodemodePreference(preference, undefined, controller.signal);
-    // Closed meanwhile: nothing is left to update.
-    if (saveControllerRef.current !== controller) return;
-    saveControllerRef.current = null;
-    setCodemodeSave({ saving: false, error: result.ok ? null : result.error, target: "preference" });
-    if (result.ok) {
-      setLoad((current) => current.state === "loaded"
-        ? { ...current, data: withMcpCodemodePreference(current.data, result.preference) }
-        : current);
-    }
-    // Read back what is stored: a save that timed out may still land, and one
-    // refused because the file no longer parses should show that file's error.
-    void refresh();
-  }, [refresh]);
-
-  // The mode and the budget share the choice's save state, so each waits for and is waited for by the same writes.
-  const saveCodemodeMode = useCallback(async (mode: CodemodeMode) => {
-    const controller = new AbortController();
-    saveControllerRef.current = controller;
-    setCodemodeSave({ saving: true, error: null, target: "mode" });
-    const result = await saveMcpCodemodeMode(mode, undefined, controller.signal);
-    if (saveControllerRef.current !== controller) return;
-    saveControllerRef.current = null;
-    setCodemodeSave({ saving: false, error: result.ok ? null : result.error, target: "mode" });
-    if (result.ok) {
-      setLoad((current) => current.state === "loaded"
-        ? { ...current, data: withMcpCodemodeMode(current.data, result.mode) }
-        : current);
-    }
-    void refresh();
-  }, [refresh]);
-
-  const saveCodemodeInlineBudget = useCallback(async (budget: number | null) => {
-    const controller = new AbortController();
-    saveControllerRef.current = controller;
-    setCodemodeSave({ saving: true, error: null, target: "inlineBudget" });
-    const result = await saveMcpCodemodeInlineBudget(budget, undefined, controller.signal);
-    if (saveControllerRef.current !== controller) return;
-    saveControllerRef.current = null;
-    setCodemodeSave({ saving: false, error: result.ok ? null : result.error, target: "inlineBudget" });
-    if (result.ok) {
-      setLoad((current) => current.state === "loaded"
-        ? { ...current, data: withMcpCodemodeInlineBudget(current.data, result.inlineBudget) }
-        : current);
-    }
-    void refresh();
   }, [refresh]);
 
   useEffect(() => {
@@ -427,10 +313,7 @@ export function McpConfig({
     mountedRef.current = true;
     return () => {
       // Sign-ins are let go too: they go on on the server, and Sign in joins one again.
-      mountedRef.current = false;
-      saveControllerRef.current?.abort();
-      saveControllerRef.current = null;
-      actionControllerRef.current?.abort();
+      mountedRef.current = false;      actionControllerRef.current?.abort();
       actionControllerRef.current = null;
       // Tests are let go, never aborted: the route stops a test nobody waits
       // for and records nothing, while one left running records its result
@@ -474,7 +357,7 @@ export function McpConfig({
       data,
       ...(current.state === "loaded" && current.projectError ? { projectError: current.projectError } : {}),
     }));
-    setSelected((current) => pickMcpSelection(mcpServerGroups(data, Boolean(cwd)), select ?? current, Boolean(data.codemode)));
+    setSelected((current) => pickMcpSelection(mcpServerGroups(data, Boolean(cwd)), select ?? current));
   }, [cwd]);
 
   // Sign in: the route starts the flow (or joins the one under way for the
@@ -593,18 +476,6 @@ export function McpConfig({
     setFocusBack({ control: pressed });
   }, [runAction]);
 
-  // A global server on or off in this project alone: an override in its .pi/mcp.json, like a switch.
-  const switchServerInProject = useCallback(async (server: McpServerInfo, enabled: boolean) => {
-    const key = mcpServerKey(server);
-    const pressed = pressedButton();
-    setActionError(null);
-    setGroupStatus(null);
-    const result = await runAction({ action: "set-in-project", name: server.name, enabled }, `in-project:${key}`);
-    if (!result) return;
-    if (!result.ok) setActionError({ key, failure: result.error });
-    setFocusBack({ control: pressed });
-  }, [runAction]);
-
   // Like a switch: the dropdown is disabled while the change runs, and gets focus back after.
   const setServerExposure = useCallback(async (server: McpServerInfo, exposure: McpExposure) => {
     const key = mcpServerKey(server);
@@ -699,23 +570,20 @@ export function McpConfig({
       // A refusal of the old draft says nothing of the new one, and acting on it (the host-variable
       // confirmation, Use <name>) would send the new draft with the old answer's names.
       if (!edited) setAddFailure(result.error);
-      // A folder that changed under the step: the page shows its trust as it is now.
-      if (result.error.trust && cwd) onProjectTrustChanged?.(cwd, result.error.trust);
       setFocusBack({ control: pressed });
       return;
     }
-    const { added: written, trust: writtenTrust, trustedFolder } = result.data;
+    const { added: written } = result.data;
     setAdding(false);
     // What was typed since is kept for the next Add rather than thrown away.
     if (!edited) setAddDraft(EMPTY_MCP_ADD_DRAFT);
     // The pane goes with its button and its box: focus moves to the new server's row, which the answer selected.
     setFocusBack({ control: null, toSelectedRow: true });
     if (!written) return;
-    setAdded({ ...written, key: mcpServerKey(written), ...(trustedFolder && cwd ? { trustedFolder: cwd } : {}) });
-    if (writtenTrust && cwd) onProjectTrustChanged?.(cwd, writtenTrust);
+    setAdded({ ...written, key: mcpServerKey(written) });
     const listed = result.data.servers.find((item) => mcpServerKey(item) === mcpServerKey(written));
     if (listed && !mcpTestBlock(listed, result.data)) void testServer(listed);
-  }, [cwd, onProjectTrustChanged, runAction, testServer]);
+  }, [runAction, testServer]);
 
   // The notice goes when the route lets the removal go.
   const undoToken = undo?.token;
@@ -763,7 +631,6 @@ export function McpConfig({
       selected={selected}
       refreshing={refreshing}
       embedded={embedded}
-      codemodeSave={codemodeSave}
       busy={busy}
       actionError={actionError}
       groupStatus={groupStatus}
@@ -799,16 +666,11 @@ export function McpConfig({
         setAdded((current) => (current?.key === key ? current : null));
       }}
       onRefresh={() => void refresh()}
-      onCodemodeChange={(preference) => void saveCodemode(preference)}
-      onCodemodeModeChange={(mode) => void saveCodemodeMode(mode)}
-      onCodemodeInlineBudgetSave={(budget) => void saveCodemodeInlineBudget(budget)}
       onServerSwitch={(server, enabled) => void switchServer(server, enabled)}
-      onServerSwitchInProject={(server, enabled) => void switchServerInProject(server, enabled)}
       onExposureChange={(server, exposure) => void setServerExposure(server, exposure)}
       onGroupSwitch={(scope, servers, enabled) => void switchGroup(scope, servers, enabled)}
       onRemove={(server) => void removeServer(server)}
       onUndo={() => void undoRemoval()}
-      onTrustProject={onTrustProject}
       onClose={onClose}
     />
   );
@@ -827,7 +689,6 @@ export function McpConfigView({
   selected,
   refreshing,
   embedded,
-  codemodeSave = { saving: false, error: null },
   busy = null,
   actionError = null,
   groupStatus = null,
@@ -844,11 +705,7 @@ export function McpConfigView({
   onAddSubmit = () => {},
   onSelect,
   onRefresh,
-  onCodemodeChange,
-  onCodemodeModeChange = () => {},
-  onCodemodeInlineBudgetSave = () => {},
   onServerSwitch = () => {},
-  onServerSwitchInProject = () => {},
   onExposureChange = () => {},
   onGroupSwitch = () => {},
   onRemove = () => {},
@@ -858,7 +715,6 @@ export function McpConfigView({
   onSignOut = () => {},
   onSignInPaste = () => {},
   onSignInCancel = () => {},
-  onTrustProject,
   onClose,
 }: {
   cwd: string | null;
@@ -866,7 +722,6 @@ export function McpConfigView({
   selected: string | null;
   refreshing: boolean;
   embedded: boolean;
-  codemodeSave?: McpCodemodeSaveState;
   /** The change on its way, if any: `switch:<key>`, `in-project:<key>`, `remove:<key>`, `sign-out:<key>`, `group:<scope>` or `undo`. */
   busy?: string | null;
   actionError?: McpActionErrorState | null;
@@ -890,14 +745,8 @@ export function McpConfigView({
   onAddSubmit?: (request: McpAddActionRequest) => void;
   onSelect: (key: string) => void;
   onRefresh: () => void;
-  onCodemodeChange: (preference: McpCodemodePreference) => void;
-  /** Saves the global `codemode.mode`; "on" removes it, pi's default. */
-  onCodemodeModeChange?: (mode: CodemodeMode) => void;
-  /** Saves the global `codemode.inlineBudget`; null removes it, for pi's default. */
-  onCodemodeInlineBudgetSave?: (budget: number | null) => void;
   onServerSwitch?: (server: McpServerInfo, enabled: boolean) => void;
   /** Turns a global server on or off in the listed project alone. */
-  onServerSwitchInProject?: (server: McpServerInfo, enabled: boolean) => void;
   onExposureChange?: (server: McpServerInfo, exposure: McpExposure) => void;
   onGroupSwitch?: (scope: McpScope, servers: McpServerInfo[], enabled: boolean) => void;
   onRemove?: (server: McpServerInfo) => void;
@@ -907,12 +756,10 @@ export function McpConfigView({
   onSignOut?: (server: McpServerInfo) => void;
   onSignInPaste?: (server: McpServerInfo, flowId: string, value: string) => void;
   onSignInCancel?: (server: McpServerInfo, flowId: string) => void;
-  onTrustProject?: () => void;
   onClose: () => void;
 }) {
   const { t } = useI18n();
   const unavailableNoticeId = useId();
-  const trustNoticeId = useId();
   // The panel's own test results count as each server's status while they are the newest.
   const data = load.state === "loaded" ? mcpWithTestResults(load.data, tests) : undefined;
   const groups = data ? mcpServerGroups(data, Boolean(cwd)) : [];
@@ -923,27 +770,9 @@ export function McpConfigView({
   const unavailable = data ? mcpUnavailableNotice(data.mcp) : undefined;
   // MCP off says more: no session connects anything then.
   const hostInactive = unavailable ? undefined : data?.hostInactive;
-  const projectFile = data?.files.find((file) => file.scope === "project");
-  const trustNotice = data ? mcpTrustNotice(data.project, projectFile) : undefined;
-  // Trust only where the dialog would offer it: the folder requires trust and is not trusted.
-  const onTrust = onTrustProject && mcpProjectTrustable(data?.project) ? onTrustProject : undefined;
-  const offersTrust = trustNotice?.kind === "untrusted" && onTrust !== undefined;
-  // The trust dialog hands focus back to Trust… when it closes, and after a
-  // successful trust the reload removes that button with its notice: focus
-  // would fall to the page behind Settings. It goes to the selected row
-  // instead, which the reload keeps; focus anywhere else stays where it is.
-  // No row is selected while the add pane is open or the list is empty, so
-  // every fallback ends at the Add MCP server action, on screen whenever the
-  // overview has loaded.
   const selectedRowRef = useRef<HTMLButtonElement>(null);
   const addActionRef = useRef<HTMLButtonElement>(null);
   const focusFallback = () => selectedRowRef.current ?? addActionRef.current;
-  const offeredTrustRef = useRef(offersTrust);
-  useEffect(() => {
-    const offeredTrust = offeredTrustRef.current;
-    offeredTrustRef.current = offersTrust;
-    if (offeredTrust && !offersTrust) focusIfLost(document, focusFallback());
-  }, [offersTrust]);
   // A removal unmounts the pane its Remove button sat in, and a finished or
   // expired undo the notice its Undo button sat in, so focus would fall to the
   // page behind Settings: it moves to Undo once offered, and to the selected
@@ -960,14 +789,10 @@ export function McpConfigView({
   const problems = data ? mcpFileProblems(data.files) : [];
   const counts = mcpGroupCounts(servers);
   const globalFile = data?.files.find((file) => file.scope === "global");
-  // No Code mode under the omp runtime: nothing codemode-shaped gates the detail pane.
-  const autoEnable: McpAutoEnableCodemode | undefined = data
-    ? (data.codemode ? mcpEffectiveAutoEnableCodemode(data) : { value: true })
-    : undefined;
   const emptyKey = data ? mcpEmptyDetailKey(servers.length, data.files) : undefined;
   // Every control waits while a change, a Code mode save or a load is on its way, so the listing a click
   // acts on is the one shown, and one write's answer never replaces what another just saved.
-  const controlsBusy = busy !== null || refreshing || codemodeSave.saving;
+  const controlsBusy = busy !== null || refreshing;
   // Waiting disables the control a change was started from, and a disabled
   // element loses focus to the page behind Settings. Once nothing waits (a
   // refused change waits for its reload too), focus goes back to it, or to the
@@ -983,19 +808,9 @@ export function McpConfigView({
   }, [focusBack, controlsBusy]);
   const writeBlock = (scope: McpScope): McpWriteBlock | undefined => (data ? mcpWriteBlock(scope, data) : undefined);
   const writesOff = data ? mcpWritesOff(data.mcp) : false;
-  const projectServers = groups.find((group) => group.scope === "project")?.servers ?? [];
-  const projectBlock = writeBlock("project");
-  // The notices above the list say why a switch cannot be used; a disabled one points at them.
-  const blockNoticeId = (block: McpWriteBlock | undefined) => {
-    if (block === "mcp-off") return unavailable ? unavailableNoticeId : undefined;
-    return block && trustNotice?.kind === "untrusted" ? trustNoticeId : undefined;
-  };
-  const trustMessage = trustNotice?.kind === "untrusted"
-    ? [
-        noticeText(trustNotice, t),
-        projectBlock && projectBlock !== "mcp-off" && projectServers.length > 0 ? t(MCP_READ_ONLY_KEYS[projectBlock]) : null,
-      ].filter(Boolean).join(" ")
-    : "";
+  const blockNoticeId = (block: McpWriteBlock | undefined) => (
+    block === "mcp-off" && unavailable ? unavailableNoticeId : undefined
+  );
 
   return (
     <ConfigPanelShell
@@ -1022,10 +837,6 @@ export function McpConfigView({
         {load.state === "loaded" && load.projectError && (
           <ConfigNotice>{t("mcp.projectNotListed", { reason: failureText(load.projectError, t) })}</ConfigNotice>
         )}
-        {trustNotice?.kind === "untrusted" && (
-          <ConfigTrustNotice id={trustNoticeId} message={trustMessage} trustLabel={t("mcp.trust.trustButton")} onTrust={onTrust} />
-        )}
-        {trustNotice?.kind === "inherited" && <ConfigNotice>{noticeText(trustNotice, t)}</ConfigNotice>}
         {undo && (
           <ConfigNotice
             action={undo.error?.reason === "undo-unavailable" ? undefined : (
@@ -1063,17 +874,6 @@ export function McpConfigView({
               </div>
             ) : data && context ? (
               <>
-                {/* First, so the 190px phone sidebar always shows it, however many servers follow. */}
-                {data.codemode ? (
-                  <div className="config-sidebar-group">
-                    <McpCodemodeRow
-                      codemode={data.codemode}
-                      active={!adding && selected === MCP_CODEMODE_SELECTION}
-                      rowRef={selectedRowRef}
-                      onSelect={onSelect}
-                    />
-                  </div>
-                ) : null}
                 {groups.map((group) => {
                   const block = writeBlock(group.scope);
                   return (
@@ -1105,7 +905,7 @@ export function McpConfigView({
 
         <ConfigDetail>
           <ConfigDetailStack className="is-fill">
-            {!data || !context || !autoEnable || !emptyKey ? null : adding ? (
+            {!data || !context || !emptyKey ? null : adding ? (
               <McpAddServer
                 data={data}
                 cwd={cwd}
@@ -1115,31 +915,15 @@ export function McpConfigView({
                 failure={addFailure}
                 onDraftChange={onAddDraftChange}
                 onSubmit={onAddSubmit}
-                onTrustProject={onTrust}
-              />
-            ) : selected === MCP_CODEMODE_SELECTION && data.codemode ? (
-              <McpCodemodeDetail
-                codemode={data.codemode}
-                autoEnable={autoEnable}
-                save={codemodeSave}
-                serverBusy={busy !== null}
-                onChange={onCodemodeChange}
-                onModeChange={onCodemodeModeChange}
-                onInlineBudgetSave={onCodemodeInlineBudgetSave}
               />
             ) : selectedServer ? (
               <McpServerDetail
                 key={mcpServerKey(selectedServer)}
                 server={selectedServer}
                 context={context}
-                codemode={data.codemode}
-                toolSearchDisabled={data.toolSearchDisabled}
-                autoEnable={autoEnable}
                 block={writeBlock(selectedServer.scope)}
                 blockNoticeId={blockNoticeId(writeBlock(selectedServer.scope))}
                 uncheckedSaid={unavailable?.key === "mcp.unavailable.internals-unavailable"}
-                inProject={mcpInProjectView(selectedServer, data)}
-                inProjectBlock={writeBlock("project")}
                 savedWhileOff={!data.mcp.available && !writesOff}
                 busy={busy}
                 controlsBusy={controlsBusy}
@@ -1150,12 +934,6 @@ export function McpConfigView({
                 signInBlock={mcpSignInBlock(selectedServer, data)}
                 signOutBlock={mcpSignOutBlock(selectedServer, data)}
                 onSwitch={onServerSwitch}
-                onSwitchInProject={onServerSwitchInProject}
-                onShowServer={(key) => {
-                  onSelect(key);
-                  // The pane the button sat in goes with the selection: focus follows to the row now selected.
-                  requestAnimationFrame(() => focusIfLost(document, focusFallback()));
-                }}
                 onExposureChange={onExposureChange}
                 onRemove={onRemove}
                 onTest={onTest}
@@ -1167,7 +945,7 @@ export function McpConfigView({
             ) : (
               <ConfigEmptyState>
                 {emptyKey === "mcp.empty"
-                  ? t(emptyKey, { globalPath: displayMcpPath(globalFile?.path ?? "~/.pi/agent/mcp.json") })
+                  ? t(emptyKey, { globalPath: displayMcpPath(globalFile?.path ?? "~/.omp/agent/mcp.json") })
                   : t(emptyKey)}
               </ConfigEmptyState>
             )}
@@ -1248,43 +1026,10 @@ function McpAddedNoticeView({
         </ConfigButton>
       ) : undefined}
     >
-      {added.trustedFolder === undefined
-        ? t("mcp.add.added", { name, path })
-        : added.trustedFolder === cwd
-          ? t("mcp.add.addedTrustedHere", { name, path })
-          : t("mcp.add.addedTrusted", { name, path, folder: displayMcpPath(added.trustedFolder) })}
+      {t("mcp.add.added", { name, path })}
       {testing && <> {t("mcp.add.testing")}</>}
       {asksSignIn && <> {t("mcp.add.needsSignIn")}</>}
     </ConfigNotice>
-  );
-}
-
-function McpCodemodeRow({
-  codemode,
-  active,
-  rowRef,
-  onSelect,
-}: {
-  codemode: McpCodemodeInfo;
-  active: boolean;
-  /** Set to this row's button while it is the selected one. */
-  rowRef: Ref<HTMLButtonElement>;
-  onSelect: (key: string) => void;
-}) {
-  const { t } = useI18n();
-  const state = mcpCodemodeRowState(codemode);
-  const stateText = t(MCP_CODEMODE_STATE_KEYS[state]);
-  return (
-    <ConfigSidebarItem
-      ref={active ? rowRef : undefined}
-      active={active}
-      aria-label={t("mcp.codemode.rowLabel", { state: stateText })}
-      onClick={() => onSelect(MCP_CODEMODE_SELECTION)}
-    >
-      <ConfigStatusDot {...mcpStatusDot(mcpCodemodeTone(state))} />
-      <ConfigSidebarText className="is-grow">{t("mcp.codemode.title")}</ConfigSidebarText>
-      <span className={`mcp-sidebar-badge is-${mcpCodemodeTone(state)}`}>{stateText}</span>
-    </ConfigSidebarItem>
   );
 }
 
@@ -1410,14 +1155,9 @@ function McpNameList({ names }: { names: readonly string[] }) {
 function McpServerDetail({
   server,
   context,
-  codemode,
-  toolSearchDisabled,
-  autoEnable,
   block,
   blockNoticeId,
   uncheckedSaid,
-  inProject,
-  inProjectBlock,
   savedWhileOff,
   busy,
   controlsBusy,
@@ -1428,8 +1168,6 @@ function McpServerDetail({
   signInBlock,
   signOutBlock,
   onSwitch,
-  onSwitchInProject,
-  onShowServer,
   onExposureChange,
   onRemove,
   onTest,
@@ -1440,20 +1178,12 @@ function McpServerDetail({
 }: {
   server: McpServerInfo;
   context: McpRowContext;
-  /** Absent under the omp runtime, which has no Code mode. */
-  codemode?: McpCodemodeInfo;
-  toolSearchDisabled: McpResponse["toolSearchDisabled"];
-  autoEnable: McpAutoEnableCodemode;
   /** Why this server cannot be changed here. */
   block: McpWriteBlock | undefined;
   /** The notice above the list that already says `block`, so the pane does not say it again. */
   blockNoticeId: string | undefined;
   /** The MCP-off notice already says the entries are listed unchecked. */
   uncheckedSaid: boolean;
-  /** A global server's "This project" row (`mcpInProjectView()`), when it has one. */
-  inProject: McpInProjectView | undefined;
-  /** Why the project's file cannot be changed here. */
-  inProjectBlock: McpWriteBlock | undefined;
   /** MCP is off by `-builtin:mcp`: changes are written, but no session connects these servers. */
   savedWhileOff: boolean;
   busy: string | null;
@@ -1470,8 +1200,6 @@ function McpServerDetail({
   signInBlock: McpTestBlock | undefined;
   signOutBlock: McpTestBlock | undefined;
   onSwitch: (server: McpServerInfo, enabled: boolean) => void;
-  onSwitchInProject: (server: McpServerInfo, enabled: boolean) => void;
-  onShowServer: (key: string) => void;
   onExposureChange: (server: McpServerInfo, exposure: McpExposure) => void;
   onRemove: (server: McpServerInfo) => void;
   onTest: (server: McpServerInfo) => void;
@@ -1490,17 +1218,16 @@ function McpServerDetail({
   const listed = status?.origin === "test" && status.state === "connected" && status.toolCount > 0 ? status : undefined;
   // A refused entry never connects, so nothing in it runs or is sent.
   const connects = server.invalidError === undefined;
-  const http = server.transport === "http" || (server.transport === undefined && server.url !== undefined);
+  const http = server.transport === "http" || server.transport === "sse" || (server.transport === undefined && server.url !== undefined);
   const stdio = !http && (server.transport === "stdio" || server.command !== undefined);
-  const reachNotice = server.exposure && codemode ? mcpExposureReachNotice(server.exposure, { codemode, toolSearchDisabled }, autoEnable) : undefined;
   const exposureId = useId();
-  const inProjectNoteId = useId();
   const key = mcpServerKey(server);
   const name = revealHiddenCharacters(server.name);
   // The route never turns on an entry that references PI_WEB_PASSWORD; turning one off still works.
   const passwordKeepsOff = !server.enabled && server.webPasswordField !== undefined;
   // An entry that is not an object has no `enabled` to write; Remove still works.
   const switchless = server.notAnObject === true;
+  const readOnly = server.readOnly === true;
   // The note under the controls: why they cannot be used, or, under -builtin:mcp, that a change is
   // written but no session connects its servers. Nothing when they simply work.
   // A block the notice above the list already states is not repeated here; the controls point at that notice.
@@ -1510,9 +1237,11 @@ function McpServerDetail({
       ? t("mcp.reason.entry-not-object")
       : passwordKeepsOff
         ? t("mcp.reason.web-password")
-        : savedWhileOff
-          ? t("mcp.write.savedWhileOff")
-          : undefined;
+        : readOnly
+          ? t("mcp.reason.read-only")
+          : savedWhileOff
+            ? t("mcp.write.savedWhileOff")
+            : undefined;
   const whyId = note ? noteId : block ? blockNoticeId : undefined;
   // A test, sign-in or sign-out block that is the write block is said by that notice too.
   const saidAbove = (reason: McpTestBlock | undefined) => reason !== undefined && reason === block && blockNoticeId !== undefined;
@@ -1536,8 +1265,8 @@ function McpServerDetail({
             <ConfigButton
               variant="danger"
               size="small"
-              disabled={controlsBusy || block !== undefined}
-              aria-describedby={block ? whyId : undefined}
+              disabled={controlsBusy || block !== undefined || readOnly}
+              aria-describedby={block || readOnly ? whyId : undefined}
               onClick={() => onRemove(server)}
             >
               {busy === `remove:${key}` ? t("i18n.removing") : t("i18n.remove")}
@@ -1650,7 +1379,7 @@ function McpServerDetail({
                       aria-label={t("mcp.exposure.label", { name })}
                       aria-describedby={[exposureId, block ? whyId : null].filter(Boolean).join(" ")}
                       value={server.exposure}
-                      disabled={controlsBusy || block !== undefined}
+                      disabled={controlsBusy || block !== undefined || readOnly}
                       onChange={(event) => {
                         const exposure = event.target.value as McpExposure;
                         if (exposure !== server.exposure) onExposureChange(server, exposure);
@@ -1670,42 +1399,9 @@ function McpServerDetail({
                   {server.toolExposureCount !== undefined && (
                     <span className="mcp-config-line is-dim">{t("mcp.exposure.toolOverrides", { count: server.toolExposureCount })}</span>
                   )}
-                  {reachNotice && <span className="mcp-config-line is-warning">{noticeText(reachNotice, t)}</span>}
                 </>
               )}
               {listed && <McpTestToolList status={listed} serverExposure={server.exposure} />}
-            </span>
-          </ConfigDetailGridRow>
-        )}
-        {inProject && (
-          <ConfigDetailGridRow label={t("mcp.detail.inProject")} tone="plain">
-            <span className="mcp-config-lines">
-              {inProject.kind === "override" ? (
-                <>
-                  <span className="mcp-config-line">
-                    {inProject.applies ? t("mcp.inProject.overridden", { keys: inProject.keys.join(", ") }) : t("mcp.inProject.refused")}
-                  </span>
-                  <span>
-                    <ConfigButton size="small" onClick={() => onShowServer(inProject.key)}>{t("mcp.inProject.show")}</ConfigButton>
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span>
-                    <ConfigButton
-                      size="small"
-                      disabled={controlsBusy || inProjectBlock !== undefined || passwordKeepsOff}
-                      aria-describedby={[inProjectNoteId, inProjectBlock || passwordKeepsOff ? whyId : null].filter(Boolean).join(" ")}
-                      onClick={() => onSwitchInProject(server, !server.enabled)}
-                    >
-                      {busy === `in-project:${key}`
-                        ? t("i18n.saving")
-                        : t(server.enabled ? "mcp.inProject.turnOff" : "mcp.inProject.turnOn")}
-                    </ConfigButton>
-                  </span>
-                  <span id={inProjectNoteId} className="mcp-config-line is-dim">{t("mcp.inProject.saved")}</span>
-                </>
-              )}
             </span>
           </ConfigDetailGridRow>
         )}
@@ -1988,299 +1684,6 @@ function McpStatusRow({
         {/* Its own line, so no locale has to join two sentences with a space. */}
         {!testBlock && server.commandFields.length > 0 && <span className="mcp-config-line is-dim">{t(MCP_TEST_SERIAL_KEY)}</span>}
       </span>
-    </ConfigDetailGridRow>
-  );
-}
-
-/**
- * Code mode: the one choice, Automatic or Always on, saved to the global
- * `defaultTools` and read by sessions started afterwards (pi applies
- * `defaultTools` when it creates a session, so nothing reloads); a trusted
- * project whose own `defaultTools` decides it there; the global
- * `codemode.mode` and `codemode.inlineBudget` rows; whether its sandbox can
- * run; and whether a setting turns it off. Always on is disabled, with the
- * reason as text under the switch, while no session could offer Code mode.
- */
-function McpCodemodeDetail({
-  codemode,
-  autoEnable,
-  save,
-  serverBusy,
-  onChange,
-  onModeChange,
-  onInlineBudgetSave,
-}: {
-  codemode: McpCodemodeInfo;
-  autoEnable: McpAutoEnableCodemode;
-  save: McpCodemodeSaveState;
-  /** A server change is on its way; its answer carries the Code mode choice as read before this save. */
-  serverBusy: boolean;
-  onChange: (preference: McpCodemodePreference) => void;
-  onModeChange: (mode: CodemodeMode) => void;
-  onInlineBudgetSave: (budget: number | null) => void;
-}) {
-  const { t } = useI18n();
-  const sandbox = codemode.sandbox;
-  const preference = codemode.preference;
-  const waiting = save.saving || serverBusy;
-  // A save shows its progress and failure in the row it was made from.
-  const choiceSave = save.target === undefined || save.target === "preference" ? save : { saving: false, error: null };
-  const automaticNotice = mcpCodemodeAutomaticNotice(codemode, autoEnable);
-  const alwaysUnavailable = mcpCodemodeAlwaysUnavailableNotice(codemode);
-  const builtinNotice = mcpCodemodeBuiltinNotice(codemode);
-  const projectOverride = mcpCodemodeProjectOverrideNotice(codemode);
-  return (
-    <ConfigDetailStack>
-      <ConfigDetailHeader>
-        <ConfigDetailHeaderInfo>
-          <ConfigDetailTitle>{t("mcp.codemode.title")}</ConfigDetailTitle>
-        </ConfigDetailHeaderInfo>
-      </ConfigDetailHeader>
-      <p className="mcp-config-line">{t("mcp.codemode.intro")}</p>
-
-      <ConfigDetailGrid>
-        <ConfigDetailGridRow label={t("mcp.codemode.mode")} tone="plain">
-          <div className="mcp-config-lines">
-            {preference ? (
-              <>
-                <ConfigScopeSwitch
-                  value={preference}
-                  label={t("mcp.codemode.title")}
-                  options={[
-                    { value: "automatic", label: t(MCP_CODEMODE_STATE_KEYS.automatic), disabled: waiting },
-                    {
-                      value: "always",
-                      label: t(MCP_CODEMODE_STATE_KEYS.always),
-                      disabled: waiting || alwaysUnavailable !== undefined,
-                    },
-                  ]}
-                  disabledReason={alwaysUnavailable ? noticeText(alwaysUnavailable, t) : null}
-                  onChange={(value) => {
-                    if (value !== preference) onChange(value);
-                  }}
-                >
-                  {choiceSave.saving && <span role="status" className="mcp-config-line is-dim">{t("i18n.saving")}</span>}
-                </ConfigScopeSwitch>
-                <span className="mcp-config-line">
-                  {t(preference === "always" ? "mcp.codemode.alwaysDescription" : "mcp.codemode.automaticDescription")}
-                </span>
-              </>
-            ) : (
-              <span className="mcp-config-line is-warning">
-                {t("mcp.codemode.preferenceError")}{" "}
-                <code className="mcp-config-chip">{revealHiddenCharacters(codemode.preferenceError ?? "")}</code>
-              </span>
-            )}
-            {/* Shown on every platform: unlike the PowerShell switch, Code mode is not Windows-only. */}
-            {choiceSave.error && (
-              <span role="alert" className="mcp-config-line is-error">
-                {t("mcp.codemode.saveFailed")}{" "}
-                <McpCodemodeSaveFailure error={choiceSave.error} />
-              </span>
-            )}
-            {projectOverride && <span className="mcp-config-line is-warning">{noticeText(projectOverride, t)}</span>}
-            {automaticNotice && <span className="mcp-config-line is-warning">{noticeText(automaticNotice, t)}</span>}
-          </div>
-        </ConfigDetailGridRow>
-        {codemode.mode ? (
-          <McpCodemodeModeRow mode={codemode.mode} codemode={codemode} save={save} waiting={waiting} onChange={onModeChange} />
-        ) : codemode.modeError !== undefined && (
-          <ConfigDetailGridRow label={t("mcp.codemode.toolMode")} tone="plain">
-            <span className="mcp-config-line is-warning">
-              {t("mcp.codemode.preferenceError")}{" "}
-              <code className="mcp-config-chip">{revealHiddenCharacters(codemode.modeError)}</code>
-            </span>
-          </ConfigDetailGridRow>
-        )}
-        {codemode.inlineBudget ? (
-          <McpCodemodeInlineBudgetRow
-            budget={codemode.inlineBudget}
-            save={save}
-            waiting={waiting}
-            onSave={onInlineBudgetSave}
-          />
-        ) : codemode.inlineBudgetError !== undefined && (
-          <ConfigDetailGridRow label={t("mcp.codemode.inlineBudget")} tone="plain">
-            <span className="mcp-config-line is-warning">
-              {t("mcp.codemode.preferenceError")}{" "}
-              <code className="mcp-config-chip">{revealHiddenCharacters(codemode.inlineBudgetError)}</code>
-            </span>
-          </ConfigDetailGridRow>
-        )}
-        <ConfigDetailGridRow label={t("mcp.codemode.sandbox")} tone="plain">
-          {sandbox.state === "unavailable" ? (
-            <span className="mcp-config-line is-warning">
-              {t("mcp.codemode.sandbox.unavailable")}{" "}
-              <code className="mcp-config-chip">{revealHiddenCharacters(sandbox.error)}</code>
-            </span>
-          ) : (
-            <span className="mcp-config-line">
-              {t(sandbox.state === "available" ? "mcp.codemode.sandbox.available" : "mcp.codemode.sandbox.not-checked")}
-            </span>
-          )}
-        </ConfigDetailGridRow>
-        {builtinNotice && (
-          <ConfigDetailGridRow label={t("mcp.codemode.builtin")} tone="error">
-            {noticeText(builtinNotice, t)}
-          </ConfigDetailGridRow>
-        )}
-      </ConfigDetailGrid>
-    </ConfigDetailStack>
-  );
-}
-
-/** Why a Code mode save failed: a timeout may have landed, a refusal is translated, an internal failure shows its diagnostic. */
-function McpCodemodeSaveFailure({ error }: { error: McpLoadFailure }) {
-  const { t } = useI18n();
-  if (error.timedOut) return <>{t("mcp.codemode.saveTimedOut")}</>;
-  if (error.reason && error.reason !== "internal") return <>{t(`mcp.reason.${error.reason}`)}</>;
-  return <code className="mcp-config-chip">{revealHiddenCharacters(error.error)}</code>;
-}
-
-/**
- * The mode row of the Code mode pane: the global `codemode.mode`, whether the
- * active built-in and extension tools stay declared to the model while Code
- * mode is on ("on", pi's default) or are reached only from scripts ("only").
- * Sessions read it when they start, like the choice. Choosing the pressed
- * option saves too while the stored value is not a mode, which that replaces.
- */
-function McpCodemodeModeRow({
-  mode,
-  codemode,
-  save,
-  waiting,
-  onChange,
-}: {
-  mode: McpCodemodeMode;
-  /** The rest of the pane's Code mode, which the notices weigh the mode against. */
-  codemode: McpCodemodeInfo;
-  save: McpCodemodeSaveState;
-  /** A Code mode save or a server change is on its way. */
-  waiting: boolean;
-  onChange: (mode: CodemodeMode) => void;
-}) {
-  const { t } = useI18n();
-  const own = save.target === "mode";
-  const notices = mcpCodemodeModeNotices(codemode);
-  return (
-    <ConfigDetailGridRow label={t("mcp.codemode.toolMode")} tone="plain">
-      <div className="mcp-config-lines">
-        <ConfigScopeSwitch
-          value={mode.value}
-          label={t("mcp.codemode.toolMode")}
-          options={[
-            { value: "on", label: t(MCP_CODEMODE_MODE_KEYS.on), disabled: waiting },
-            { value: "only", label: t(MCP_CODEMODE_MODE_KEYS.only), disabled: waiting },
-          ]}
-          onChange={(value) => {
-            if (mcpCodemodeModeChanges(mode, value)) onChange(value);
-          }}
-        >
-          {own && save.saving && <span role="status" className="mcp-config-line is-dim">{t("i18n.saving")}</span>}
-        </ConfigScopeSwitch>
-        <span className="mcp-config-line">{t(MCP_CODEMODE_MODE_DESCRIPTION_KEYS[mode.value])}</span>
-        {notices.map((notice) => (
-          <span key={notice.key} className="mcp-config-line is-warning">{noticeText(notice, t)}</span>
-        ))}
-        {own && save.error && (
-          <span role="alert" className="mcp-config-line is-error">
-            {t("mcp.codemode.toolMode.saveFailed")}{" "}
-            <McpCodemodeSaveFailure error={save.error} />
-          </span>
-        )}
-      </div>
-    </ConfigDetailGridRow>
-  );
-}
-
-/**
- * The budget row of the Code mode pane: the global `codemode.inlineBudget`,
- * the estimated tokens the codemode tool's description may spend declaring
- * tools. The field is empty for pi's default, which its placeholder shows;
- * Save (or Enter) writes the change, and saving it empty removes the key.
- * Sessions read it when they start, like the choice. While any Code mode or
- * server write is on its way the field is read-only rather than disabled, so
- * it keeps focus, and Save, which is disabled then, gives focus back to the
- * field once its answer is in.
- */
-function McpCodemodeInlineBudgetRow({
-  budget,
-  save,
-  waiting,
-  onSave,
-}: {
-  budget: McpCodemodeInlineBudget;
-  save: McpCodemodeSaveState;
-  /** A Code mode save or a server change is on its way. */
-  waiting: boolean;
-  onSave: (budget: number | null) => void;
-}) {
-  const { t } = useI18n();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const hintId = useId();
-  const stored = mcpInlineBudgetDraftOf(budget);
-  const [draft, setDraft] = useState(stored);
-  // A newly stored value (this save, or a reload after an edit elsewhere) replaces what was typed.
-  useEffect(() => {
-    setDraft(stored);
-  }, [stored]);
-  const parsed = parseMcpInlineBudgetDraft(draft, budget.max);
-  const changes = mcpInlineBudgetDraftChanges(budget, parsed);
-  const own = save.target === "inlineBudget";
-  const saving = own && save.saving;
-  const wasSavingRef = useRef(saving);
-  useEffect(() => {
-    const wasSaving = wasSavingRef.current;
-    wasSavingRef.current = saving;
-    if (wasSaving && !saving) focusIfLost(document, inputRef.current);
-  }, [saving]);
-  const notices = mcpCodemodeInlineBudgetNotices(budget);
-  return (
-    <ConfigDetailGridRow label={t("mcp.codemode.inlineBudget")} tone="plain">
-      <div className="mcp-config-lines">
-        <form
-          className="mcp-codemode-budget"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (parsed.ok && changes && !waiting) onSave(parsed.value);
-          }}
-        >
-          <input
-            ref={inputRef}
-            className="mcp-add-input mcp-codemode-budget-input"
-            inputMode="numeric"
-            aria-label={t("mcp.codemode.inlineBudget")}
-            aria-describedby={hintId}
-            aria-invalid={parsed.ok ? undefined : true}
-            value={draft}
-            placeholder={String(budget.default)}
-            readOnly={waiting}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <span className="mcp-config-line">{t("mcp.codemode.inlineBudget.unit")}</span>
-          <ConfigButton type="submit" size="small" disabled={!changes || waiting}>
-            {t("mcp.codemode.inlineBudget.save")}
-          </ConfigButton>
-          {saving && <span role="status" className="mcp-config-line is-dim">{t("i18n.saving")}</span>}
-        </form>
-        {!parsed.ok && (
-          <span className="mcp-config-line is-error">{t("mcp.codemode.inlineBudget.invalidDraft", { max: String(budget.max) })}</span>
-        )}
-        <span id={hintId} className="mcp-config-line">
-          {t("mcp.codemode.inlineBudget.description", { default: String(budget.default) })}
-        </span>
-        {notices.map((notice) => (
-          <span key={notice.key} className="mcp-config-line is-warning">{noticeText(notice, t)}</span>
-        ))}
-        {own && save.error && (
-          <span role="alert" className="mcp-config-line is-error">
-            {t("mcp.codemode.inlineBudget.saveFailed")}{" "}
-            <McpCodemodeSaveFailure error={save.error} />
-          </span>
-        )}
-      </div>
     </ConfigDetailGridRow>
   );
 }

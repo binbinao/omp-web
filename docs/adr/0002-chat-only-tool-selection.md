@@ -1,5 +1,7 @@
 # Make Chat only a persisted resource policy
 
+> **Superseded by [ADR 0012](0012-omp-only-runtime.md)**: Omp Web runs exclusively on `omp`, and the tool-preset / Chat-only UI and routes have been removed.
+
 Pi Web treats an explicitly empty tool selection as **Chat only**, not merely as
 an AgentSession whose active tool array happens to be empty.
 

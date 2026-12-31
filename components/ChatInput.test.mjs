@@ -590,44 +590,6 @@ test("keeps the model selector visible when a model error leaves no options", ()
   assert.match(html, /title="No available models"/);
 });
 
-test("renders the read-only tool preset as the active selection", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(
-      I18nProvider,
-      null,
-      React.createElement(ChatInput, {
-        onSend() {},
-        onAbort() {},
-        onToolPresetChange() {},
-        isStreaming: false,
-        toolPreset: "read-only",
-      }),
-    ),
-  );
-
-  assert.match(html, /title="Change tool preset: read-only"/);
-  assert.match(html, />read-only<\/span>/);
-});
-
-test("renders the empty tool preset as Chat only", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(
-      I18nProvider,
-      null,
-      React.createElement(ChatInput, {
-        onSend() {},
-        onAbort() {},
-        onToolPresetChange() {},
-        isStreaming: false,
-        toolPreset: "none",
-      }),
-    ),
-  );
-
-  assert.match(html, /title="Change tool preset: Chat only"/);
-  assert.match(html, />Chat only<\/span>/);
-});
-
 test("renders the compact composer with the standard Send button and no session controls", () => {
   const html = renderToStaticMarkup(
     React.createElement(
@@ -835,7 +797,7 @@ test("locks built-in command submission until it settles", async (t) => {
     clearInput() {},
     onBuiltinCommand: async () => new Promise((resolve) => { callback.resolve = resolve; }),
     setBuiltinCommandPending(value) { callback.pendingStates.push(value); },
-    valueRef: { current: "/reload" },
+    valueRef: { current: "/compact" },
     draftKeyRef: { current: "session-a" },
     holdStoredDraft(key) {
       callback.holds.push(key);
@@ -845,9 +807,9 @@ test("locks built-in command submission until it settles", async (t) => {
   callback.pendingStates = [];
   callback.holds = [];
 
-  const first = callback("/reload");
+  const first = callback("/compact");
   assert.deepEqual(callback.pendingStates, [true]);
-  assert.equal(await callback("/reload"), true);
+  assert.equal(await callback("/compact"), true);
   assert.deepEqual(callback.pendingStates, [true]);
   assert.deepEqual(callback.holds, ["session-a"], "a second press takes no second hold");
   callback.resolve({ handled: true });
@@ -859,13 +821,8 @@ test("locks built-in command submission until it settles", async (t) => {
 test("keeps only read-only built-ins available while a run is active", () => {
   assert.equal(canRunBuiltinSlashCommandWhileStreaming("/copy"), true);
   assert.equal(canRunBuiltinSlashCommandWhileStreaming("/session"), true);
-  // /side forks the session at file level, so a side question during a long
-  // parent run is the primary use case (ADR 0007).
-  assert.equal(canRunBuiltinSlashCommandWhileStreaming("/side"), true);
-  assert.equal(canRunBuiltinSlashCommandWhileStreaming("/side why did the test fail?"), true);
   assert.equal(canRunBuiltinSlashCommandWhileStreaming("/compact"), false);
   assert.equal(canRunBuiltinSlashCommandWhileStreaming("/auto-compact"), false);
-  assert.equal(canRunBuiltinSlashCommandWhileStreaming("/reload"), false);
 });
 
 test("a bare /mcp reaches the built-in handler while a run is active", () => {

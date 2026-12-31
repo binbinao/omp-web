@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Amended 2026-10-02: why a switch cannot move is visible text, not a
+Superseded by [ADR 0012](0012-omp-only-runtime.md) (the `enabledModels` editor and routes have been removed; models are configured in `omp`'s `models.yml`). Previously: Accepted. Amended 2026-10-02: why a switch cannot move is visible text, not a
 tooltip (see "Chrome is a tooltip").
 
 ## Context

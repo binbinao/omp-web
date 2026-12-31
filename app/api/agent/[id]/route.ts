@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { resolveSessionPath } from "@/lib/session-reader";
-import { startRpcSession, getRpcSession, evictStaleRpcSession, setRpcSessionTools } from "@/lib/rpc-manager";
+import { startRpcSession, getRpcSession } from "@/lib/rpc-manager";
 import { cwdMissingBody, missingCwdFromBody } from "@/lib/missing-cwd";
 import { EXTENSION_REPORTED_CODE } from "@/lib/agent-client";
 import { errorMessage, httpErrorStatus, refusal } from "@/lib/errors";
-import { ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
 import { unsupportedCommandError } from "@/lib/omp-rpc/command-map";
 
 // POST /api/agent/[id] - Send a command to an existing session
@@ -30,25 +29,12 @@ export async function POST(
     }
     const toolNames = requestedToolNames as string[] | undefined;
 
-    // A command that writes hangs its entry off the wrapper's leaf, so a wrapper the file has
-    // moved past (the pi CLI appended to this session and quit) must go first: it would orphan
-    // what the CLI wrote since, and the page would regress to the point it last wrote (#2075).
-    evictStaleRpcSession(id, body.type);
+    if (body.type === "set_tools") {
+      throw unsupportedCommandError("set_tools");
+    }
 
     // Fast path: already-running session
     const existing = getRpcSession(id);
-    if (body.type === "set_tools") {
-      if (ompRuntimeEnabled()) throw unsupportedCommandError("set_tools");
-      const filePath = existing?.sessionFile || await resolveSessionPath(id) || undefined;
-      if (!existing?.isAlive() && !filePath) {
-        return NextResponse.json({ error: "Session not found" }, { status: 404 });
-      }
-      const changed = await setRpcSessionTools(id, filePath, toolNames);
-      return NextResponse.json({
-        success: true,
-        data: { sessionId: changed.sessionId, recreated: changed.recreated },
-      });
-    }
     if (existing?.isAlive()) {
       const result = await existing.send(body);
       promptAccepted = body.type === "prompt";

@@ -11,9 +11,9 @@ import { CheckIcon, FolderIcon, FolderPlusIcon } from "./SidebarIcons";
 export type GetStartedProjectStep =
   | {
       kind: "choose";
-      /** ~/pi-cwd/starter, created with its sample files the first time. */
+      /** ~/omp-cwd/starter, created with its sample files the first time. */
       onStarterProject: () => void;
-      /** Today's ~/pi-cwd folder, as "Use default directory". */
+      /** Today's ~/omp-cwd folder, as "Use default directory". */
       onEmptyProject: () => void;
       /** The folder picker; focus goes back to `opener` when it closes without a pick. */
       onOpenFolder: (opener: HTMLElement) => void;

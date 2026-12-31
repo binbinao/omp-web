@@ -11,7 +11,7 @@ import type { NewSessionTarget } from "@/lib/new-session-context";
 // (a validated folder, a pick that named its project), which projectForCwd()
 // prefers for that cwd.
 
-/** The routes that create a folder to open: today's ~/pi-cwd folder, the starter project. */
+/** The routes that create a folder to open: today's ~/omp-cwd folder, the starter project. */
 type CreatedDirectoryEndpoint = "/api/default-cwd" | "/api/starter-project";
 
 /** Who opened the folder picker: the files' project menu, or the composer's bar. */
@@ -135,7 +135,7 @@ export function useCustomProjectPath({ onSelectCwd, focusAfterCommit }: CustomPr
   }, []);
 
   /**
-   * A folder the server creates (today's ~/pi-cwd folder, the starter project),
+   * A folder the server creates (today's ~/omp-cwd folder, the starter project),
    * validated as a picked one.
    */
   const openCreatedDirectory = useCallback(async (endpoint: CreatedDirectoryEndpoint, purpose: CustomPathPurpose) => {
@@ -150,7 +150,7 @@ export function useCustomProjectPath({ onSelectCwd, focusAfterCommit }: CustomPr
       // ignore
     }
   }, [commit]);
-  /** "Use default directory": today's ~/pi-cwd folder. */
+  /** "Use default directory": today's ~/omp-cwd folder. */
   const openDefaultDirectory = useCallback(
     (purpose: CustomPathPurpose = "files") => openCreatedDirectory("/api/default-cwd", purpose),
     [openCreatedDirectory],

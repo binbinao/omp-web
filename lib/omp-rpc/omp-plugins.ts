@@ -139,7 +139,7 @@ export async function readOmpPlugins(env: NodeJS.ProcessEnv = process.env): Prom
     }
   }
 
-  return { packages, standaloneExtensions, totals: emptyCounts(), diagnostics, projectResourcesLoaded: true, runtime: "omp" };
+  return { packages, standaloneExtensions, totals: emptyCounts(), diagnostics, projectResourcesLoaded: true };
 }
 
 export type OmpPluginAction = "install" | "remove" | "update" | "enable" | "disable";
