@@ -2,13 +2,16 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { useOmpVersion } from "@/hooks/useOmpVersion";
+import { normalizeOmpVersion } from "@/lib/omp-version";
 
 /**
  * The sidebar's brand with the files below the sessions (its toolbar row,
  * components/SessionSidebar.tsx; the tabs layout has its tabs there), with
- * the old sidebar's easter egg: a click scrambles "Pi Web" into the versions
- * (pi-web's, a "p", pi's) in the accent; they scramble back after
- * VERSION_SHOWN_MS, or at once on a second click.
+ * the old sidebar's easter egg: a click scrambles "Omp Web" into the versions
+ * (omp-web's, an "o", omp's — or omp-web's alone when omp's is unavailable)
+ * in the accent; they scramble back after VERSION_SHOWN_MS, or at once on a
+ * second click.
  */
 
 export const BRAND_TEXT = "Omp Web";
@@ -18,9 +21,11 @@ export const VERSION_SHOWN_MS = 3000;
 export const SCRAMBLE_FRAMES_PER_CHAR = 4;
 export const SCRAMBLE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
 
-/** The versions as the brand shows them: "0.11.0p1.1.0". */
-export function brandVersionText(appVersion: string | undefined, piVersion: string | undefined): string {
-  return `${appVersion ?? "0.0.0"}p${piVersion ?? "0.0.0"}`;
+/** The versions as the brand shows them: "0.28.0o19.2.0", or "0.28.0" when omp is unavailable. */
+export function brandVersionText(appVersion: string | undefined, ompVersion: string | undefined): string {
+  const app = appVersion ?? "0.0.0";
+  const omp = normalizeOmpVersion(ompVersion);
+  return omp ? `${app}o${omp}` : app;
 }
 
 /** How many frames `target` takes to settle. */
@@ -88,8 +93,8 @@ export function PiWebTitle({ onWidthChange }: {
   const [versionShown, setVersionShown] = useState(false);
   const revertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const appVersion = process.env.NEXT_PUBLIC_APP_VERSION;
-  const piVersion = process.env.NEXT_PUBLIC_PI_VERSION;
-  const text = useScramble(versionShown ? brandVersionText(appVersion, piVersion) : BRAND_TEXT);
+  const ompVersion = useOmpVersion();
+  const text = useScramble(versionShown ? brandVersionText(appVersion, ompVersion) : BRAND_TEXT);
 
   useLayoutEffect(() => {
     onWidthChange?.();
@@ -115,11 +120,14 @@ export function PiWebTitle({ onWidthChange }: {
 
   // The name says what the click shows, so the versions need no click (and
   // no scrambled text is ever read out: the name stays the same).
+  const ariaLabel = ompVersion
+    ? t("sidebar.brandLabel", { app: appVersion ?? "0.0.0", omp: ompVersion })
+    : t("sidebar.brandLabelAppOnly", { app: appVersion ?? "0.0.0" });
   return (
     <button
       type="button"
       className={`sidebar-brand${versionShown ? " is-version" : ""}`}
-      aria-label={t("sidebar.brandLabel", { app: appVersion ?? "0.0.0", pi: piVersion ?? "0.0.0" })}
+      aria-label={ariaLabel}
       onClick={handleClick}
     >
       {text}

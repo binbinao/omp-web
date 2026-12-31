@@ -35,9 +35,13 @@ function sequence(...values) {
   return () => values[index++ % values.length];
 }
 
-test("the versions read as the old brand showed them: pi-web's, a p, pi's", () => {
-  assert.equal(brandVersionText("0.11.0", "1.1.0"), "0.11.0p1.1.0");
-  assert.equal(brandVersionText(undefined, undefined), "0.0.0p0.0.0");
+test("the versions read as omp-web's, an o, omp's — or omp-web's alone when omp is unavailable", () => {
+  assert.equal(brandVersionText("0.11.0", "1.1.0"), "0.11.0o1.1.0");
+  assert.equal(brandVersionText("0.11.0", "omp v1.1.0"), "0.11.0o1.1.0");
+  assert.equal(brandVersionText("0.11.0", "vv1.1.0"), "0.11.0o1.1.0");
+  assert.equal(brandVersionText("0.11.0", undefined), "0.11.0");
+  assert.equal(brandVersionText("0.11.0", ""), "0.11.0");
+  assert.equal(brandVersionText(undefined, undefined), "0.0.0");
   assert.equal(BRAND_TEXT, "Omp Web");
   assert.equal(VERSION_SHOWN_MS, 3000);
 });
@@ -69,14 +73,17 @@ test("the scramble keeps the length and the spaces and settles left to right", (
 test("the brand is a button named for what its click shows, with the brand's text", () => {
   const html = renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(PiWebTitle)));
   const app = process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0";
-  const pi = process.env.NEXT_PUBLIC_PI_VERSION ?? "0.0.0";
-  assert.equal(html, `<button type="button" class="sidebar-brand" aria-label="Omp Web, versions: web ${app}, pi ${pi}">Omp Web</button>`);
+  assert.equal(html, `<button type="button" class="sidebar-brand" aria-label="Omp Web, version: web ${app}">Omp Web</button>`);
   assert.doesNotMatch(html, /style=/, "no inline styles: its look is app/sidebar.css's");
   // In every language, with the visible name in it.
-  for (const locale of ["en", "zh-CN", "zh-TW"]) {
+  for (const locale of ["en", "zh-CN", "zh-TW", "ko", "ru", "ar"]) {
     const label = getLocalePlugin(locale).messages["sidebar.brandLabel"];
     assert.ok(label?.startsWith("Omp Web"), `${locale}: ${label}`);
-    assert.match(label, /\{app\}[\s\S]*\{pi\}/);
+    assert.match(label, /\{app\}[\s\S]*omp\s*\{omp\}/);
+    const appOnly = getLocalePlugin(locale).messages["sidebar.brandLabelAppOnly"];
+    assert.ok(appOnly?.startsWith("Omp Web"), `${locale} appOnly: ${appOnly}`);
+    assert.match(appOnly, /\{app\}/);
+    assert.doesNotMatch(appOnly, /\{omp\}|\{pi\}/);
   }
 });
 
@@ -88,7 +95,7 @@ test("the brand's text sits in the chevron column and is never cut", async () =>
   assert.equal(marginLeft + paddingLeft, 6 + 5);
 
   // At the sidebar's minimum (its line off), beside New's +, the search and
-  // Sort by date (36px cells each), "Pi Web" fits in its 15px code type
+  // Sort by date (36px cells each), "Omp Web" fits in its 15px code type
   // (0.6em a character). The versions, in the 11px of data-fit 2, need
   // VERSIONS_FIT_WIDTH: narrower, they push Sort by date past the edge for
   // the 3 s they show.
@@ -99,9 +106,8 @@ test("the brand's text sits in the chevron column and is never cut", async () =>
   const VERSIONS_FIT_WIDTH = 217;
   const box = (text, fontSize) => marginLeft + 2 * paddingLeft + text.length * 0.6 * fontSize;
   assert.ok(box(BRAND_TEXT, 15) <= SIDEBAR_MIN_WIDTH - 1 - cells, "the brand at 15px");
-  const piPackage = JSON.parse(await readFile(new URL("../node_modules/@earendil-works/pi-coding-agent/package.json", import.meta.url), "utf8"));
-  // Today's versions, with room for a longer one.
-  const versions = brandVersionText(packageJson.version, piPackage.version);
+  // Today's versions (with a typical omp semver), with room for a longer one.
+  const versions = brandVersionText(packageJson.version, "19.2.0");
   const versionsRoom = VERSIONS_FIT_WIDTH - 1 - cells;
   assert.ok(box(versions, 11) <= versionsRoom, `${versions} at 11px`);
   assert.ok(box(`${versions}0`, 11) <= versionsRoom, "and a digit more");

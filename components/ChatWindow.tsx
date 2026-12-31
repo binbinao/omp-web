@@ -49,6 +49,8 @@ import { getUserMessageDraftImages, getUserMessageText } from "@/lib/composer-im
 import { DirectoryPicker } from "./DirectoryPicker";
 import { GetStarted } from "./GetStarted";
 import { OmpMissingNotice } from "./OmpMissingNotice";
+import { useOmpVersion } from "@/hooks/useOmpVersion";
+import { formatOmpVersionLabel } from "@/lib/omp-version";
 import { StarterPrompts } from "./StarterPrompts";
 import { lastSeenNoModels, recordModelAvailability, showsModelOnboarding } from "@/lib/model-onboarding";
 import { ChatMinimap, minimapHasRows, useMessageRefs } from "./ChatMinimap";
@@ -230,6 +232,17 @@ function NewSessionUpdateLink({
           <path d="M7 7h10v10" />
         </svg>
       </a>
+    </>
+  );
+}
+
+function NewSessionOmpVersion() {
+  const label = formatOmpVersionLabel(useOmpVersion());
+  if (!label) return null;
+  return (
+    <>
+      <span aria-hidden="true">·</span>
+      <span className="new-session-meta-pi">{label}</span>
     </>
   );
 }
@@ -1647,7 +1660,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
             </button>
           </div>
         )}
-        {/* The brand (the logo, "Pi Web" and its versions line), then the
+        {/* The brand (the logo, "Omp Web" and its versions line), then the
             project/worktree row right above the composer, all on the
             composer's left edge (.new-session-brand, .new-session-meta and
             .new-session-context in app/globals.css; the side padding and
@@ -1670,8 +1683,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                       <span className="new-session-meta">
                         <span>web v{process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0"}</span>
                         <NewSessionUpdateLink label={(version) => t("appUpdate.releaseNotes", { version })} />
-                        <span aria-hidden="true">·</span>
-                        <span className="new-session-meta-pi">pi v{process.env.NEXT_PUBLIC_PI_VERSION ?? "0.0.0"}</span>
+                        <NewSessionOmpVersion />
                       </span>
                     </div>
                   </div>
