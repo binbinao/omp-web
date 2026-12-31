@@ -1,6 +1,6 @@
 import type { LocalePlugin } from "../types";
 
-/** Pi Web Arabic (ar) language package. */
+/** Omp Web Arabic (ar) language package. */
 export const arLocale: LocalePlugin = {
   id: "ar",
   label: "العربية",
@@ -986,7 +986,7 @@ export const arLocale: LocalePlugin = {
     "chat.stop": "إيقاف",
     "chat.disableSound": "تعطيل صوت الاكتمال",
     "chat.enableSound": "تفعيل صوت الاكتمال",
-    "chat.thinkingUseDefault": "استخدام الافتراضي في pi",
+    "chat.thinkingUseDefault": "استخدام الافتراضي",
     "chat.thinkingOff": "بلا استدلال",
     "chat.thinkingMinimal": "استدلال أدنى",
     "chat.thinkingLow": "استدلال منخفض",
@@ -1945,7 +1945,7 @@ export const arLocale: LocalePlugin = {
     "i18n.sessionComplete": "اكتملت الجلسة",
     "i18n.taskFinished": "انتهت المهمة.",
     "i18n.taskFailed": "توقفت المهمة بسبب خطأ.",
-    "i18n.attentionNeeded": "يحتاج Pi إلى انتباهك",
+    "i18n.attentionNeeded": "يحتاج Omp Web إلى انتباهك",
     "i18n.extensionInputNeeded": "يوجد امتداد ينتظر إدخالك.",
   },
 };

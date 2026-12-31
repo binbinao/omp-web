@@ -1,6 +1,6 @@
 import type { LocalePlugin } from "../types";
 
-/** Встроенный русский языковой пакет Pi Web. */
+/** Встроенный русский языковой пакет Omp Web. */
 export const ruLocale: LocalePlugin = {
   id: "ru",
   label: "Русский",
@@ -986,7 +986,7 @@ export const ruLocale: LocalePlugin = {
     "chat.stop": "Стоп",
     "chat.disableSound": "Выключить звук завершения",
     "chat.enableSound": "Включить звук завершения",
-    "chat.thinkingUseDefault": "По умолчанию pi",
+    "chat.thinkingUseDefault": "По умолчанию",
     "chat.thinkingOff": "Без рассуждений",
     "chat.thinkingMinimal": "Минимальные рассуждения",
     "chat.thinkingLow": "Низкий уровень рассуждения",
@@ -1945,7 +1945,7 @@ export const ruLocale: LocalePlugin = {
     "i18n.sessionComplete": "Сеанс завершён",
     "i18n.taskFinished": "Задача завершена.",
     "i18n.taskFailed": "Задача остановлена из-за ошибки.",
-    "i18n.attentionNeeded": "Pi требует вашего внимания",
+    "i18n.attentionNeeded": "Omp Web требует вашего внимания",
     "i18n.extensionInputNeeded": "Расширение ждёт вашего ответа.",
   },
 };

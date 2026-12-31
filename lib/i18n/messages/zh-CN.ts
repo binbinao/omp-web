@@ -1,6 +1,6 @@
 import type { LocalePlugin } from "../types";
 
-/** Pi Web 内置简体中文语言包。 */
+/** Omp Web 内置简体中文语言包。 */
 export const zhCNLocale: LocalePlugin = {
   id: "zh-CN",
   label: "简体中文",
@@ -986,7 +986,7 @@ export const zhCNLocale: LocalePlugin = {
     "chat.stop": "停止",
     "chat.disableSound": "关闭完成提示音",
     "chat.enableSound": "开启完成提示音",
-    "chat.thinkingUseDefault": "使用 pi 默认设置",
+    "chat.thinkingUseDefault": "使用默认设置",
     "chat.thinkingOff": "关闭推理",
     "chat.thinkingMinimal": "最低限度推理",
     "chat.thinkingLow": "低强度推理",
@@ -1945,7 +1945,7 @@ export const zhCNLocale: LocalePlugin = {
     "i18n.sessionComplete": "任务完成",
     "i18n.taskFinished": "任务已完成。",
     "i18n.taskFailed": "任务因出错而停止。",
-    "i18n.attentionNeeded": "Pi 需要你的操作",
+    "i18n.attentionNeeded": "Omp Web 需要你的操作",
     "i18n.extensionInputNeeded": "扩展正在等待你的输入。",
   },
 };

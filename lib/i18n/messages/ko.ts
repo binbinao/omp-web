@@ -1,6 +1,6 @@
 import type { LocalePlugin } from "../types";
 
-/** Pi Web 한국어 언어 패키지. */
+/** Omp Web 한국어 언어 패키지. */
 export const koLocale: LocalePlugin = {
   id: "ko",
   label: "한국어",
@@ -986,7 +986,7 @@ export const koLocale: LocalePlugin = {
     "chat.stop": "중지",
     "chat.disableSound": "완료 알림음 끄기",
     "chat.enableSound": "완료 알림음 켜기",
-    "chat.thinkingUseDefault": "pi 기본값",
+    "chat.thinkingUseDefault": "기본값",
     "chat.thinkingOff": "추론 끄기",
     "chat.thinkingMinimal": "최소",
     "chat.thinkingLow": "낮음",
@@ -1945,7 +1945,7 @@ export const koLocale: LocalePlugin = {
     "i18n.sessionComplete": "작업 완료",
     "i18n.taskFinished": "요청한 작업이 완료되었습니다.",
     "i18n.taskFailed": "요청한 작업이 오류로 중단되었습니다.",
-    "i18n.attentionNeeded": "Pi에서 확인이 필요합니다",
+    "i18n.attentionNeeded": "Omp Web에서 확인이 필요합니다",
     "i18n.extensionInputNeeded": "익스텐션이 사용자 입력을 기다리고 있습니다.",
   },
 };

@@ -90,7 +90,7 @@ function preparePreviewSecrets(nextDir) {
     unwritable: "could not be replaced",
   }[reason];
   console.error(
-    `Cannot start pi-web safely. ${path.join(".next", file)} ${detail}. ` +
+    `Cannot start Omp Web safely. ${path.join(".next", file)} ${detail}. ` +
     "Run from a complete installation in a writable directory.",
   );
   process.exitCode = 1;
