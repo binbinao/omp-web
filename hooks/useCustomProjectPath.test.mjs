@@ -192,20 +192,20 @@ test("\"Use default directory\" validates today's folder without remembering it,
   storage.set(LAST_CUSTOM_CWD, "/work/typed");
   const { hook, selected, focused } = render();
 
-  answers.push(json(200, { cwd: "/home/u/pi-cwd/20261204" }), validated("/home/u/pi-cwd/20261204"));
+  answers.push(json(200, { cwd: "/home/u/omp-cwd/20261204" }), validated("/home/u/omp-cwd/20261204"));
   await hook.result.openDefaultDirectory();
   await settle(hook);
   assert.deepEqual(requests.map(({ url, method }) => `${method} ${url}`), ["POST /api/default-cwd", "POST /api/cwd/validate"]);
-  assert.deepEqual(selected, ["/home/u/pi-cwd/20261204"]);
+  assert.deepEqual(selected, ["/home/u/omp-cwd/20261204"]);
   assert.equal(hook.result.value, "/work/typed", "not a path the user typed");
   assert.equal(storage.get(LAST_CUSTOM_CWD), "/work/typed");
 
   // The bar's: the folder goes to its callback, with no control to focus.
   const picks = [];
-  answers.push(json(200, { cwd: "/home/u/pi-cwd/20261204" }), validated("/home/u/pi-cwd/20261204"));
+  answers.push(json(200, { cwd: "/home/u/omp-cwd/20261204" }), validated("/home/u/omp-cwd/20261204"));
   hook.result.openDefaultDirectoryForNewSession((target) => picks.push(target));
   await settle(hook);
-  assert.deepEqual(picks, [{ cwd: "/home/u/pi-cwd/20261204", projectKey: "/home/u/pi-cwd/20261204", projectRoot: "/home/u/pi-cwd/20261204" }]);
+  assert.deepEqual(picks, [{ cwd: "/home/u/omp-cwd/20261204", projectKey: "/home/u/omp-cwd/20261204", projectRoot: "/home/u/omp-cwd/20261204" }]);
   assert.equal(selected.length, 1);
   assert.deepEqual(focused, [null]);
 
