@@ -1,5 +1,7 @@
 # Run the agent runtime as an omp child process
 
+> **Note:** The dual-runtime switch (`PI_WEB_AGENT_RUNTIME=pi`) and pi-only fallback described here are superseded by [ADR 0012](0012-omp-only-runtime.md). Omp Web now runs exclusively on the `omp` RPC runtime.
+
 Omp Web is a fork of Pi Web whose agent runtime is Oh My Pi (omp) rather than the
 pi SDK the upstream server links against in-process. This record states the decision
 the fork is built on; every lib/omp-rpc/ file serves it.

@@ -11,16 +11,12 @@ import { createJiti } from "jiti";
 const root = realpathSync(await mkdtemp(join(tmpdir(), "pi-web-mcp-omp-route-")));
 const agentDir = join(root, "agent");
 const cwd = join(root, "project");
-const previousRuntime = process.env.PI_WEB_AGENT_RUNTIME;
 const previousOmpDir = process.env.PI_WEB_OMP_AGENT_DIR;
-process.env.PI_WEB_AGENT_RUNTIME = "omp";
 process.env.PI_WEB_OMP_AGENT_DIR = agentDir;
 await mkdir(agentDir, { recursive: true });
 await mkdir(cwd, { recursive: true });
 
 after(async () => {
-  if (previousRuntime === undefined) delete process.env.PI_WEB_AGENT_RUNTIME;
-  else process.env.PI_WEB_AGENT_RUNTIME = previousRuntime;
   if (previousOmpDir === undefined) delete process.env.PI_WEB_OMP_AGENT_DIR;
   else process.env.PI_WEB_OMP_AGENT_DIR = previousOmpDir;
   await rm(root, { recursive: true, force: true });

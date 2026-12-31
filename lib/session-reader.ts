@@ -8,7 +8,6 @@ import { open, readdir } from "fs/promises";
 import { isAbsolute, join, normalize as normalizePath, relative, resolve as resolvePath, sep } from "path";
 import type { AgentMessage, SessionEntry, SessionHeader, SessionInfo, SessionContext, SourceImageContent } from "./types";
 import { normalizeToolCalls } from "./normalize";
-import { ompRuntimeEnabled } from "./omp-rpc/omp-runtime";
 import { ompAgentDirOverride, resolveOmpAgentDir, resolveOmpSessionsDir } from "./omp-rpc/paths";
 import { withoutMessageSignatures } from "./message-signatures";
 import { withoutRepeatedToolDetails } from "./tool-result-display";
@@ -397,12 +396,7 @@ declare global {
 const SESSION_LIST_CACHE_TTL_MS = 30_000;
 
 function defaultSessionsDir(): string {
-  // omp's child writes sessions to omp's own sessions directory; pi's listing
-  // root would otherwise stay empty under the omp runtime.
-  if (ompRuntimeEnabled()) {
-    return resolveOmpSessionsDir(ompAgentDirOverride() ?? resolveOmpAgentDir());
-  }
-  return join(getAgentDir(), "sessions");
+  return resolveOmpSessionsDir(ompAgentDirOverride() ?? resolveOmpAgentDir());
 }
 
 function resolvePathWithinDefaultSessions(

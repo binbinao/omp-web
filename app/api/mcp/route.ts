@@ -48,7 +48,7 @@ import { holdRemovedEntry, returnRemovedEntry, takeRemovedEntry } from "@/lib/mc
 import type { PiSdkInternals } from "@/lib/pi-sdk-internals";
 import { invalidateModelsCache } from "@/lib/models-cache";
 import { freshFolderTrustBreadth, getProjectTrustStatus, trustFreshFolderAndWrite } from "@/lib/project-trust";
-import { settingsAgentDir, ompRuntimeEnabled } from "@/lib/omp-rpc/omp-runtime";
+import { settingsAgentDir } from "@/lib/omp-rpc/omp-runtime";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { errorMessage } from "@/lib/errors";
 import { isRecord } from "@/lib/is-record";
@@ -107,12 +107,7 @@ export async function GET(req: Request) {
   const value = new URL(req.url).searchParams.get("cwd");
   // omp loads one global mcp.json and has no project file: a cwd names nothing
   // and is not checked against the allowed roots.
-  let project: Project | undefined;
-  if (value !== null && !ompRuntimeEnabled()) {
-    const result = await validateProject(value);
-    if (result instanceof Refusal) return result.response();
-    project = result;
-  }
+  const project: Project | undefined = undefined;
 
   try {
     return NextResponse.json((await readMcpOverview({ agentDir: settingsAgentDir(), project })) satisfies McpResponse);
@@ -588,12 +583,7 @@ export async function POST(req: Request) {
   }
   if (!isRecord(body)) return mcpRefusalResponse(400, "invalid-request", "Expected a JSON object");
 
-  let project: Project | undefined;
-  if ((body.cwd !== undefined && body.cwd !== null) && !ompRuntimeEnabled()) {
-    const result = await validateProject(body.cwd);
-    if (result instanceof Refusal) return result.response();
-    project = result;
-  }
+  const project: Project | undefined = undefined;
 
   const internals = await mcpWritable();
   if (internals instanceof Refusal) return internals.response();

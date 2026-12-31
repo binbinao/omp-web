@@ -9,7 +9,6 @@ const jiti = createJiti(import.meta.url, { alias: { "@": process.cwd() } });
 const { GET, POST } = await jiti.import("./route.ts");
 
 const home = mkdtempSync(join(tmpdir(), "omp-trust-"));
-process.env.PI_WEB_AGENT_RUNTIME = "omp";
 process.env.HOME = home;
 // pi's trust store, deliberately recording an untrusted decision for /tmp:
 // the omp branch must never read it.

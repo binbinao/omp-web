@@ -1,4 +1,4 @@
-import { ModelRegistry, type McpExposure, type McpServerConfig, type McpServerEntry } from "@earendil-works/pi-coding-agent";
+import { type McpExposure, type McpServerConfig, type McpServerEntry } from "@earendil-works/pi-coding-agent";
 import type { McpScope, McpTestResult, McpTestState, McpTestTool } from "./api-types";
 import {
   argSecretParts,
@@ -13,8 +13,7 @@ import {
 import { createMcpCredentialStore, guardedCredentialStore, mcpOAuthUrl, mcpSignInKey, mcpSignOutCount, mcpSignOutGuard, type McpSignInWriteGuard } from "./mcp-sign-out";
 import { recordMcpStatus } from "./mcp-status";
 import { createPiWebMcpTransportFactory, resolvedConfigValues } from "./mcp-transport";
-import { getModelRuntimeWithExtensions } from "./model-runtime";
-import { ompRuntimeEnabled, settingsAgentDir } from "./omp-rpc/omp-runtime";
+import { settingsAgentDir } from "./omp-rpc/omp-runtime";
 import type {
   McpClient,
   McpOAuthCredentialStore,
@@ -375,16 +374,7 @@ export function openTestConnection(
  * be read, as in a session; the server then answers 401.
  */
 function providerTokenReader(): (provider: string) => Promise<string | undefined> {
-  if (ompRuntimeEnabled()) return async () => undefined;
-  let registry: Promise<ModelRegistry> | undefined;
-  return async (provider) => {
-    try {
-      registry ??= getModelRuntimeWithExtensions().then((runtime) => new ModelRegistry(runtime));
-      return await (await registry).getApiKeyForProvider(provider);
-    } catch {
-      return undefined;
-    }
-  };
+  return async () => undefined;
 }
 
 /**

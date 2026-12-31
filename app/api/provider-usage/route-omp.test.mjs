@@ -10,13 +10,9 @@ const { POST } = await jiti.import("./query/route.ts");
 
 test("POST /api/provider-usage/query refuses with 409 under omp without reading pi agent dir", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "omp-provider-usage-"));
-  const prevRuntime = process.env.PI_WEB_AGENT_RUNTIME;
   const prevAgentDir = process.env.PI_CODING_AGENT_DIR;
-  delete process.env.PI_WEB_AGENT_RUNTIME;
   process.env.PI_CODING_AGENT_DIR = join(root, "nonexistent-pi-agent");
   t.after(async () => {
-    if (prevRuntime === undefined) delete process.env.PI_WEB_AGENT_RUNTIME;
-    else process.env.PI_WEB_AGENT_RUNTIME = prevRuntime;
     if (prevAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = prevAgentDir;
     await rm(root, { recursive: true, force: true });

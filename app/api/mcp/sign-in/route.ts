@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { McpErrorResponse, McpSignInFlowInfo } from "@/lib/api-types";
-import { isMcpDisabledByOperator } from "@/lib/builtin-extensions";
+import { isMcpDisabledByOperator } from "@/lib/mcp-operator-policy";
 import { isMcpEntryRefusal, mcpEntryRefusalResponse, mcpProjectTrustRefusal, readConnectableMcpEntry } from "@/lib/mcp-entry-request";
 import { createMcpSignInDeps, mcpOAuthUrl, startMcpSignIn } from "@/lib/mcp-sign-in";
 import { errorMessage } from "@/lib/errors";
