@@ -1,6 +1,6 @@
 import type { LocalePlugin } from "../types";
 
-/** Pi Web 內建繁體中文語系。 */
+/** Omp Web 內建繁體中文語系。 */
 export const zhTWLocale: LocalePlugin = {
   id: "zh-TW",
   label: "繁體中文",
@@ -986,7 +986,7 @@ export const zhTWLocale: LocalePlugin = {
     "chat.stop": "停止",
     "chat.disableSound": "關閉完成提示音",
     "chat.enableSound": "開啟完成提示音",
-    "chat.thinkingUseDefault": "使用 pi 預設設定",
+    "chat.thinkingUseDefault": "使用預設設定",
     "chat.thinkingOff": "關閉推理",
     "chat.thinkingMinimal": "最低程度推理",
     "chat.thinkingLow": "低程度推理",
@@ -1945,7 +1945,7 @@ export const zhTWLocale: LocalePlugin = {
     "i18n.sessionComplete": "工作階段已完成",
     "i18n.taskFinished": "任務已完成。",
     "i18n.taskFailed": "任務因發生錯誤而停止。",
-    "i18n.attentionNeeded": "Pi 需要你處理",
+    "i18n.attentionNeeded": "Omp Web 需要你處理",
     "i18n.extensionInputNeeded": "擴充功能正在等待你的輸入。",
   },
 };

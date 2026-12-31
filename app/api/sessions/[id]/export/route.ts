@@ -66,7 +66,7 @@ export async function GET(
     // host then cannot write into it and history export fails.
     const tempDir = mkdtempSync(join(tmpdir(), "pi-web-export-"));
     const sessionBase = basename(filePath, ".jsonl");
-    const fileName = `pi-session-${sessionBase}.html`;
+    const fileName = `omp-session-${sessionBase}.html`;
     const outputPath = join(tempDir, `${randomUUID()}.html`);
 
     try {

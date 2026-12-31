@@ -10,7 +10,7 @@ import { DEFAULT_CWD_PARENT, STARTER_DIR } from "./default-cwd-name";
 
 const AGENTS_MD = `# Starter project
 
-This folder is a sandbox for someone trying pi for the first time. They may not be a programmer.
+This folder is a sandbox for someone trying omp for the first time. They may not be a programmer.
 
 ## When the user greets you, says "start", or asks what you can do
 

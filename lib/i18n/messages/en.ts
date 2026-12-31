@@ -1,7 +1,7 @@
 import type { LocalePlugin } from "../types";
 
 /**
- * Pi Web 内置英语消息：every key the UI may ask for. Its keys are `MessageKey`, so a key
+ * Omp Web 内置英语消息：every key the UI may ask for. Its keys are `MessageKey`, so a key
  * missing here fails `tsc`, and every other locale must have exactly these keys.
  */
 export const enMessages = {
@@ -986,7 +986,7 @@ export const enMessages = {
   "chat.stop": "Stop",
   "chat.disableSound": "Disable completion sound",
   "chat.enableSound": "Enable completion sound",
-  "chat.thinkingUseDefault": "Use pi default",
+  "chat.thinkingUseDefault": "Use default",
   "chat.thinkingOff": "Reasoning off",
   "chat.thinkingMinimal": "Minimal reasoning",
   "chat.thinkingLow": "Low reasoning",
@@ -1945,11 +1945,11 @@ export const enMessages = {
   "i18n.sessionComplete": "Session complete",
   "i18n.taskFinished": "Task finished.",
   "i18n.taskFailed": "Task stopped with an error.",
-  "i18n.attentionNeeded": "Pi needs your attention",
+  "i18n.attentionNeeded": "Omp Web needs your attention",
   "i18n.extensionInputNeeded": "An extension is waiting for your input.",
 } satisfies Record<string, string>;
 
-/** Pi Web 内置英语语言包。 */
+/** Omp Web 内置英语语言包。 */
 export const enLocale: LocalePlugin = {
   id: "en",
   label: "English",

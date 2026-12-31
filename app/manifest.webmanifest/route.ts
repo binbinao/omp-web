@@ -8,7 +8,7 @@ export function GET() {
     id: "/",
     name: appName,
     short_name: appName,
-    description: "Local web interface for the pi coding agent",
+    description: "Local web interface for the omp coding agent",
     start_url: "/",
     scope: "/",
     display: "standalone",
