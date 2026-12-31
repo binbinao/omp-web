@@ -1,17 +1,17 @@
 import type { McpExposure, McpServerConfig } from "@earendil-works/pi-coding-agent";
+import { isValidOmpServerName } from "./mcp-omp-config";
 import { isSecretName, maskArgs, maskUrl, SECRET_MASK } from "./mcp-secrets";
 import { isRecord } from "./is-record";
 
 // Shared parts of the paste importer (`lib/mcp-import.ts`): the result types,
-// how a value written for another client becomes a pi value, the draft every
-// format fills in, server names, and a port of the SDK's validator. Pure, so
-// it runs in the browser preview and in the server's re-parse alike.
+// how a value written for another client becomes an omp MCP value, the draft
+// every format fills in, server names, and config validation. Pure, so it
+// runs in the browser preview and in the server's re-parse alike.
 
 /** Where a pasted server came from. */
 export type McpImportFormat =
   | "url"
   | "command-line"
-  | "pi-mcp-add"
   | "claude-mcp-add"
   | "claude-mcp-add-json"
   | "codex-mcp-add"
@@ -60,13 +60,11 @@ export const MCP_IMPORT_NOTE_SEVERITY = {
   "cli-option-wrong-transport": "error",
   "cli-invalid-pair": "error",
   "cli-not-a-server": "error",
-  "pi-help": "error",
   // A value left to fill in (`fillMcpImportFields`).
   "field-required": "error",
   "field-invalid-option": "error",
   "field-reference-invalid": "error",
   // One server could not be imported (top-level notes name it with `server`).
-  "sse-transport": "error",
   "websocket-transport": "error",
   "unsupported-transport": "error",
   "ambiguous-command-and-url": "error",
@@ -103,7 +101,6 @@ export const MCP_IMPORT_NOTE_SEVERITY = {
   "cli-option-as-arg": "warning",
   "cli-extra-arguments": "warning",
   "mcp-remote-bridge": "warning",
-  "looks-like-pi-config": "warning",
   "workspace-folder-relative": "warning",
   "home-variable-translated": "warning",
   "name-taken": "warning",
@@ -472,7 +469,7 @@ export class ServerDraft {
   name: string | undefined;
   originalName: string | undefined;
   scopeHint: "global" | "project" | undefined;
-  transport: "stdio" | "http" | undefined;
+  transport: "stdio" | "http" | "sse" | undefined;
   command: Segment[] | undefined;
   args: Segment[][] = [];
   env: [string, Segment[]][] = [];
@@ -800,7 +797,7 @@ export function finishDraft(draft: ServerDraft): { server: McpImportServer } | {
       ...(Object.keys(env).length > 0 ? { env } : {}),
       ...(draft.cwd ? { cwd: encoder.encode(["cwd"], draft.cwd) } : {}),
     };
-  } else if (draft.transport === "http" && draft.url && previewText(draft.url) !== "") {
+  } else if ((draft.transport === "http" || draft.transport === "sse") && draft.url && previewText(draft.url) !== "") {
     const url = encoder.encode(["url"], draft.url);
     const headers: Record<string, string> = {};
     for (const [key, segments] of draft.headers) headers[key] = encoder.encode(["headers", key], segments);
@@ -815,6 +812,7 @@ export function finishDraft(draft: ServerDraft): { server: McpImportServer } | {
     if (scope) oauth.scope = encoder.encode(["oauth", "scope"], scope);
     if (authServerMetadataUrl) oauth.authServerMetadataUrl = encoder.encode(["oauth", "authServerMetadataUrl"], authServerMetadataUrl);
     config = {
+      ...(draft.transport === "sse" ? { type: "sse" } : {}),
       url,
       ...(Object.keys(headers).length > 0 ? { headers } : {}),
       ...(Object.keys(oauth).length > 0 ? { oauth } : {}),
@@ -885,10 +883,9 @@ export function setLiteralUrl(draft: ServerDraft, text: string, hasAuthorization
 // ---------------------------------------------------------------------------
 // Names
 
-const SERVER_NAME = /^[A-Za-z0-9_-]+$/;
 const MAX_NAME_LENGTH = 48;
 
-/** A name pi accepts (`[A-Za-z0-9_-]`), or `""` when nothing usable is left. */
+/** A conservative fallback name (`[A-Za-z0-9_-]`), or `""` when nothing usable is left. */
 export function sanitizeServerName(name: string): string {
   return name
     .normalize("NFKD")
@@ -900,9 +897,9 @@ export function sanitizeServerName(name: string): string {
     .replace(/[-_]+$/g, "");
 }
 
-/** Whether pi accepts `name` as a server name (SDK `validateMcpServerConfig`). */
+/** Whether omp accepts `name` as a server name (`validateOmpMcpServerConfig`). */
 export function isValidServerName(name: string): boolean {
-  return SERVER_NAME.test(name);
+  return isValidOmpServerName(name);
 }
 
 /** `name`, or `name-2`, `name-3`… whichever is not taken. */
@@ -1187,9 +1184,9 @@ function oauthValidationProblem(oauth: unknown): { problem: string; [key: string
   return undefined;
 }
 
-/** Why `validateMcpServerConfig(name, config)` would refuse the config, as a `invalid-config` problem code. */
+/** Why omp validation would refuse the config, as an `invalid-config` problem code. */
 export function validationProblem(name: string, config: unknown): { problem: string; [key: string]: string } | undefined {
-  if (!SERVER_NAME.test(name)) return { problem: "name", name };
+  if (!isValidOmpServerName(name)) return { problem: "name", name };
   if (!isRecord(config)) return { problem: "not-an-object" };
   const { type, exposure, enabled, timeout, toolExposure, description } = config;
   if (exposure !== undefined && !resolveMcpExposure(exposure)) return { problem: "exposure", value: String(exposure) };
@@ -1202,8 +1199,7 @@ export function validationProblem(name: string, config: unknown): { problem: str
   if (enabled !== undefined && typeof enabled !== "boolean") return { problem: "enabled" };
   if (description !== undefined && typeof description !== "string") return { problem: "description" };
   if (timeout !== undefined && (typeof timeout !== "number" || !(timeout > 0))) return { problem: "timeout", value: String(timeout) };
-  if (type === "sse") return { problem: "sse" };
-  if (typeof config.url === "string" && (type === undefined || type === "http" || type === "streamable-http")) {
+  if (typeof config.url === "string" && (type === undefined || type === "http" || type === "streamable-http" || type === "sse")) {
     const url = parseUrl(config.url);
     if (!url || !/^https?:$/.test(url.protocol)) return { problem: "url", url: config.url };
     if (config.headers !== undefined && !isStringRecord(config.headers)) return { problem: "headers" };

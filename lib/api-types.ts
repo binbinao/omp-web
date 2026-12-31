@@ -223,7 +223,7 @@ export type McpTrustFolderInfo =
 // ---------------------------------------------------------------------------
 
 export type McpScope = "global" | "project";
-export type McpTransportKind = "stdio" | "http";
+export type McpTransportKind = "stdio" | "http" | "sse";
 /** What a project entry may change of the global server of its name (the SDK's `OVERRIDE_KEYS`). */
 export type McpOverrideKey = "enabled" | "exposure" | "toolExposure";
 
@@ -270,11 +270,13 @@ export interface McpConfigFileProblem {
 
 export interface McpConfigFileInfo {
   scope: McpScope;
-  /** `<agent-dir>/mcp.json` or `<cwd>/.pi/mcp.json`, as the SDK names it. */
+  /** `<agent-dir>/mcp.json`, `<agent-dir>/.mcp.json`, `<cwd>/.omp/mcp.json`, or `<cwd>/.omp/.mcp.json`. */
   path: string;
   /** Where the path leads when it, or a folder above it, is a symbolic link. */
   realPath?: string;
   exists: boolean;
+  /** True for read-only `.mcp.json` files (servers can be toggled via `<agent-dir>/mcp.json`, not edited/removed). */
+  readOnly?: boolean;
   /** A problem other than `auto-enable-codemode-invalid` means no server of the file is listed. */
   problems: McpConfigFileProblem[];
   autoEnableCodemode?: boolean;
@@ -290,6 +292,8 @@ export interface McpServerInfo {
   name: string;
   scope: McpScope;
   sourcePath: string;
+  /** True when the entry comes from a read-only `.mcp.json` file. */
+  readOnly?: boolean;
   /**
    * Identifies the entry's content, to tell a changed entry from the one a
    * status was recorded for: an HMAC of its canonical JSON under a per-process
@@ -678,6 +682,8 @@ export type McpRefusalReason =
   | "too-large"
   /** A project file that declares more than 200 servers, which Pi Web neither lists nor acts on (`path`). */
   | "too-many-servers"
+  /** The server is defined in a read-only `.mcp.json` file (`path`, `name`). */
+  | "read-only"
   /** Another process held the file's lock for longer than the writer waits (`path`). */
   | "locked"
   /** Sign-in or sign-out of a server that does not use OAuth: only an HTTP server without an `Authorization` header does (`name`). */

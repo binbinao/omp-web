@@ -81,10 +81,8 @@ test("Sign in has the Test route's blocks; Sign out only the write blocks and a 
   const builtin = data({ mcp: { available: false, reason: "builtin-disabled", error: "x" } });
   assert.equal(mcpSignInBlock(server(), builtin), undefined);
   assert.equal(mcpSignOutBlock(server(), builtin), undefined);
-  const untrusted = data({ project: { cwd: "/repo", trust: { requiresTrust: true, trusted: false, decision: null, inherited: false } } });
-  assert.equal(mcpSignInBlock(server({ scope: "project" }), untrusted), "project-untrusted");
-  assert.equal(mcpSignOutBlock(server({ scope: "project" }), untrusted), "project-untrusted");
-  assert.equal(mcpSignInBlock(server({ scope: "project" }), data({ project: { cwd: "/repo" } })), "trust-unreadable");
+  assert.equal(mcpSignInBlock(server({ scope: "project" }), data({ project: { cwd: "/repo" } })), undefined);
+  assert.equal(mcpSignOutBlock(server({ scope: "project" }), data({ project: { cwd: "/repo" } })), undefined);
 });
 
 test("the sign-in page is a link only when it is an http(s) address", () => {

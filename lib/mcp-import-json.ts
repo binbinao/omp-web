@@ -104,30 +104,6 @@ function readType(type: string): Transport {
   }
 }
 
-/** The streamable HTTP address next to a legacy `/sse` one (`…/sse` → `…/mcp`), which the test then confirms. */
-export function siblingMcpUrl(url: string): string | undefined {
-  try {
-    const parsed = new URL(url);
-    if (!/\/sse\/?$/.test(parsed.pathname)) return undefined;
-    parsed.pathname = parsed.pathname.replace(/\/sse\/?$/, "/mcp");
-    return parsed.toString();
-  } catch {
-    return undefined;
-  }
-}
-
-export function sseRefusal(server: string | undefined, url: string | undefined): McpImportNote {
-  const suggestedUrl = url ? siblingMcpUrl(url) : undefined;
-  return {
-    code: "sse-transport",
-    params: {
-      ...(server ? { server } : {}),
-      ...(url ? { url } : {}),
-      ...(suggestedUrl ? { suggestedUrl } : {}),
-    },
-  };
-}
-
 function serverParam(name: string | undefined): Record<string, string> {
   return name ? { server: name } : {};
 }
@@ -157,8 +133,6 @@ export function mapServerEntry(name: string | undefined, entry: unknown, context
   const draft = new ServerDraft(context.source, rawPi);
   const value = (text: string, resolved: boolean): Segment[] => {
     if (rawPi) return sourceText(text, true);
-    // `!command`, `$$` and `$!` mean something only in pi's own mcp.json.
-    if (resolved && context.flavor === "mcp-servers" && /^!|\$\$|\$!/.test(text)) draft.note("looks-like-pi-config");
     return parseValue(text, grammar, resolved);
   };
   draft.name = serverName;
@@ -180,12 +154,10 @@ export function mapServerEntry(name: string | undefined, entry: unknown, context
   }
   const hasCommand = (typeof command === "string" && command !== "") || Array.isArray(command) || isRecord(command);
   const hasUrl = urlValue !== undefined;
-  if (transport === "sse") return { note: sseRefusal(serverName, urlValue) };
   if (transport === "ws") return { note: { code: "websocket-transport", params: { ...serverParam(serverName), ...(urlValue ? { url: urlValue } : {}) } } };
   if (transport === undefined) {
     if (hasCommand && hasUrl) return { note: { code: "ambiguous-command-and-url", params: serverParam(serverName) } };
     if (hasUrl) {
-      if (siblingMcpUrl(urlValue) !== undefined) return { note: sseRefusal(serverName, urlValue) };
       transport = "http";
       if (context.flavor === "mcp-servers" && typeof entry.url === "string" && typeof entry.httpUrl !== "string") {
         draft.note("transport-guessed");
@@ -196,10 +168,10 @@ export function mapServerEntry(name: string | undefined, entry: unknown, context
       return { note: { code: "no-command-or-url", params: serverParam(serverName) } };
     }
   }
-  if (transport !== "stdio" && transport !== "http") {
+  if (transport !== "stdio" && transport !== "http" && transport !== "sse") {
     return { note: { code: "unsupported-transport", params: { ...serverParam(serverName), type: String(rawType) } } };
   }
-  if ((transport === "stdio" && !hasCommand) || (transport === "http" && !hasUrl)) {
+  if ((transport === "stdio" && !hasCommand) || ((transport === "http" || transport === "sse") && !hasUrl)) {
     return { note: { code: "no-command-or-url", params: serverParam(serverName) } };
   }
   draft.transport = transport;
@@ -236,7 +208,6 @@ export function mapServerEntry(name: string | undefined, entry: unknown, context
   } else if ((enabled !== undefined && typeof enabled !== "boolean") || (disabled !== undefined && typeof disabled !== "boolean")) {
     draft.note("dropped-key", { key: enabled !== undefined ? "enabled" : "disabled" });
   }
-  // An old exposure name pi still accepts (`codemode-deferred`) is written as what it now means.
   const exposure = take("exposure");
   if (exposure !== undefined) {
     const resolved = resolveMcpExposure(exposure);
@@ -254,13 +225,9 @@ export function mapServerEntry(name: string | undefined, entry: unknown, context
       draft.note("invalid-exposure-dropped", { value: "toolExposure" });
     }
   }
-  // pi 1.8: the MCP revision to speak, `"auto"` (the default) or `"2026-07-28"`.
   const protocol = take("protocol");
   if (protocol === "auto" || protocol === "2026-07-28") draft.protocol = protocol;
   else if (protocol !== undefined) draft.note("dropped-key", { key: "protocol" });
-  if (!rawPi && (exposure !== undefined || toolExposure !== undefined || draft.protocol !== undefined)) draft.note("looks-like-pi-config");
-  // pi lists the server with its description in the system prompt. Only pi syntax, which the
-  // user writes, carries it: another client's text would reach the prompt unseen in the preview.
   if (rawPi) {
     const description = take("description");
     if (typeof description === "string") draft.description = description;
@@ -540,7 +507,6 @@ export function readJsonServers(value: unknown, rawPi: boolean): JsonServers {
   if (registry) return { entries: readRegistryServer(registry), notes };
 
   if (isRecord(value.mcpServers)) {
-    if (typeof value.autoEnableCodemode === "boolean" && !rawPi) notes.push({ code: "looks-like-pi-config" });
     return { entries: mapAll(value.mcpServers, { source: "mcp-servers-json", flavor: "mcp-servers", rawPi }), notes };
   }
   if (isRecord(value.servers)) {
@@ -623,22 +589,24 @@ function registryPrompt(
   };
 }
 
-/** An MCP registry `server.json`: its streamable HTTP remotes; packages wait for registry support. */
+/** An MCP registry `server.json`: its HTTP and SSE remotes; packages wait for registry support. */
 function readRegistryServer(server: Record<string, unknown>): EntryOutcome[] {
   const fullName = typeof server.name === "string" ? server.name : "";
   const name = fullName ? nameFromPackage(fullName.split("/").pop() ?? fullName) : undefined;
   const remotes = Array.isArray(server.remotes) ? server.remotes.filter(isRecord) : [];
-  const streamable = remotes.filter((remote) => typeof remote.type === "string" && readType(remote.type) === "http" && typeof remote.url === "string");
-  if (streamable.length === 0) {
-    const sse = remotes.find((remote) => remote.type === "sse");
-    if (sse) return [{ note: sseRefusal(name, typeof sse.url === "string" ? sse.url : undefined) }];
+  const supported = remotes.filter((remote) => {
+    if (typeof remote.type !== "string" || typeof remote.url !== "string") return false;
+    const kind = readType(remote.type);
+    return kind === "http" || kind === "sse";
+  });
+  if (supported.length === 0) {
     return [{ note: { code: "registry-packages-unsupported", params: serverParam(name) } }];
   }
-  return streamable.map((remote): EntryOutcome => {
+  return supported.map((remote): EntryOutcome => {
     const draft = new ServerDraft("registry-server-json", false);
     draft.name = name;
     if (fullName && name !== fullName) draft.originalName = fullName;
-    draft.transport = "http";
+    draft.transport = readType(remote.type as string) === "sse" ? "sse" : "http";
     draft.url = registryTemplate(remote.url as string, remote.variables, "url.", "registry-variable");
     const headers = Array.isArray(remote.headers) ? remote.headers.filter(isRecord) : [];
     for (const header of headers) {

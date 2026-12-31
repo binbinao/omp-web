@@ -1,6 +1,5 @@
 import type { McpExposure, McpServerConfig } from "@earendil-works/pi-coding-agent";
 import type {
-  FreshFolderTrustBreadth,
   McpConfigFieldRef,
   McpConfigFileProblemReason,
   McpResponse,
@@ -31,7 +30,7 @@ import {
 import { findWebPasswordField, resolvedConfigValues, WEB_PASSWORD_VARIABLE, type McpResolvedConfigValue } from "@/lib/mcp-config-values";
 import { SECRET_MASK } from "@/lib/mcp-secrets";
 import { formatMcpCommandLine, revealHiddenCharacters } from "@/lib/mcp-server-display";
-import { isBlockingFileProblem, mcpProjectTrustable, mcpWritesOff } from "./mcp-config-helpers";
+import { isBlockingFileProblem, mcpWritesOff } from "./mcp-config-helpers";
 import type { MessageKey, Translate } from "@/lib/i18n/types";
 
 // The add pane of Settings › MCP (`components/McpAddServer.tsx`): what a paste
@@ -43,8 +42,6 @@ import type { MessageKey, Translate } from "@/lib/i18n/types";
 /** What the user has typed into the add pane; the panel keeps it while another row is shown. */
 export interface McpAddDraft {
   text: string;
-  /** "Enable pi mcp syntax": JSON values keep `${VAR}`, `$$` and `!command` as written. */
-  rawPi: boolean;
   /** Which of the paste's servers, in the importer's order. */
   server: number;
   /** The name typed, or undefined for the importer's. */
@@ -59,7 +56,7 @@ export interface McpAddDraft {
   scope?: McpScope;
 }
 
-export const EMPTY_MCP_ADD_DRAFT: McpAddDraft = { text: "", rawPi: false, server: 0, values: {}, references: {}, secretReferences: {} };
+export const EMPTY_MCP_ADD_DRAFT: McpAddDraft = { text: "", server: 0, values: {}, references: {}, secretReferences: {} };
 
 /**
  * What the values typed into the draft were typed for: the picked server's
@@ -67,8 +64,8 @@ export const EMPTY_MCP_ADD_DRAFT: McpAddDraft = { text: "", rawPi: false, server
  * the command and its arguments, placeholders as pasted). Undefined when the
  * text holds no server.
  */
-function mcpAddServerIdentity(text: string, rawPi: boolean, index: number): string | undefined {
-  const parsed = parseMcpImport(text, { rawPi });
+function mcpAddServerIdentity(text: string, index: number): string | undefined {
+  const parsed = parseMcpImport(text);
   if (!parsed.ok) return undefined;
   const server = parsed.servers[Math.min(index, parsed.servers.length - 1)];
   const { config } = server;
@@ -77,33 +74,17 @@ function mcpAddServerIdentity(text: string, rawPi: boolean, index: number): stri
 }
 
 /**
- * The draft with its text (or how it is read) changed. What was typed for the
- * paste before (the name, the values, the variables, the server picked)
- * stays only while the picked server is still the same one, connecting to the
- * same place: a password typed for one server must never be sent to the next
- * paste's URL because its field happens to have the same id
- * (`headers.Authorization`).
+ * The draft with its text changed. What was typed for the paste before (the
+ * name, the values, the variables, the server picked) stays only while the
+ * picked server is still the same one, connecting to the same place.
  */
-export function mcpAddDraftWithPaste(draft: McpAddDraft, paste: { text?: string; rawPi?: boolean }): McpAddDraft {
+export function mcpAddDraftWithPaste(draft: McpAddDraft, paste: { text?: string }): McpAddDraft {
   const next = { ...draft, ...paste };
-  const before = mcpAddServerIdentity(draft.text, draft.rawPi, draft.server);
-  if (before !== undefined && before === mcpAddServerIdentity(next.text, next.rawPi, draft.server)) return next;
+  const before = mcpAddServerIdentity(draft.text, draft.server);
+  if (before !== undefined && before === mcpAddServerIdentity(next.text, draft.server)) return next;
   const reset: McpAddDraft = { ...next, server: 0, values: {}, references: {}, secretReferences: {} };
   delete reset.name;
   return reset;
-}
-
-/**
- * Whether the "Enable pi mcp syntax" toggle changes how the paste is read: the
- * importer takes some server as pi syntax with it and not without. Asking the
- * importer keeps this in step with it (VS Code, Zed, opencode and registry
- * JSON are always other clients' syntax, and `pi mcp add` always pi's).
- */
-export function mcpAddOffersRawPi(text: string): boolean {
-  const raw = parseMcpImport(text, { rawPi: true });
-  if (!raw.ok) return false;
-  const plain = parseMcpImport(text, { rawPi: false });
-  return raw.servers.some((server, index) => server.rawPi && !(plain.ok && plain.servers[index]?.rawPi));
 }
 
 // ---------------------------------------------------------------------------
@@ -115,8 +96,6 @@ export function mcpImportNoteKey(note: McpImportNote): MessageKey {
   switch (note.code) {
     case "field-reference-invalid":
       return `mcp.importNote.field-reference-invalid.${params.problem === "target" || params.problem === "missing" ? params.problem : "name"}`;
-    case "sse-transport":
-      return params.suggestedUrl === undefined ? "mcp.importNote.sse-transport" : "mcp.importNote.sse-transport.suggested";
     case "timeout-unit-guessed":
       return `mcp.importNote.timeout-unit-guessed.${params.unit === "milliseconds" ? "milliseconds" : "seconds"}`;
     case "tool-filter-imported":
@@ -138,7 +117,7 @@ export function mcpImportProblemKey(params: Readonly<Record<string, string | num
   return MCP_IMPORT_PROBLEM_KEYS.find((listed) => listed === key);
 }
 
-/** Every `invalid-config` problem the importer's port of the SDK validator names. */
+/** Every `invalid-config` problem the importer's validator names. */
 export const MCP_IMPORT_PROBLEM_KEYS = [
   "mcp.importProblem.name",
   "mcp.importProblem.not-an-object",
@@ -148,7 +127,6 @@ export const MCP_IMPORT_PROBLEM_KEYS = [
   "mcp.importProblem.enabled",
   "mcp.importProblem.description",
   "mcp.importProblem.timeout",
-  "mcp.importProblem.sse",
   "mcp.importProblem.url",
   "mcp.importProblem.headers",
   "mcp.importProblem.auth",
@@ -222,7 +200,6 @@ export const MCP_IMPORT_FIELD_REASON_KEYS: Partial<Record<McpImportField["reason
 export const MCP_IMPORT_SOURCE_KEYS: Record<McpImportFormat, MessageKey> = {
   url: "mcp.add.source.url",
   "command-line": "mcp.add.source.command-line",
-  "pi-mcp-add": "mcp.add.source.pi-mcp-add",
   "claude-mcp-add": "mcp.add.source.claude-mcp-add",
   "claude-mcp-add-json": "mcp.add.source.claude-mcp-add-json",
   "codex-mcp-add": "mcp.add.source.codex-mcp-add",
@@ -256,7 +233,6 @@ const FETCH_NAMED = JSON.stringify({ name: "fetch", command: "uvx", args: ["mcp-
 export const MCP_ADD_EXAMPLES: readonly { source: McpImportFormat; text: string }[] = [
   { source: "url", text: "https://mcp.example.com/mcp" },
   { source: "command-line", text: "npx -y @modelcontextprotocol/server-everything" },
-  { source: "pi-mcp-add", text: "pi mcp add docs --url https://mcp.example.com/mcp" },
   { source: "claude-mcp-add", text: "claude mcp add --transport http docs https://mcp.example.com/mcp" },
   { source: "claude-mcp-add-json", text: `claude mcp add-json docs '{"type":"http","url":"https://mcp.example.com/mcp"}'` },
   { source: "codex-mcp-add", text: "codex mcp add fetch -- uvx mcp-server-fetch" },
@@ -409,7 +385,7 @@ export function mcpSecretPathTakesVariable(label: string): boolean {
 
 export interface McpAddPreview {
   source: McpImportFormat;
-  transport: "stdio" | "http";
+  transport: "stdio" | "http" | "sse";
   /** The command line or URL as it would be written, with only the values typed into password fields masked. */
   target: string;
   cwd?: string;
@@ -451,25 +427,12 @@ function fieldOf({ kind, name }: McpResolvedConfigValue): McpConfigFieldRef {
   return name === undefined ? { kind } : { kind, name };
 }
 
-/**
- * What Add would write, for the user to read before pressing it: the command
- * line or URL, the working folder, env and header names (never their
- * values), the values that run a shell command, and the host variables it
- * reads. An install link hides all of this in base64, which is why the
- * automatic test after Add only ever follows this preview, and why the
- * command line and URL are shown as written: masking what looks like a secret
- * (any value after `--token`, a long hex package name) would let whoever
- * wrote the link choose what the user cannot read before it runs, and the
- * pasted text is in the page already. Only what the user typed into a
- * password field is masked.
- */
 export function mcpAddPreview(server: McpImportServer, values: Readonly<Record<string, McpImportFieldValue>>, fill?: McpImportFillResult): McpAddPreview {
   const config = fill?.ok ? fill.config : server.config;
   const forms = fill?.ok ? passwordForms(server, values) : [];
   const enabled = config.enabled !== false;
   const base = {
     source: server.source,
-    // The values the SDK resolves, by the walk the server-side reader and the transport use.
     commandFields: resolvedConfigValues(config).filter(({ value }) => isCommandConfigValue(value)).map(fieldOf),
     variableReferences: resolvedConfigValues(config)
       .map((resolved) => ({ ...fieldOf(resolved), variables: configValueEnvVarNames(resolved.value) }))
@@ -482,7 +445,7 @@ export function mcpAddPreview(server: McpImportServer, values: Readonly<Record<s
     const hidden = hideForms(config.url, forms);
     return {
       ...base,
-      transport: "http",
+      transport: (config as { type?: unknown }).type === "sse" ? "sse" : "http",
       target: revealHiddenCharacters(hidden.text),
       envNames: [],
       headerNames: Object.keys(config.headers ?? {}),
@@ -506,53 +469,26 @@ export function mcpAddPreview(server: McpImportServer, values: Readonly<Record<s
 
 /** How a project server would be saved, or why it cannot be. */
 export type McpAddProjectMode =
-  /** A decision, exact or inherited, trusts the folder. */
   | { kind: "write" }
-  /** A fresh folder: the route trusts it in the same step (`trustFolder`). */
-  | { kind: "trust-and-write"; folder: string }
   | { kind: "blocked"; block: McpAddProjectBlock };
 
 export type McpAddProjectBlock =
   | { kind: "no-project" }
   | { kind: "project-not-listed" }
-  | { kind: "trust-unreadable" }
-  /** Needs a trust decision first (Trust… where the trust dialog would offer it). */
-  | { kind: "project-untrusted"; trustable: boolean }
-  /** A decision marks the folder untrusted. */
-  | { kind: "untrusted-decision" }
-  | { kind: "trust-too-broad"; breadth: FreshFolderTrustBreadth }
-  /** A fresh folder the step refuses: a link to nothing where the SDK looks would need trust once its target appears. */
-  | { kind: "folder-not-fresh" }
-  /** Literal secrets (`fields`); `fixed` when one sits where pi reads no variable (the URL, the command, its arguments). */
+  /** Literal secrets (`fields`); `fixed` when one sits where variables are not read (the URL, the command, its arguments). */
   | { kind: "secret"; fields: string[]; fixed: boolean }
   | { kind: "file-problem"; path: string; reason: McpConfigFileProblemReason };
 
-/**
- * How a project server would be saved in the panel's project: written where a
- * decision trusts the folder (the rule of every project write), trusted and
- * written in one step for a fresh folder, or not at all, and why.
- */
+/** How a project server would be saved in the panel's project (`.omp/mcp.json`). */
 export function mcpAddProjectMode(data: Pick<McpResponse, "project">, cwd: string | null): McpAddProjectMode {
-  const blocked = (block: McpAddProjectBlock): McpAddProjectMode => ({ kind: "blocked", block });
-  if (!cwd) return blocked({ kind: "no-project" });
-  const project = data.project;
-  if (!project) return blocked({ kind: "project-not-listed" });
-  const trust = project.trust;
-  if (!trust || trust.decisionError !== undefined) return blocked({ kind: "trust-unreadable" });
-  if (trust.decision === true) return { kind: "write" };
-  if (trust.decision === false) return blocked({ kind: "untrusted-decision" });
-  if (trust.requiresTrust) return blocked({ kind: "project-untrusted", trustable: mcpProjectTrustable(project) });
-  const trustFolder = project.trustFolder;
-  if (!trustFolder) return blocked({ kind: "project-untrusted", trustable: false });
-  if (!trustFolder.allowed) {
-    return blocked(trustFolder.reason === "trust-too-broad" ? { kind: "trust-too-broad", breadth: trustFolder.breadth } : { kind: "folder-not-fresh" });
-  }
-  return { kind: "trust-and-write", folder: project.cwd };
+  if (!cwd) return { kind: "blocked", block: { kind: "no-project" } };
+  if (!data.project) return { kind: "blocked", block: { kind: "project-not-listed" } };
+  return { kind: "write" };
 }
 
 /** A file whose problem keeps the writer from changing it. */
 function fileBlock(scope: McpScope, data: Pick<McpResponse, "files">): McpAddProjectBlock | undefined {
-  const file = data.files.find((item) => item.scope === scope);
+  const file = data.files.find((item) => item.scope === scope && !item.readOnly);
   const problem = file?.problems.find(isBlockingFileProblem);
   return file && problem ? { kind: "file-problem", path: file.path, reason: problem.reason } : undefined;
 }
@@ -565,12 +501,9 @@ export type McpAddSubmitBlock =
   | { kind: "name-taken"; name: string; suggestedName: string; path?: string }
   /** Values still to fill in, by label. */
   | { kind: "fields"; fields: string[] }
-  /** Values filled in that cannot be used (a variable name pi does not accept, an option not offered), by label. */
+  /** Values filled in that cannot be used, by label. */
   | { kind: "field-invalid"; fields: string[] }
-  /**
-   * The config as filled in is one pi's validator refuses (a host typed into
-   * the URL with a space): an `invalid-config` note, worded as the importer's.
-   */
+  /** The config as filled in is invalid: an `invalid-config` note. */
   | { kind: "config-invalid"; note: McpImportNote }
   | { kind: "web-password" }
   | { kind: "scope"; block: McpAddProjectBlock };
@@ -595,32 +528,22 @@ export interface McpAddAnalysis {
   secretPaths: string[];
   preview?: McpAddPreview;
   submitBlock?: McpAddSubmitBlock;
-  /** Add trusts the fresh folder in the same step. */
-  trustFolder: boolean;
 }
 
 function namesIn(data: Pick<McpResponse, "servers">, scope: McpScope): string[] {
-  return data.servers.filter((server) => server.scope === scope).map((server) => server.name);
+  return data.servers.filter((server) => server.scope === scope && !server.readOnly).map((server) => server.name);
 }
 
-/** Whether a value references PI_WEB_PASSWORD, which the route refuses as the transport would: the transport's own rule. */
+/** Whether a value references PI_WEB_PASSWORD, which the route refuses as the transport would. */
 function referencesWebPassword(config: McpServerConfig): boolean {
   return findWebPasswordField(config, { isCommandConfigValue, getConfigValueEnvVarNames: configValueEnvVarNames }) !== undefined;
 }
 
-/**
- * Everything the add pane shows for the draft: the paste parsed as the route
- * will parse it (derived names avoiding the names already in the file it goes
- * to), the server picked, the values sent, the preview, where it may go and
- * why Add waits. The route checks all of it again, and more.
- */
 export function mcpAddAnalysis(draft: McpAddDraft, data: McpResponse, cwd: string | null): McpAddAnalysis {
   const projectMode = mcpAddProjectMode(data, cwd);
-  const parseFor = (scope: McpScope) => parseMcpImport(draft.text, { rawPi: draft.rawPi, takenNames: namesIn(data, scope) });
+  const parseFor = (scope: McpScope) => parseMcpImport(draft.text, { takenNames: namesIn(data, scope) });
   let parsed = parseFor(draft.scope ?? "global");
   let server = parsed.ok ? parsed.servers[Math.min(draft.server, parsed.servers.length - 1)] : undefined;
-  // The paste's own hint (`pi mcp add -l`, `--scope project`) picks a project only where a decision
-  // already trusts it: pasted text never preselects trusting a folder, which every folder inside inherits.
   const scope: McpScope = draft.scope ?? (server?.scopeHint === "project" && projectMode.kind === "write" ? "project" : "global");
   if (scope !== (draft.scope ?? "global")) {
     parsed = parseFor(scope);
@@ -637,9 +560,7 @@ export function mcpAddAnalysis(draft: McpAddDraft, data: McpResponse, cwd: strin
     secretReferences: {},
     fieldProblems: {},
     secretPaths: [],
-    trustFolder: false,
   };
-  // MCP off keeps the preview: the user can still read what the paste holds.
   const writesOff = mcpWritesOff(data.mcp);
   if (!server) return { ...empty, submitBlock: { kind: writesOff ? "mcp-off" : "nothing" } };
 
@@ -660,8 +581,6 @@ export function mcpAddAnalysis(draft: McpAddDraft, data: McpResponse, cwd: strin
   }
   const secretPaths = mcpAddSecretPaths(server, values, secretReferences);
   const preview = mcpAddPreview(server, values, fill);
-  // The parse checked the paste with its placeholders filled by samples; only now are the values the
-  // user typed in place, and the route refuses what the SDK's validator refuses (`server-invalid`).
   const filledProblem = fill.ok ? validationProblem(name, fill.config) : undefined;
   const projectBlock: McpAddProjectBlock | undefined = projectMode.kind === "blocked"
     ? projectMode.block
@@ -669,26 +588,23 @@ export function mcpAddAnalysis(draft: McpAddDraft, data: McpResponse, cwd: strin
       ? { kind: "secret", fields: secretPaths, fixed: !secretPaths.every(mcpSecretPathTakesVariable) }
       : fileBlock("project", data);
   const taken = namesIn(data, scope);
-  const file = data.files.find((item) => item.scope === scope);
+  const file = data.files.find((item) => item.scope === scope && !item.readOnly);
   let submitBlock: McpAddSubmitBlock | undefined;
   if (writesOff) submitBlock = { kind: "mcp-off" };
   else if (!isValidServerName(name)) submitBlock = { kind: "name-invalid" };
   else if (taken.includes(name)) {
     submitBlock = { kind: "name-taken", name, suggestedName: suggestFreeName(name, taken), ...(file ? { path: file.path } : {}) };
   } else if (!fill.ok) {
-    // A field by its label; one of the paste's secrets by where it sits.
     const labelOf = (note: McpImportNote) => {
       const id = String(note.params?.field ?? "");
       return server.fields.find((field) => field.id === id)?.label ?? id;
     };
-    // A variable box still empty is asked for like any value not typed yet.
     const required = fill.notes.filter((note) => note.code === "field-required"
       || (note.code === "field-reference-invalid" && note.params?.problem === "missing"));
     submitBlock = required.length > 0
       ? { kind: "fields", fields: [...new Set(required.map(labelOf))] }
       : { kind: "field-invalid", fields: [...new Set(fill.notes.map(labelOf))] };
   } else if (filledProblem) {
-    // A URL is shown as the preview shows it, so a password typed into it stays hidden.
     const params = filledProblem.problem === "url" ? { ...filledProblem, url: preview.target } : filledProblem;
     submitBlock = { kind: "config-invalid", note: { code: "invalid-config", params } };
   } else if (referencesWebPassword(fill.config)) submitBlock = { kind: "web-password" };
@@ -697,7 +613,6 @@ export function mcpAddAnalysis(draft: McpAddDraft, data: McpResponse, cwd: strin
     const block = fileBlock(scope, data);
     if (block) submitBlock = { kind: "scope", block };
   }
-  // The paste's own hint gives way to a project the server cannot go to (a literal secret in it).
   if (draft.scope === undefined && scope === "project" && projectBlock) return mcpAddAnalysis({ ...draft, scope: "global" }, data, cwd);
   return {
     parsed,
@@ -714,7 +629,6 @@ export function mcpAddAnalysis(draft: McpAddDraft, data: McpResponse, cwd: strin
     secretPaths,
     preview,
     ...(submitBlock ? { submitBlock } : {}),
-    trustFolder: scope === "project" && projectMode.kind === "trust-and-write",
   };
 }
 
@@ -728,8 +642,6 @@ export function mcpAddRequest(draft: McpAddDraft, analysis: McpAddAnalysis, conf
     server: analysis.server && analysis.parsed.ok ? analysis.parsed.servers.indexOf(analysis.server) : 0,
     name: analysis.name,
     scope: analysis.scope,
-    rawPi: draft.rawPi,
-    ...(analysis.trustFolder ? { trustFolder: true } : {}),
     ...(confirmHostEnv && confirmHostEnv.length > 0 ? { confirmHostEnv: [...confirmHostEnv] } : {}),
   };
 }
@@ -737,8 +649,6 @@ export function mcpAddRequest(draft: McpAddDraft, analysis: McpAddAnalysis, conf
 /** The visible reason under the scope switch while Project is unavailable. */
 export function mcpAddProjectBlockText(block: McpAddProjectBlock, t: Translate, displayPath: (path: string) => string): string {
   switch (block.kind) {
-    case "trust-too-broad":
-      return t(MCP_ADD_BREADTH_KEYS[block.breadth.kind], { path: displayPath(block.breadth.path) });
     case "secret":
       return t(block.fixed ? "mcp.add.projectBlocked.secretFixed" : "mcp.add.projectBlocked.secret", { fields: block.fields.join(", ") });
     case "file-problem":
@@ -748,21 +658,7 @@ export function mcpAddProjectBlockText(block: McpAddProjectBlock, t: Translate, 
   }
 }
 
-export const MCP_ADD_PROJECT_BLOCK_KEYS: Record<Exclude<McpAddProjectBlock["kind"], "trust-too-broad" | "secret" | "file-problem">, MessageKey> = {
+export const MCP_ADD_PROJECT_BLOCK_KEYS: Record<Exclude<McpAddProjectBlock["kind"], "secret" | "file-problem">, MessageKey> = {
   "no-project": "mcp.add.projectBlocked.no-project",
   "project-not-listed": "mcp.add.projectBlocked.project-not-listed",
-  "trust-unreadable": "mcp.add.projectBlocked.trust-unreadable",
-  "project-untrusted": "mcp.add.projectBlocked.project-untrusted",
-  "untrusted-decision": "mcp.add.projectBlocked.untrusted-decision",
-  "folder-not-fresh": "mcp.add.projectBlocked.folder-not-fresh",
-};
-
-export const MCP_ADD_BREADTH_KEYS: Record<FreshFolderTrustBreadth["kind"], MessageKey> = {
-  home: "mcp.add.projectBlocked.trust-too-broad.home",
-  root: "mcp.add.projectBlocked.trust-too-broad.root",
-  "contains-home": "mcp.add.projectBlocked.trust-too-broad.contains-home",
-  "contains-agent-dir": "mcp.add.projectBlocked.trust-too-broad.contains-agent-dir",
-  "contains-folder": "mcp.add.projectBlocked.trust-too-broad.contains-folder",
-  "contains-project": "mcp.add.projectBlocked.trust-too-broad.contains-project",
-  "too-many-folders": "mcp.add.projectBlocked.trust-too-broad.too-many-folders",
 };

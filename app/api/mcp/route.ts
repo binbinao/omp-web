@@ -8,17 +8,15 @@ import type {
   McpResponse,
   McpScope,
   McpServerRef,
-  ProjectTrustStatus,
 } from "@/lib/api-types";
 import {
   insertMcpServer,
   isMcpConfigWriteError,
-  removeMcpServer,
-  setMcpServerEnabledInProject,
-  setMcpServerExposure,
-  setMcpServersEnabled,
   type McpConfigFileTarget,
-  type McpEnabledOutcome,
+  type OmpServerToggleTarget,
+  removeMcpServer,
+  setMcpServerExposure,
+  setOmpMcpServersEnabled,
 } from "@/lib/mcp-config-file";
 import {
   MCP_ADD_MAX_TEXT,
@@ -33,7 +31,6 @@ import {
   isMcpEntryRefusal,
   type McpEntryRefusal,
   mcpInternalsOrRefusal,
-  mcpProjectTrustRefusal,
   mcpRefusalResponse,
   readMcpScope,
   readMcpServerConfig,
@@ -46,8 +43,6 @@ import { forgetMcpEntryStatuses } from "@/lib/mcp-status";
 import { findWebPasswordField } from "@/lib/mcp-transport";
 import { holdRemovedEntry, returnRemovedEntry, takeRemovedEntry } from "@/lib/mcp-undo";
 import type { PiSdkInternals } from "@/lib/pi-sdk-internals";
-import { invalidateModelsCache } from "@/lib/models-cache";
-import { freshFolderTrustBreadth, getProjectTrustStatus, trustFreshFolderAndWrite } from "@/lib/project-trust";
 import { settingsAgentDir } from "@/lib/omp-rpc/omp-runtime";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { errorMessage } from "@/lib/errors";
@@ -55,18 +50,15 @@ import { isRecord } from "@/lib/is-record";
 
 export const dynamic = "force-dynamic";
 
-// Settings › MCP (ADR 0006). GET reads files only: it never spawns a server,
-// opens a connection, or runs a `!command` value, so it lists an untrusted
-// project's servers as safely as the global ones. Without `cwd` it lists the
-// global file alone; Settings › MCP does not need a project.
+// Settings › MCP (omp-native, ADR 0012). GET reads files only: global
+// `<agentDir>/mcp.json` (+ read-only `<agentDir>/.mcp.json`) and, when `cwd`
+// is provided, project `<cwd>/.omp/mcp.json` (+ read-only `<cwd>/.omp/.mcp.json`).
+// Nothing here spawns a server, opens a connection, or runs a `!command`.
 //
-// POST changes one file through `lib/mcp-config-file.ts` (locked, atomic, the
-// SDK editor's bytes) and answers with the overview GET would give, so the
-// panel replaces its listing without a second request. Open sessions apply a
-// change at their next message, when their MCP host reads the files again.
-// `sign-out` changes `mcp-auth.json` instead, as `pi mcp logout` does. `add`
-// parses pasted text again with the importer the panel previewed it with
-// (`lib/mcp-add.ts`), and for a fresh folder trusts it in the same step.
+// Enable/disable writes `disabledServers` and `enabledServers` in the user
+// config file (`<agentDir>/mcp.json`) matching omp's precedence rule.
+// `add` / `remove` / `set-exposure` / `undo` write to the writable `mcp.json`
+// for the target scope; read-only `.mcp.json` entries return 409 `read-only`.
 
 type Project = { cwd: string; allowedRoots: Set<string> };
 
@@ -90,13 +82,11 @@ class Refusal {
   }
 }
 
-/** The shared checks of `lib/mcp-entry-request.ts`, as one of this route's refusals. */
 function asRefusal(refused: McpEntryRefusal): Refusal {
   const { error, reason, ...params } = refused.body;
   return new Refusal(refused.status, reason, error, params);
 }
 
-/** The project folder the request names, checked as Test, sign-in and the trust route check it (`validateMcpProject()`). */
 async function validateProject(value: unknown): Promise<Project | Refusal> {
   const result = await validateMcpProject(value);
   return isMcpEntryRefusal(result) ? asRefusal(result) : result;
@@ -104,10 +94,13 @@ async function validateProject(value: unknown): Promise<Project | Refusal> {
 
 // GET /api/mcp?cwd=<absolute project folder>
 export async function GET(req: Request) {
-  const value = new URL(req.url).searchParams.get("cwd");
-  // omp loads one global mcp.json and has no project file: a cwd names nothing
-  // and is not checked against the allowed roots.
-  const project: Project | undefined = undefined;
+  const cwdParam = new URL(req.url).searchParams.get("cwd");
+  let project: Project | undefined;
+  if (cwdParam !== null && cwdParam.length > 0) {
+    const validated = await validateProject(cwdParam);
+    if (validated instanceof Refusal) return validated.response();
+    project = validated;
+  }
 
   try {
     return NextResponse.json((await readMcpOverview({ agentDir: settingsAgentDir(), project })) satisfies McpResponse);
@@ -116,21 +109,12 @@ export async function GET(req: Request) {
   }
 }
 
-/**
- * Where a write to `scope` goes. A project file is written only while a
- * decision, exact or inherited, trusts the folder: the rule the MCP host reads
- * it by (`mayReadProjectConfigNow()`), never `trusted`, which a folder with no
- * trust-requiring resources gets with no decision at all.
- */
 function writeTarget(scope: McpScope, project: Project | undefined, agentDir: string): McpConfigFileTarget | Refusal {
   if (scope === "global") return { scope: "global", agentDir };
   if (!project) return new Refusal(400, "invalid-request", "A project server needs the project's cwd");
-  const refused = mcpProjectTrustRefusal(project.cwd, agentDir, "The project is not trusted, so its .pi/mcp.json is not changed");
-  if (refused) return asRefusal(refused);
   return { scope: "project", cwd: project.cwd, allowedRoots: project.allowedRoots };
 }
 
-/** A writer refusal as the route answers it: 409 for a file state the user can fix, 500 for anything else. */
 function writeRefusal(error: unknown): Refusal {
   if (isMcpConfigWriteError(error)) {
     const params = { path: error.path, ...(error.serverName !== undefined ? { name: error.serverName } : {}) };
@@ -140,13 +124,6 @@ function writeRefusal(error: unknown): Refusal {
   return new Refusal(500, "internal", errorMessage(error));
 }
 
-/**
- * MCP off means the panel is read-only: the operator turned it off for this
- * server (nothing in the browser may override that, and the pi CLI reads the
- * same files), or the SDK's MCP modules cannot load, so nothing can be
- * checked. `-builtin:mcp` does not: it is a setting a project may reverse, and
- * whether a global switch worked must not depend on the folder Settings shows.
- */
 async function mcpWritable(): Promise<PiSdkInternals | Refusal> {
   const internals = await mcpInternalsOrRefusal("changes no MCP server");
   return isMcpEntryRefusal(internals) ? asRefusal(internals) : internals;
@@ -175,24 +152,34 @@ async function overviewResponse(agentDir: string, project: Project | undefined, 
   }
 }
 
-/** Turning on an entry that references PI_WEB_PASSWORD is refused: Pi Web would not connect it, and the pi CLI would send the password. */
-function webPasswordRefusal(internals: PiSdkInternals) {
-  return (_name: string, entry: Record<string, unknown>) => (findWebPasswordField(entry, internals) ? "web-password" as const : undefined);
-}
-
-/** Why the writer left one server as it was, as a 409; undefined when it now says what was asked. */
-function outcomeRefusal(outcome: McpEnabledOutcome<"web-password">, path: string): Refusal | undefined {
-  const name = outcome.name;
-  switch (outcome.outcome) {
-    case "missing":
-      return new Refusal(409, "server-missing", `${path} does not define MCP server "${name}"`, { path, name });
-    case "not-an-object":
-      return new Refusal(409, "entry-not-object", `${path} defines MCP server "${name}" as something other than an object, so it has nothing to switch`, { path, name });
-    case "refused":
-      return new Refusal(409, "web-password", `"${name}" references PI_WEB_PASSWORD, so Omp Web does not turn it on`, { name });
-    default:
-      return undefined;
+function resolveToggleTarget(
+  agentDir: string,
+  project: Project | undefined,
+  internals: PiSdkInternals,
+  server: McpServerRef,
+  enabled: boolean,
+): OmpServerToggleTarget | Refusal {
+  if (server.scope === "project" && !project) {
+    return new Refusal(400, "invalid-request", "A project server needs the project's cwd");
   }
+  const read = readMcpServerEntry({ agentDir, scope: server.scope, name: server.name, ...(server.scope === "project" ? { project } : {}) });
+  if (!read.ok) {
+    const params = { path: read.path, ...(read.reason === "server-missing" ? { name: server.name } : {}) };
+    if (read.reason === "unreadable") return new Refusal(500, "internal", read.error, params);
+    return new Refusal(409, read.reason, read.error, params);
+  }
+  if (!isRecord(read.value)) {
+    return new Refusal(
+      409,
+      "entry-not-object",
+      `${read.sourcePath} defines MCP server "${server.name}" as something other than an object, so it has nothing to switch`,
+      { path: read.sourcePath, name: server.name },
+    );
+  }
+  if (enabled && findWebPasswordField(read.value, internals)) {
+    return new Refusal(409, "web-password", `"${server.name}" references PI_WEB_PASSWORD, so Omp Web does not turn it on`, { name: server.name });
+  }
+  return { name: server.name, entryEnabled: read.value.enabled !== false };
 }
 
 async function switchServer(
@@ -202,91 +189,16 @@ async function switchServer(
   server: McpServerRef,
   enabled: boolean,
 ) {
-  const target = writeTarget(server.scope, project, agentDir);
-  if (target instanceof Refusal) return target.response();
+  const toggle = resolveToggleTarget(agentDir, project, internals, server, enabled);
+  if (toggle instanceof Refusal) return toggle.response();
   try {
-    const { value: [outcome], path } = await setMcpServersEnabled(
-      target,
-      [server.name],
-      enabled,
-      enabled ? webPasswordRefusal(internals) : undefined,
-    );
-    const refused = outcomeRefusal(outcome, path);
-    if (refused) return refused.response();
+    await setOmpMcpServersEnabled(agentDir, [toggle], enabled);
   } catch (error) {
     return writeRefusal(error).response();
   }
   return overviewResponse(agentDir, project);
 }
 
-/**
- * How one server's tools reach the model. Nothing connects because of it:
- * open sessions register the changed entry again at their next message, so
- * an entry that references PI_WEB_PASSWORD may change too, and stays off.
- */
-async function setServerExposure(
-  agentDir: string,
-  project: Project | undefined,
-  server: McpServerRef,
-  exposure: McpExposure,
-) {
-  const target = writeTarget(server.scope, project, agentDir);
-  if (target instanceof Refusal) return target.response();
-  try {
-    const { value: outcome, path } = await setMcpServerExposure(target, server.name, exposure);
-    const refused = outcomeRefusal(outcome, path);
-    if (refused) return refused.response();
-  } catch (error) {
-    return writeRefusal(error).response();
-  }
-  return overviewResponse(agentDir, project);
-}
-
-/**
- * Turns a global server on or off in the panel's project alone, as `/mcp`'s
- * "Enable / Disable in this project" does: an override entry in the project's
- * `.pi/mcp.json` (pi 1.0.1), written under any project write's checks. The
- * global entry must be one pi loads, since an override of anything else is
- * skipped; turning on one that references PI_WEB_PASSWORD is refused, as its
- * switch would be. Remove on the override's row goes back to the global value.
- */
-async function switchServerInProject(
-  agentDir: string,
-  project: Project | undefined,
-  internals: PiSdkInternals,
-  name: string,
-  enabled: boolean,
-) {
-  const target = writeTarget("project", project, agentDir);
-  if (target instanceof Refusal) return target.response();
-  if (target.scope !== "project") return mcpRefusalResponse(500, "internal", "No project file to write to");
-  const read = readMcpServerEntry({ agentDir, scope: "global", name });
-  if (!read.ok) {
-    const params = { path: read.path, ...(read.reason === "server-missing" ? { name } : {}) };
-    if (read.reason === "unreadable") return mcpRefusalResponse(500, "internal", read.error, params);
-    return mcpRefusalResponse(409, read.reason, read.error, params);
-  }
-  const global = readMcpServerConfig({ agentDir, internals, scope: "global", name });
-  if (typeof global === "string") return mcpRefusalResponse(409, "server-invalid", global, { name });
-  if (enabled && findWebPasswordField(global.config, internals)) {
-    return mcpRefusalResponse(409, "web-password", `"${name}" references PI_WEB_PASSWORD, so Omp Web does not turn it on`, { name });
-  }
-  try {
-    const { value: outcome, path } = await setMcpServerEnabledInProject(target, name, enabled);
-    const refused = outcomeRefusal(outcome, path);
-    if (refused) return refused.response();
-  } catch (error) {
-    return writeRefusal(error).response();
-  }
-  return overviewResponse(agentDir, project);
-}
-
-/**
- * The group switch: every server asked for, one write per file, and a result
- * per server, so one the route refuses (removed meanwhile, not an object,
- * referencing PI_WEB_PASSWORD, in an untrusted project, in a file that no
- * longer parses) keeps the rest from failing.
- */
 async function switchServers(
   agentDir: string,
   project: Project | undefined,
@@ -296,36 +208,64 @@ async function switchServers(
 ) {
   const results = new Map<string, McpActionItemResult>();
   const key = (server: McpServerRef) => `${server.scope}\0${server.name}`;
-  for (const scope of ["global", "project"] as const) {
-    const group = servers.filter((server) => server.scope === scope);
-    if (group.length === 0) continue;
-    const target = writeTarget(scope, project, agentDir);
-    if (target instanceof Refusal) {
-      for (const server of group) results.set(key(server), target.item(server));
-      continue;
-    }
+  const validTargets: { server: McpServerRef; toggle: OmpServerToggleTarget }[] = [];
+
+  for (const server of servers) {
+    const toggle = resolveToggleTarget(agentDir, project, internals, server, enabled);
+    if (toggle instanceof Refusal) results.set(key(server), toggle.item(server));
+    else validTargets.push({ server, toggle });
+  }
+
+  if (validTargets.length > 0) {
     try {
-      const { value: outcomes, path } = await setMcpServersEnabled(
-        target,
-        group.map((server) => server.name),
-        enabled,
-        enabled ? webPasswordRefusal(internals) : undefined,
-      );
-      for (const outcome of outcomes) {
-        const server = { scope, name: outcome.name };
-        results.set(key(server), outcomeRefusal(outcome, path)?.item(server) ?? server);
-      }
+      await setOmpMcpServersEnabled(agentDir, validTargets.map((item) => item.toggle), enabled);
+      for (const { server } of validTargets) results.set(key(server), server);
     } catch (error) {
       const failure = writeRefusal(error);
-      for (const server of group) results.set(key(server), failure.item(server));
+      for (const { server } of validTargets) results.set(key(server), failure.item(server));
     }
   }
   return overviewResponse(agentDir, project, { results: servers.map((server) => results.get(key(server)) ?? server) });
 }
 
+function readOnlyRefusal(sourcePath: string, name: string): Refusal {
+  return new Refusal(409, "read-only", `${sourcePath} is read-only (.mcp.json); edit the file directly`, { path: sourcePath, name });
+}
+
+async function setServerExposure(
+  agentDir: string,
+  project: Project | undefined,
+  server: McpServerRef,
+  exposure: McpExposure,
+) {
+  const target = writeTarget(server.scope, project, agentDir);
+  if (target instanceof Refusal) return target.response();
+  const read = readMcpServerEntry({ agentDir, scope: server.scope, name: server.name, ...(server.scope === "project" ? { project } : {}) });
+  if (read.ok && read.readOnly) return readOnlyRefusal(read.sourcePath, server.name).response();
+  try {
+    const { value: outcome, path } = await setMcpServerExposure(target, server.name, exposure);
+    if (outcome.outcome === "missing") {
+      return mcpRefusalResponse(409, "server-missing", `${path} does not define MCP server "${server.name}"`, { path, name: server.name });
+    }
+    if (outcome.outcome === "not-an-object") {
+      return mcpRefusalResponse(
+        409,
+        "entry-not-object",
+        `${path} defines MCP server "${server.name}" as something other than an object, so it has nothing to switch`,
+        { path, name: server.name },
+      );
+    }
+  } catch (error) {
+    return writeRefusal(error).response();
+  }
+  return overviewResponse(agentDir, project);
+}
+
 async function removeServer(agentDir: string, project: Project | undefined, server: McpServerRef) {
   const target = writeTarget(server.scope, project, agentDir);
   if (target instanceof Refusal) return target.response();
+  const read = readMcpServerEntry({ agentDir, scope: server.scope, name: server.name, ...(server.scope === "project" ? { project } : {}) });
+  if (read.ok && read.readOnly) return readOnlyRefusal(read.sourcePath, server.name).response();
   let removed: Awaited<ReturnType<typeof removeMcpServer>>;
   try {
     removed = await removeMcpServer(target, server.name);
@@ -344,13 +284,6 @@ async function removeServer(agentDir: string, project: Project | undefined, serv
   });
 }
 
-/**
- * Puts a removed entry back where it stood, under the same checks as any
- * write: a project entry's folder must still be allowed and trusted. The
- * entry is restored as it was, a PI_WEB_PASSWORD reference included, since
- * undo returns the file to what it held a moment ago; the panel shows such an
- * entry as refused. A name the file defines again since is never replaced.
- */
 async function undoRemoval(agentDir: string, project: Project | undefined, token: string) {
   const held = takeRemovedEntry(token);
   if (!held) return mcpRefusalResponse(410, "undo-unavailable", "Nothing to undo: the removal is unknown, already undone, or older than 60 seconds");
@@ -377,28 +310,17 @@ async function undoRemoval(agentDir: string, project: Project | undefined, token
       : writeRefusal(error);
   }
   if (failure) {
-    // Still undoable once the cause is fixed, for the time it has left.
     returnRemovedEntry(held);
     return failure.response();
   }
   return overviewResponse(agentDir, project, { restored: server });
 }
 
-/**
- * Signs out of a server as `pi mcp logout` does: deletes its URL's tokens and
- * client registration from `mcp-auth.json` (`lib/mcp-sign-in.ts`), after
- * barring every sign-in run of the URL from writing there again and
- * cancelling the one under way. The URL is read from the entry's file, never
- * taken from the browser, under the checks of any change to that entry: a
- * project entry is a repository's, so its folder must be trusted. What
- * connections found before is forgotten, since signed-out ones no longer see
- * it; open sessions lose access at their next request to the server.
- */
 async function signOutServer(agentDir: string, project: Project | undefined, internals: PiSdkInternals, server: McpServerRef) {
   const target = writeTarget(server.scope, project, agentDir);
   if (target instanceof Refusal) return target.response();
   const { name } = server;
-  const read = readMcpServerEntry({ agentDir, scope: server.scope, name, project });
+  const read = readMcpServerEntry({ agentDir, scope: server.scope, name, ...(server.scope === "project" ? { project } : {}) });
   if (!read.ok) {
     const params = { path: read.path, ...(read.reason === "server-missing" ? { name } : {}) };
     if (read.reason === "unreadable") return mcpRefusalResponse(500, "internal", read.error, params);
@@ -407,7 +329,6 @@ async function signOutServer(agentDir: string, project: Project | undefined, int
   if (!isRecord(read.value)) {
     return mcpRefusalResponse(409, "entry-not-object", `${read.sourcePath} defines MCP server "${name}" as something other than an object`, { name });
   }
-  // A project override signs in and out as the global server it changes: same name, same URL.
   const resolved = readMcpServerConfig({ agentDir, project, internals, scope: server.scope, name });
   if (typeof resolved === "string") return mcpRefusalResponse(409, "server-invalid", resolved, { name });
   const url = mcpOAuthUrl(resolved.config);
@@ -419,11 +340,10 @@ async function signOutServer(agentDir: string, project: Project | undefined, int
   return overviewResponse(agentDir, project, { signedOut: { ...server, removed } });
 }
 
-/** The names a file defines now, for a name the add must not take; empty when the file cannot be listed (the write then says why). */
 function namesInFile(agentDir: string, project: Project | undefined, scope: McpScope, internals: PiSdkInternals): string[] {
   try {
     const { servers } = readMcpServerConfigs({ agentDir, project: scope === "project" ? project : undefined, internals });
-    return servers.filter((server) => server.scope === scope).map((server) => server.name);
+    return servers.filter((server) => server.scope === scope && !server.readOnly).map((server) => server.name);
   } catch {
     return [];
   }
@@ -439,7 +359,6 @@ function addRefusal({ status, reason, error, name, suggestedName, notes, names, 
   });
 }
 
-/** A failed insert as the add answers it: a name taken meanwhile gets a free one to suggest. */
 function insertRefusal(error: unknown, agentDir: string, project: Project | undefined, scope: McpScope, internals: PiSdkInternals): Refusal {
   if (isMcpConfigWriteError(error) && error.reason === "name-taken" && error.serverName !== undefined) {
     const suggestedName = suggestFreeName(error.serverName, namesInFile(agentDir, project, scope, internals));
@@ -458,11 +377,9 @@ function readAddRequest(body: Record<string, unknown>): McpAddRequest | Refusal 
     typeof body.text !== "string" || body.text.length > MCP_ADD_MAX_TEXT || !scope || !values || !secretReferences
     || typeof server !== "number" || !Number.isInteger(server) || server < 0
     || (body.name !== undefined && readMcpServerName(body.name) === undefined)
-    || (body.rawPi !== undefined && typeof body.rawPi !== "boolean")
-    || (body.trustFolder !== undefined && typeof body.trustFolder !== "boolean")
     || !Array.isArray(confirm) || confirm.length > 100 || !confirm.every((name) => typeof name === "string")
   ) {
-    return new Refusal(400, "invalid-request", `add needs text (at most ${MCP_ADD_MAX_TEXT} characters), scope, and optionally values, secretReferences, server, name, rawPi, trustFolder and confirmHostEnv`);
+    return new Refusal(400, "invalid-request", `add needs text (at most ${MCP_ADD_MAX_TEXT} characters), scope, and optionally values, secretReferences, server, name and confirmHostEnv`);
   }
   return {
     text: body.text,
@@ -471,29 +388,10 @@ function readAddRequest(body: Record<string, unknown>): McpAddRequest | Refusal 
     server,
     ...(typeof body.name === "string" ? { name: body.name } : {}),
     scope,
-    rawPi: body.rawPi === true,
     confirmHostEnv: confirm as string[],
   };
 }
 
-/** The folder's trust for the page after a project write: `.pi/mcp.json` alone makes it require trust. */
-function trustAfterWrite(cwd: string, agentDir: string): ProjectTrustStatus | undefined {
-  try {
-    const status = getProjectTrustStatus(cwd, agentDir);
-    return status.decisionError === undefined ? status : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Adds a pasted server: `prepareMcpAdd()` parses the text again, fills in the
- * values and checks the result; then it is appended to its file through the
- * writer, under the file's lock, which refuses a name taken meanwhile. A
- * project server goes only to a folder a decision trusts (the rule of every
- * project write), except with `trustFolder` for a fresh folder, which
- * `trustFreshFolderAndWrite()` trusts first and then writes, as one step.
- */
 async function addServer(
   agentDir: string,
   project: Project | undefined,
@@ -503,75 +401,27 @@ async function addServer(
   const request = readAddRequest(body);
   if (request instanceof Refusal) return request.response();
   const { scope } = request;
-  if (scope === "project" && !project) return mcpRefusalResponse(400, "invalid-request", "A project server needs the project's cwd");
-  const trustFolder = scope === "project" && body.trustFolder === true && project !== undefined;
-  // Where it may go is said first: a confirmation asked for a server the folder then refuses would be asked for nothing.
-  const target = trustFolder ? undefined : writeTarget(scope, project, agentDir);
+  const target = writeTarget(scope, project, agentDir);
   if (target instanceof Refusal) return target.response();
-  if (trustFolder && project) {
-    const breadth = freshFolderTrustBreadth(project.cwd, { agentDir, knownFolders: project.allowedRoots });
-    if (breadth) return mcpRefusalResponse(409, "trust-too-broad", `Trusting ${project.cwd} would also trust ${breadth.path}`, { breadth });
-  }
   const prepared = prepareMcpAdd(request, { takenNames: namesInFile(agentDir, project, scope, internals), internals });
   if (!prepared.ok) return addRefusal(prepared).response();
   const { name, entry } = prepared;
 
-  if (trustFolder && project) {
-    const target = { scope: "project" as const, cwd: project.cwd, allowedRoots: project.allowedRoots };
-    const result = await trustFreshFolderAndWrite(
-      project.cwd,
-      agentDir,
-      () => insertMcpServer(target, name, entry),
-      { knownFolders: project.allowedRoots },
-    );
-    if (!result.ok) {
-      switch (result.reason) {
-        case "trust-too-broad":
-          return mcpRefusalResponse(409, "trust-too-broad", result.error, { breadth: result.breadth });
-        case "folder-not-fresh":
-          return mcpRefusalResponse(409, "folder-not-fresh", result.error, result.status ? { trust: result.status } : {});
-        case "trust-unreadable":
-          return mcpRefusalResponse(409, "trust-unreadable", result.error);
-        case "write-failed": {
-          const failure = insertRefusal(result.writeError, agentDir, project, scope, internals);
-          if (result.rollbackError === undefined) return failure.response();
-          // The write's own reason still says why nothing was added; `trustKept` says the folder stays trusted.
-          return mcpRefusalResponse(failure.status, failure.reason, `${failure.error}; the folder stays trusted, since taking the trust back failed: ${result.rollbackError}`, {
-            ...failure.params,
-            trustKept: true,
-            ...(result.status ? { trust: result.status } : {}),
-          });
-        }
-      }
-    }
-    invalidateModelsCache();
-    return overviewResponse(agentDir, project, {
-      added: { scope, name, path: result.value.path },
-      trust: result.status,
-      trustedFolder: true,
-    });
-  }
-
-  if (!target) return mcpRefusalResponse(500, "internal", "No file to write to");
   let path: string;
   try {
     ({ path } = await insertMcpServer(target, name, entry));
   } catch (error) {
     return insertRefusal(error, agentDir, project, scope, internals).response();
   }
-  const trust = scope === "project" && project ? trustAfterWrite(project.cwd, agentDir) : undefined;
-  return overviewResponse(agentDir, project, { added: { scope, name, path }, ...(trust ? { trust } : {}) });
+  return overviewResponse(agentDir, project, { added: { scope, name, path } });
 }
 
 // POST /api/mcp body: { action, cwd?, ... }
 //   enable | disable | remove | sign-out: { scope, name }
 //   set-enabled: { enabled, servers: [{ scope, name }] } → per-server `results`
 //   set-exposure: { scope, name, exposure }
-//   set-in-project: { name, enabled } → a global server on or off in `cwd`'s project alone
 //   undo: { token } (from a remove's `undo`)
-//   add: { text, scope, values?, secretReferences?, server?, name?, rawPi?, trustFolder?, confirmHostEnv? }
-// `cwd` is the panel's project: required for a project server, and the
-// overview in the answer covers it.
+//   add: { text, scope, values?, secretReferences?, server?, name?, confirmHostEnv? }
 export async function POST(req: Request) {
   if (!isApiRequestAllowed(req)) return mcpRefusalResponse(403, "request-denied", "Untrusted API request");
   if (!hasJsonContentType(req)) return mcpRefusalResponse(415, "content-type", "Content-Type must be application/json");
@@ -583,7 +433,12 @@ export async function POST(req: Request) {
   }
   if (!isRecord(body)) return mcpRefusalResponse(400, "invalid-request", "Expected a JSON object");
 
-  const project: Project | undefined = undefined;
+  let project: Project | undefined;
+  if (body.cwd !== undefined) {
+    const validated = await validateProject(body.cwd);
+    if (validated instanceof Refusal) return validated.response();
+    project = validated;
+  }
 
   const internals = await mcpWritable();
   if (internals instanceof Refusal) return internals.response();
@@ -617,13 +472,6 @@ export async function POST(req: Request) {
         }
         return await setServerExposure(agentDir, project, { scope, name }, body.exposure);
       }
-      case "set-in-project": {
-        const name = readMcpServerName(body.name);
-        if (name === undefined || typeof body.enabled !== "boolean") {
-          return mcpRefusalResponse(400, "invalid-request", "name must name a global server, and enabled be a boolean");
-        }
-        return await switchServerInProject(agentDir, project, internals, name, body.enabled);
-      }
       case "undo": {
         if (typeof body.token !== "string" || body.token.length === 0 || body.token.length > 100) {
           return mcpRefusalResponse(400, "invalid-request", "token must be the token a remove answered with");
@@ -633,7 +481,7 @@ export async function POST(req: Request) {
       case "add":
         return await addServer(agentDir, project, internals, body);
       default:
-        return mcpRefusalResponse(400, "invalid-request", "action must be add, enable, disable, remove, set-enabled, set-exposure, set-in-project, undo or sign-out");
+        return mcpRefusalResponse(400, "invalid-request", "action must be add, enable, disable, remove, set-enabled, set-exposure, undo or sign-out");
     }
   } catch (error) {
     return mcpRefusalResponse(500, "internal", errorMessage(error));

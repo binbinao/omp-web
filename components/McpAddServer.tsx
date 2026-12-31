@@ -18,13 +18,11 @@ import {
   ConfigSectionTitle,
 } from "./SettingsUi";
 import {
-  MCP_ADD_BREADTH_KEYS,
   MCP_ADD_EXAMPLES,
   MCP_IMPORT_FIELD_REASON_KEYS,
   MCP_IMPORT_SOURCE_KEYS,
   mcpAddAnalysis,
   mcpAddDraftWithPaste,
-  mcpAddOffersRawPi,
   mcpAddProjectBlockText,
   mcpAddRequest,
   mcpFieldOptionalHeader,
@@ -109,9 +107,6 @@ export const MCP_ADD_REFUSAL_KEYS: Partial<Record<NonNullable<McpActionFailure["
 /** Why the route refused the last Add, in the add pane's words where the reason has them. */
 function failureText(failure: McpActionFailure, t: Translate): string {
   if (failure.timedOut) return t("mcp.actionTimedOut");
-  if (failure.reason === "trust-too-broad" && failure.breadth) {
-    return t(MCP_ADD_BREADTH_KEYS[failure.breadth.kind], { path: displayMcpPath(failure.breadth.path) });
-  }
   if (failure.reason === "secret-global-only" && failure.fields) {
     const fixed = !failure.fields.every(mcpSecretPathTakesVariable);
     return t(fixed ? "mcp.add.projectBlocked.secretFixed" : "mcp.add.projectBlocked.secret", { fields: failure.fields.join(", ") });
@@ -148,7 +143,6 @@ export function McpAddServer({
   failure,
   onDraftChange,
   onSubmit,
-  onTrustProject,
 }: {
   data: McpResponse;
   cwd: string | null;
@@ -161,14 +155,11 @@ export function McpAddServer({
   failure: McpActionFailure | null;
   onDraftChange: (draft: McpAddDraft) => void;
   onSubmit: (request: McpAddActionRequest) => void;
-  /** Opens the trust dialog, for a project that needs a trust decision first. */
-  onTrustProject?: () => void;
 }) {
   const { t } = useI18n();
   const blockId = useId();
   const nameId = useId();
   const analysis = useMemo(() => mcpAddAnalysis(draft, data, cwd), [draft, data, cwd]);
-  const offersRawPi = useMemo(() => mcpAddOffersRawPi(draft.text), [draft.text]);
   const { parsed, server, preview, projectBlock, submitBlock } = analysis;
   // The paste's secrets that can be read from a variable have their own rows below, which say it.
   const allNotes = server ? [...server.notes, ...parsed.notes].filter((note) => (
@@ -184,16 +175,13 @@ export function McpAddServer({
     if (canSubmit) onSubmit(mcpAddRequest(draft, analysis));
   };
   const change = (patch: Partial<McpAddDraft>) => onDraftChange({ ...draft, ...patch });
-  const targetFile = data.files.find((file) => file.scope === analysis.scope)?.path
-    ?? (analysis.scope === "project" && cwd ? `${cwd.replace(/[\\/]+$/, "")}/.pi/mcp.json` : "mcp.json");
-  // Why Add waits, under it. Project picked, then blocked (a secret typed since) is said here too:
-  // the switch at the top explains only a disabled option, and the way out is often in the fields above Add.
+  const targetFile = data.files.find((file) => file.scope === analysis.scope && !file.readOnly)?.path
+    ?? (analysis.scope === "project" && cwd ? `${cwd.replace(/[\\/]+$/, "")}/.omp/mcp.json` : "mcp.json");
   const ownBlockLine = submitBlock && (draft.text.trim() !== "" || submitBlock.kind === "mcp-off")
     ? submitBlockText(submitBlock, t, server?.fields)
     : undefined;
-  const trustable = projectBlock?.kind === "project-untrusted" && projectBlock.trustable && onTrustProject;
-  // The preview leaves out what is not set: no working directory, no env or header names.
-  const names = preview ? (preview.transport === "http" ? preview.headerNames : preview.envNames) : [];
+  const isRemote = preview ? preview.transport === "http" || preview.transport === "sse" : false;
+  const names = preview ? (isRemote ? preview.headerNames : preview.envNames) : [];
 
   return (
     <ConfigAddSourcePanel
@@ -210,16 +198,7 @@ export function McpAddServer({
           path={displayMcpPath(targetFile)}
           disabledReason={projectBlock ? mcpAddProjectBlockText(projectBlock, t, displayMcpPath) : null}
           onChange={(scope) => change({ scope })}
-        >
-          {trustable && (
-            <span className="mcp-config-line">
-              <ConfigButton size="small" onClick={onTrustProject}>{t("mcp.trust.trustButton")}</ConfigButton>
-            </span>
-          )}
-          {analysis.trustFolder && analysis.projectMode.kind === "trust-and-write" && (
-            <p className="mcp-config-line is-warning">{t("mcp.add.trustExplain", { path: displayMcpPath(analysis.projectMode.folder) })}</p>
-          )}
-        </ConfigSaveTarget>
+        />
       }
       inputLabel={t("mcp.add.inputLabel")}
       inputId="mcp-add-source"
@@ -233,16 +212,6 @@ export function McpAddServer({
       examples={draft.text.trim() === "" ? MCP_ADD_EXAMPLES.map(({ source, text }) => ({ label: t(MCP_IMPORT_SOURCE_KEYS[source]), value: text })) : []}
       multiline
     >
-      {offersRawPi && (
-        <label className="mcp-add-toggle">
-          <input type="checkbox" checked={draft.rawPi} onChange={(event) => onDraftChange(mcpAddDraftWithPaste(draft, { rawPi: event.target.checked }))} />
-          <span className="mcp-config-lines">
-            <span className="mcp-config-line">{t("mcp.add.rawPi")}</span>
-            {draft.rawPi && <span className="mcp-config-line is-dim">{t("mcp.add.rawPiOn")}</span>}
-          </span>
-        </label>
-      )}
-
       {!parsed.ok && draft.text.trim() !== "" && <McpImportNotes notes={parsed.notes} />}
 
       {parsed.ok && parsed.servers.length > 1 && (
@@ -293,14 +262,14 @@ export function McpAddServer({
           <ConfigDetailGrid>
             <ConfigDetailGridRow label={t("mcp.add.readAs")}>{t(MCP_IMPORT_SOURCE_KEYS[preview.source])}</ConfigDetailGridRow>
             <ConfigDetailGridRow label={t("mcp.detail.transport")}>{t(`mcp.transport.${preview.transport}`)}</ConfigDetailGridRow>
-            <ConfigDetailGridRow label={preview.transport === "http" ? t("mcp.detail.url") : t("mcp.detail.command")} tone="plain" mono>
+            <ConfigDetailGridRow label={isRemote ? t("mcp.detail.url") : t("mcp.detail.command")} tone="plain" mono>
               {preview.target}
             </ConfigDetailGridRow>
             {preview.transport === "stdio" && preview.cwd !== undefined && (
               <ConfigDetailGridRow label={t("mcp.detail.cwd")} mono>{preview.cwd}</ConfigDetailGridRow>
             )}
             {names.length > 0 && (
-              <ConfigDetailGridRow label={preview.transport === "http" ? t("mcp.detail.headers") : t("mcp.detail.env")}>
+              <ConfigDetailGridRow label={isRemote ? t("mcp.detail.headers") : t("mcp.detail.env")}>
                 <McpAddNames names={names} />
               </ConfigDetailGridRow>
             )}
@@ -321,7 +290,7 @@ export function McpAddServer({
               <ConfigDetailGridRow label={t("mcp.detail.variables")} tone="plain">
                 <span className="mcp-config-lines">
                   <span className="mcp-config-line is-warning">
-                    {t(preview.transport === "http" ? "mcp.server.sendsVariables" : "mcp.server.passesVariables")}
+                    {t(isRemote ? "mcp.server.sendsVariables" : "mcp.server.passesVariables")}
                   </span>
                   <span className="mcp-config-chips">
                     {mcpVariableChips(preview.variableReferences).map(({ variable, field }) => {
@@ -387,7 +356,7 @@ export function McpAddServer({
         aria-describedby={ownBlockLine ? blockId : undefined}
         onClick={submit}
       >
-        {busy ? t("mcp.add.adding") : analysis.trustFolder ? t("mcp.add.buttonTrust") : t("mcp.add.button")}
+        {busy ? t("mcp.add.adding") : t("mcp.add.button")}
       </ConfigButton>
       {ownBlockLine && (
         <p id={blockId} className={`mcp-config-line ${submitBlock?.kind === "scope" ? "is-warning" : "is-dim"}`}>{ownBlockLine}</p>
@@ -397,11 +366,6 @@ export function McpAddServer({
       {failure && (
         <div role="alert" className="mcp-add-failure">
           <span className="mcp-config-line is-error">{t("mcp.add.failed")} {failureText(failure, t)}</span>
-          {failure.trustKept && (
-            <span className="mcp-config-line is-warning">
-              {t("mcp.add.trustKept", { folder: displayMcpPath(failure.trust?.decisionPath ?? cwd ?? "") })}
-            </span>
-          )}
           {failure.notes && failure.notes.length > 0 && <McpImportNotes notes={failure.notes} fields={server?.fields} />}
           {failure.reason === "name-taken" && failure.suggestedName && submitBlock?.kind !== "name-taken" && (
             <span className="mcp-config-line">
