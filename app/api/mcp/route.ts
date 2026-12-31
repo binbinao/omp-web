@@ -125,7 +125,7 @@ function writeRefusal(error: unknown): Refusal {
 }
 
 async function mcpWritable(): Promise<PiSdkInternals | Refusal> {
-  const internals = await mcpInternalsOrRefusal("changes no MCP server");
+  const internals = await mcpInternalsOrRefusal();
   return isMcpEntryRefusal(internals) ? asRefusal(internals) : internals;
 }
 

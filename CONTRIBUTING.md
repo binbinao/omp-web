@@ -2,12 +2,12 @@
 
 [中文](./docs/CONTRIBUTING.zh-CN.md)
 
-Omp Web is a local browser UI for the [omp coding agent](https://omp.sh/), with pi's in-process runtime kept behind the same interface. It reads and writes the runtime's own agent directory and configuration (omp's by default, pi's when the pi runtime is selected). Most declined pull requests are well built but fall outside that scope, so please read this page before starting on a feature.
+Omp Web is a local browser UI for the [omp coding agent](https://omp.sh/). It reads and writes omp's own agent directory and configuration. Most declined pull requests are well built but fall outside that scope, so please read this page before starting on a feature.
 
 ## What Omp Web is for
 
 - **Doing in a browser what a terminal does less well.** Browse sessions by project. Read files, diffs and tool output. Configure models, skills, agents, plugins and MCP servers through forms instead of hand-edited JSON. Use the agent from a phone or from another machine on your network.
-- **Behaving like the runtime it drives.** On the omp runtime, omp's own CLI and configuration are the reference; on the pi runtime, pi's CLI, extensions and TUI (`@earendil-works/pi-tui`) are. A session should behave the same in Omp Web and in the runtime it uses.
+- **Behaving like the runtime it drives.** omp's own CLI and configuration are the reference. A session should behave the same in Omp Web and in omp.
 
 ## Out of scope
 

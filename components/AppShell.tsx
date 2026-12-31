@@ -1354,28 +1354,6 @@ export function AppShell() {
     if (toolEndRefreshTimerRef.current) clearTimeout(toolEndRefreshTimerRef.current);
   }, []);
 
-  const handleSessionForked = useCallback((newSessionId: string, session?: SessionInfo) => {
-    if (session) {
-      // A fork into another folder is another project's session: opened as a
-      // pick from the list, so the shell adopts its project before the sidebar
-      // reports the new cwd (which would otherwise close it as stale).
-      setRefreshKey((k) => k + 1);
-      handleSelectSession(session);
-      return;
-    }
-    invalidateWorkspaceRestore();
-    activeNewSessionDraftKeyRef.current = null;
-    setRefreshKey((k) => k + 1);
-    setSessionKey((k) => k + 1);
-    setNewSessionCwd(null);
-    setSelectedSession((prev) => ({
-      ...(prev ?? { path: "", cwd: "", created: "", modified: "", messageCount: 0, firstMessage: "" }),
-      id: newSessionId,
-      transient: false,
-    }));
-    router.replace(`?session=${encodeURIComponent(newSessionId)}`, { scroll: false });
-  }, [handleSelectSession, invalidateWorkspaceRestore, router]);
-
   // The sidebar calls this when the initial session is not in its list.
   const handleInitialRestoreDone = useCallback(() => {
     setInitialSessionRestored(true);
@@ -2921,7 +2899,6 @@ export function AppShell() {
               onToolEnd={handleToolEnd}
               onAttentionNeeded={handleAttentionNeeded}
               onSessionCreated={handleSessionCreated}
-              onSessionForked={handleSessionForked}
               mobileMinimapOpen={mobileMinimapOpen}
               onMobileMinimapClose={closeMobileMinimap}
               modelsRefreshKey={modelsRefreshKey}
@@ -3159,10 +3136,6 @@ export function AppShell() {
               quoteSelectionEnabled={quoteSelectionEnabled}
               onOpenFile={handleOpenLinkedFile}
               onOpenSubagent={handleOpenSubagentTab}
-              onSessionForked={(newSessionId, session) => {
-                if (isMobile) setRightPanelOpen(false);
-                handleSessionForked(newSessionId, session);
-              }}
               onOpenSettings={openSettingsSection}
               onToolEnd={handleToolEnd}
               onFilesUploaded={handleExplorerRefresh}

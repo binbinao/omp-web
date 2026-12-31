@@ -1,4 +1,4 @@
-import { type McpImportFormat, type McpImportNote, nameFromUrl, ServerDraft, setLiteralUrl } from "./mcp-import-core";
+import { type McpImportFormat, type McpImportNote, ServerDraft, setLiteralUrl } from "./mcp-import-core";
 import { type EntryOutcome, mapServerEntry, readInputs } from "./mcp-import-json";
 import { parseJsonc } from "./jsonc";
 import { isRecord } from "./is-record";

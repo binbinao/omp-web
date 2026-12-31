@@ -21,8 +21,6 @@ interface Props {
   openSubagentTabIds: ReadonlySet<string>;
   /** Opens a subagent's read-only viewer tab in the right panel (the `Agent` card's button), or closes it when open. */
   onToggleSubagentTab: (sessionId: string, label: string, side?: boolean) => void;
-  /** Forks the main agent into a side chat and opens its tab; answers the refusal to show, or null. */
-  onNewSideChat?: () => Promise<string | null>;
   /** Deletes one side chat or settled subagent and its tab; answers the failure to show, or null. */
   onDeleteSession: (sessionId: string) => Promise<string | null>;
 }
@@ -226,8 +224,6 @@ function AgentRow({
   onSelect,
   tabShown,
   onToggleTab,
-  onNewSideChat,
-  newSideChatPending,
   onDelete,
   confirming,
   onDeleteConfirm,
@@ -242,8 +238,6 @@ function AgentRow({
   onSelect: () => void;
   tabShown?: boolean;
   onToggleTab?: () => void;
-  onNewSideChat?: () => void;
-  newSideChatPending?: boolean;
   onDelete?: () => void;
   confirming?: boolean;
   onDeleteConfirm?: () => void;
@@ -362,13 +356,6 @@ function AgentRow({
           )}
         </span>
       </button>
-      {onNewSideChat && (
-        <RowSideButton title={t("sideChat.new")} disabled={newSideChatPending} onClick={onNewSideChat}>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M21 12a8 8 0 0 1-8 8H5.5a2 2 0 0 1-1.4-3.4A8 8 0 1 1 21 12z" /><path d="M13 8.5v7M9.5 12h7" />
-          </svg>
-        </RowSideButton>
-      )}
       {onToggleTab && (
         // Greyed, not gone: the row open in the main chat has no tab (one session, one chat),
         // and the rows keep their layout.
@@ -431,11 +418,9 @@ function RowSideButton({ title, pressed, danger, disabled, onClick, children }: 
   );
 }
 
-export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, runningSessionIds, onSelectSession, openSubagentTabIds, onToggleSubagentTab, onNewSideChat, onDeleteSession }: Props) {
+export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, runningSessionIds, onSelectSession, openSubagentTabIds, onToggleSubagentTab, onDeleteSession }: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
-  const [newSideChatPending, setNewSideChatPending] = useState(false);
-  const [newSideChatError, setNewSideChatError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // A question whose row is gone or has started again (a resume) closes for good, so it does not
@@ -444,18 +429,6 @@ export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, r
     const target = subagents.find((session) => session.id === confirmDeleteId);
     if (!target || !canDeleteFamilyMember(target, runningSessionIds)) setConfirmDeleteId(null);
   }
-  const handleNewSideChat = async () => {
-    if (!onNewSideChat) return;
-    setNewSideChatPending(true);
-    setNewSideChatError(null);
-    try {
-      setNewSideChatError(await onNewSideChat());
-    } catch (error) {
-      setNewSideChatError(errorMessage(error));
-    } finally {
-      setNewSideChatPending(false);
-    }
-  };
   // As the sidebar's: the confirmation goes at once, a failure shows above the rows.
   const handleDelete = async (sessionId: string) => {
     setConfirmDeleteId(null);
@@ -579,12 +552,10 @@ export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, r
             running={runningSessionIds.has(rootSession.id)}
             usage={usage[rootSession.id]}
             onSelect={() => onSelectSession(rootSession)}
-            onNewSideChat={onNewSideChat ? handleNewSideChat : undefined}
-            newSideChatPending={newSideChatPending}
           />
-          {(newSideChatError || deleteError) && (
+          {deleteError && (
             <div role="alert" style={{ padding: "6px 12px", borderBottom: "1px solid var(--border)", color: "var(--danger)", fontSize: 12, overflowWrap: "anywhere" }}>
-              {newSideChatError ?? deleteError}
+              {deleteError}
             </div>
           )}
           {visibleSubagents.map((session) => (

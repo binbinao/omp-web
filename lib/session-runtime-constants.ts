@@ -5,6 +5,23 @@
 
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 
+function resolveTimeoutMs(
+  envName: string,
+  rawValue: string | undefined,
+  defaultMs: number,
+  defaultLabel: string,
+  allowZero: boolean,
+): number {
+  if (rawValue !== undefined && rawValue.trim() !== "") {
+    const parsed = Number(rawValue);
+    if (Number.isFinite(parsed) && (allowZero ? parsed >= 0 : parsed > 0) && parsed <= 2_147_483_647) {
+      return parsed;
+    }
+    console.warn(`[omp-web] invalid ${envName} "${rawValue}", falling back to ${defaultLabel}`);
+  }
+  return defaultMs;
+}
+
 const DEFAULT_SESSION_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
@@ -18,12 +35,7 @@ const DEFAULT_SESSION_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 export function resolveSessionIdleTimeoutMs(
   rawValue: string | undefined = process.env.PI_WEB_IDLE_TIMEOUT_MS,
 ): number {
-  if (rawValue !== undefined && rawValue.trim() !== "") {
-    const parsed = Number(rawValue);
-    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 2_147_483_647) return parsed;
-    console.warn(`[pi-web] invalid PI_WEB_IDLE_TIMEOUT_MS "${rawValue}", falling back to 10 minutes`);
-  }
-  return DEFAULT_SESSION_IDLE_TIMEOUT_MS;
+  return resolveTimeoutMs("PI_WEB_IDLE_TIMEOUT_MS", rawValue, DEFAULT_SESSION_IDLE_TIMEOUT_MS, "10 minutes", true);
 }
 
 /** Resolved once: the debug panel reads it rather than resolving the variable again, which warns. */
@@ -42,12 +54,7 @@ const DEFAULT_SESSION_SHUTDOWN_DEADLINE_MS = 5_000;
 export function resolveSessionShutdownDeadlineMs(
   rawValue: string | undefined = process.env.PI_WEB_SHUTDOWN_DEADLINE_MS,
 ): number {
-  if (rawValue !== undefined && rawValue.trim() !== "") {
-    const parsed = Number(rawValue);
-    if (Number.isFinite(parsed) && parsed > 0 && parsed <= 2_147_483_647) return parsed;
-    console.warn(`[pi-web] invalid PI_WEB_SHUTDOWN_DEADLINE_MS "${rawValue}", falling back to 5 seconds`);
-  }
-  return DEFAULT_SESSION_SHUTDOWN_DEADLINE_MS;
+  return resolveTimeoutMs("PI_WEB_SHUTDOWN_DEADLINE_MS", rawValue, DEFAULT_SESSION_SHUTDOWN_DEADLINE_MS, "5 seconds", false);
 }
 
 export const SESSION_SHUTDOWN_DEADLINE_MS = resolveSessionShutdownDeadlineMs();

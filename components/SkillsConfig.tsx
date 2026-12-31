@@ -1,7 +1,6 @@
 "use client";
 
 import type {
-  ProjectTrustStatus,
   SkillInfo as Skill,
   SkillsResponse,
   SkillToggleResult,
@@ -96,10 +95,7 @@ export function resolveSkillLink(href: string, fromDocument: string): { document
 interface Props {
   embedded?: boolean;
   cwd: string;
-  trust?: ProjectTrustStatus | null;
-  sessionId?: string | null;
   onClose: () => void;
-  onReloaded?: () => void;
 }
 
 export function SkillsConfig({ embedded = false, cwd, onClose }: Props) {

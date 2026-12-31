@@ -4,10 +4,6 @@ import { createJiti } from "jiti";
 
 const jiti = createJiti(import.meta.url, { tsconfigPaths: true });
 const {
-  MCP_CODEMODE_PROJECT_OVERRIDE_KEYS,
-  MCP_CODEMODE_SAVE_TIMEOUT_MS,
-  MCP_CODEMODE_SELECTION,
-  MCP_CODEMODE_STATE_KEYS,
   MCP_EXPOSURE_KEYS,
   MCP_EXPOSURE_OPTIONS,
   MCP_ACTION_TIMEOUT_MS,
@@ -22,26 +18,14 @@ const {
   MCP_SESSION_SUMMARY_KEYS,
   isBlockingFileProblem,
   loadMcpOverview,
-  mcpCodemodeAlwaysUnavailableNotice,
-  mcpCodemodeAutomaticNotice,
-  mcpCodemodeBuiltinNotice,
-  mcpCodemodeProjectOverrideNotice,
-  mcpCodemodeReachNotice,
-  mcpExposureReachNotice,
-  mcpCodemodeRowState,
-  mcpCodemodeTone,
-  mcpEffectiveAutoEnableCodemode,
-  mcpEffectiveCodemodePreference,
   mcpEmptyDetailKey,
   mcpFileProblems,
   mcpGroupCounts,
   mcpGroupEmptyKey,
   mcpGroupSwitchChecked,
   mcpGroupSwitchTargets,
-  mcpInProjectView,
   mcpOverviewUrl,
   mcpProjectServersLoad,
-  mcpProjectTrustable,
   mcpRowContext,
   mcpRowStateDetailKey,
   mcpRowStateLabelKey,
@@ -55,26 +39,11 @@ const {
   mcpStatusRowState,
   mcpStatusTime,
   mcpStatusTimeText,
-  mcpTrustNotice,
   mcpUnavailableNotice,
   pickMcpSelection,
   mcpWriteBlock,
   mcpWritesOff,
   postMcpAction,
-  saveMcpCodemodePreference,
-  withMcpCodemodePreference,
-  mcpCodemodeInlineBudgetNotices,
-  mcpInlineBudgetDraftChanges,
-  mcpInlineBudgetDraftOf,
-  parseMcpInlineBudgetDraft,
-  saveMcpCodemodeInlineBudget,
-  withMcpCodemodeInlineBudget,
-  MCP_CODEMODE_MODE_DESCRIPTION_KEYS,
-  MCP_CODEMODE_MODE_KEYS,
-  mcpCodemodeModeChanges,
-  mcpCodemodeModeNotices,
-  saveMcpCodemodeMode,
-  withMcpCodemodeMode,
   MCP_EXPOSURE_SHORT_KEYS,
   MCP_TEST_BLOCK_KEYS,
   MCP_TEST_REFUSAL_KEYS,
@@ -414,11 +383,6 @@ test("the exposure dropdown offers every exposure the SDK accepts, each describe
     assert.equal(typeof messages[MCP_EXPOSURE_SHORT_KEYS[exposure]], "string", exposure);
   }
 });
-
-const globalSettingsPath = "/Users/me/.pi/agent/settings.json";
-const projectSettingsPath = "/Users/me/repo/.pi/settings.json";
-
-const inlineBudget = { settingsPath: globalSettingsPath, default: 3000, max: 1_000_000 };
 
 test("the panel is read-only while MCP is off on the server, and for a project no decision trusts", () => {
   const trusted = { cwd: "/repo", trust: { requiresTrust: true, trusted: true, decision: true, decisionPath: "/repo", inherited: false } };

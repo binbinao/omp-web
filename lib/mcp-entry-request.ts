@@ -127,14 +127,10 @@ export async function validateMcpProject(value: unknown): Promise<McpRequestProj
 }
 
 /**
- * The SDK's internals, or MCP off as every Settings › MCP route reads it: the
- * operator's switch (`PI_WEB_DISABLE_MCP`), which nothing in the browser may
- * override, or SDK modules that cannot load, without which nothing can be
- * checked, written or connected through Pi Web's transport. `-builtin:mcp`
- * does not count: a project may reverse that setting, and an explicit action
- * still works. `doing` ends the operator's message ("so Pi Web …").
+ * The SDK's internals, or MCP off when SDK modules cannot load, without which
+ * nothing can be checked, written or connected through Omp Web's transport.
  */
-export async function mcpInternalsOrRefusal(_doing: string): Promise<PiSdkInternals | McpEntryRefusal> {
+export async function mcpInternalsOrRefusal(): Promise<PiSdkInternals | McpEntryRefusal> {
   // Under the omp runtime the operator's switch does not count: omp sessions
   // connect MCP themselves whatever this process says.
   const internals = await loadPiSdkInternals();
@@ -187,7 +183,7 @@ export async function readConnectableMcpEntry(req: Request): Promise<McpConnecta
     return mcpEntryRefusal(400, "invalid-request", "A project server needs the project's cwd");
   }
 
-  const internals = await mcpInternalsOrRefusal("connects no MCP server");
+  const internals = await mcpInternalsOrRefusal();
   if (isMcpEntryRefusal(internals)) return internals;
 
   const agentDir = settingsAgentDir();

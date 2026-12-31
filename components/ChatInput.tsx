@@ -2496,7 +2496,6 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
             ref={textareaRef}
             className="chat-input-textarea"
             dir="auto"
-            aria-label={compact ? t("chat.askInSideChat") : undefined}
             value={value}
             onChange={(e) => {
               valueRef.current = e.target.value;
