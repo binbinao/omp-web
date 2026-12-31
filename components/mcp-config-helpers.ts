@@ -92,23 +92,18 @@ export const MCP_SERVER_ROW_STATES: readonly McpServerRowState[] = [
 ];
 
 export interface McpRowContext {
-  /** MCP is available on this Pi Web server (not turned off by the operator or a setting). */
+  /** MCP is available on this Omp Web server (not turned off by the operator or a setting). */
   mcpAvailable: boolean;
-  /** A session may read the project's `.pi/mcp.json` (see `mcpProjectServersLoad()`). */
+  /** Whether a project's `.omp/mcp.json` is loaded (see `mcpProjectServersLoad()`). */
   projectServersLoad: boolean;
 }
 
 /**
- * Whether sessions read the project's `.pi/mcp.json`: only while a decision,
- * exact or inherited, trusts the folder, as the MCP host's
- * `mayReadProjectConfigNow()` decides on every prompt. Not `trust.trusted`,
- * which is true for a folder that requires no trust (without a saved
- * `false`); that folder has no
- * `.pi/mcp.json`, and one that appeared after the status was read is not read
- * without a decision. An unreadable trust store counts as untrusted.
+ * Under the omp runtime, project `.omp/mcp.json` (and read-only `.omp/.mcp.json`)
+ * load whenever a project is listed — there is no trust gate.
  */
 export function mcpProjectServersLoad(project: McpProjectInfo | undefined): boolean {
-  return project?.trust?.decision === true;
+  return project !== undefined;
 }
 
 export function mcpRowContext(data: Pick<McpResponse, "mcp" | "project">): McpRowContext {
@@ -371,11 +366,11 @@ export function mcpEmptyDetailKey(serverCount: number, files: readonly McpConfig
 /**
  * The row to select after a load: the remembered one while it still exists,
  * else the first server (the project's first), else none, which shows the
- * empty state. Code mode is always there.
+ * empty state.
  */
-export function pickMcpSelection(groups: readonly McpServerGroup[], current: string | null, hasCodemode = true): string | null {
+export function pickMcpSelection(groups: readonly McpServerGroup[], current: string | null): string | null {
   const keys = groups.flatMap((group) => group.servers.map(mcpServerKey));
-  if ((hasCodemode && current === MCP_CODEMODE_SELECTION) || (current !== null && keys.includes(current))) return current;
+  if (current !== null && keys.includes(current)) return current;
   return keys[0] ?? null;
 }
 
@@ -395,348 +390,11 @@ export function mcpUnavailableNotice(mcp: McpAvailability): McpNoticeText | unde
   return { key: mcp.reason === "operator-disabled" ? "mcp.unavailable.operator-disabled" : "mcp.unavailable.internals-unavailable" };
 }
 
-export type McpTrustNotice =
-  /** The project servers do not connect; the trust notice, with Trust where `mcpProjectTrustable()` says so. */
-  | (McpNoticeText & { kind: "untrusted" })
-  /** They connect because an ancestor is trusted, which every folder under it shares. */
-  | (McpNoticeText & { kind: "inherited" });
-
-/**
- * What the panel says about the project's trust, only when the project has a
- * `.pi/mcp.json` (or a problem with one), since that is all trust changes here:
- * that its servers do not connect, naming the folder an inherited `false` was
- * recorded for, or that they connect through an ancestor's trust. The trust
- * dialog never opens for a folder trusted through a parent, so this is where
- * that trust is visible.
- *
- * Nothing is said for a folder that requires no trust, unless a decision
- * marks it untrusted: the reader lists a `.pi/mcp.json` that is a dangling
- * link, while the SDK's `existsSync` follows it, finds nothing, and so has
- * nothing to trust (`POST /api/project-trust` answers `trust-not-required`).
- * The footer's file problem explains that file instead.
- */
-export function mcpTrustNotice(project: McpProjectInfo | undefined, projectFile: McpConfigFileInfo | undefined): McpTrustNotice | undefined {
-  if (!project || !projectFile || (!projectFile.exists && projectFile.problems.length === 0)) return undefined;
-  const { trust } = project;
-  if (!trust) return { kind: "untrusted", key: "mcp.trust.unreadable" };
-  if (!trust.requiresTrust && trust.decision !== false) return undefined;
-  if (trust.decision === true) {
-    return trust.inherited && trust.decisionPath
-      ? { kind: "inherited", key: "mcp.trust.trustedThrough", params: { path: trust.decisionPath } }
-      : undefined;
-  }
-  if (trust.decision === false && trust.inherited && trust.decisionPath) {
-    return { kind: "untrusted", key: "mcp.trust.untrustedThrough", params: { path: trust.decisionPath } };
-  }
-  return { kind: "untrusted", key: "mcp.trust.untrusted" };
-}
-
-/**
- * Whether the untrusted notice offers Trust: only while the folder requires
- * trust and is not trusted, as the trust dialog and `POST /api/project-trust`
- * see it. Not for an unreadable `trust.json` (trusting would fail the same
- * way, and whether the folder needs trust is unknown), nor for an explicit
- * `false` on a folder that no longer requires trust (a dangling `.pi/mcp.json`
- * link), where POST answers `trust-not-required`.
- */
-export function mcpProjectTrustable(project: McpProjectInfo | undefined): boolean {
-  const trust = project?.trust;
-  return trust !== undefined && trust.requiresTrust && !trust.trusted;
-}
-
 /** Every file problem, the global file's first, for the footer. */
 export function mcpFileProblems(files: readonly McpConfigFileInfo[]): { file: McpConfigFileInfo; problem: McpConfigFileProblem }[] {
   return [...files]
     .sort((a, b) => (a.scope === b.scope ? 0 : a.scope === "global" ? -1 : 1))
     .flatMap((file) => file.problems.map((problem) => ({ file, problem })));
-}
-
-/** The `autoEnableCodemode` a session started now reads, and the file that sets it. */
-export type McpAutoEnableCodemode = { value: true; path?: string } | { value: false; path: string };
-
-/**
- * `autoEnableCodemode` as the SDK's `loadMcpConfig()` merges it: the project
- * file's value where a session reads that file, else the global file's, else
- * true. The MCP extension reads it on `session_start`, so it applies to
- * sessions started (or reloaded) afterwards.
- */
-export function mcpEffectiveAutoEnableCodemode(data: Pick<McpResponse, "files" | "project">): McpAutoEnableCodemode {
-  const project = data.files.find((file) => file.scope === "project");
-  if (project?.autoEnableCodemode !== undefined && mcpProjectServersLoad(data.project)) {
-    return project.autoEnableCodemode ? { value: true, path: project.path } : { value: false, path: project.path };
-  }
-  const global = data.files.find((file) => file.scope === "global");
-  if (global?.autoEnableCodemode !== undefined) {
-    return global.autoEnableCodemode ? { value: true, path: global.path } : { value: false, path: global.path };
-  }
-  return { value: true };
-}
-
-/**
- * The Code mode a session started now gets in the panel's context: what the
- * project's settings decide, where they decide it (`projectOverride`), else
- * the global choice; undefined when the global settings cannot be read.
- */
-export function mcpEffectiveCodemodePreference(codemode: McpCodemodeInfo): McpCodemodePreference | undefined {
-  return codemode.projectOverride?.preference ?? codemode.preference;
-}
-
-/**
- * Why the tools of a server with `codemode` exposure, which only Code mode
- * scripts call, may not be callable, most decisive first:
- * the sandbox cannot run (the MCP host then offers them through tool search),
- * `-builtin:codemode` registers no codemode tool (the host keeps their
- * exposure, so only an active tool search reaches them), or Automatic with
- * `autoEnableCodemode: false`, under which the MCP extension never turns Code
- * mode on. Automatic is the effective choice, so a project whose settings
- * start its sessions with Code mode on needs no warning, and one that starts
- * them without it does. Undefined when a session turns Code mode on for them.
- */
-export function mcpCodemodeReachNotice(codemode: McpCodemodeInfo, autoEnable: McpAutoEnableCodemode): McpNoticeText | undefined {
-  if (codemode.sandbox.state === "unavailable") return { key: "mcp.exposure.sandboxUnavailable" };
-  if (codemode.builtinDisabled) return { key: "mcp.exposure.builtinDisabled" };
-  if (!autoEnable.value && mcpEffectiveCodemodePreference(codemode) !== "always") {
-    return { key: "mcp.exposure.autoEnableOff", params: { path: autoEnable.path } };
-  }
-  return undefined;
-}
-
-/**
- * Why the tools of a server with `exposure` may not be callable, for the
- * exposure the row shows: the Code mode cases of `mcpCodemodeReachNotice()`
- * for `codemode`, and for `deferred`, tool search
- * turned off by `-builtin:tool-search`, which leaves those tools to Code mode
- * scripts alone. Undefined when a session reaches them.
- */
-export function mcpExposureReachNotice(
-  exposure: NonNullable<McpServerInfo["exposure"]>,
-  data: Pick<McpResponse, "codemode" | "toolSearchDisabled">,
-  autoEnable: McpAutoEnableCodemode,
-): McpNoticeText | undefined {
-  if (exposure === "codemode") return data.codemode ? mcpCodemodeReachNotice(data.codemode, autoEnable) : undefined;
-  if (exposure !== "deferred" || !data.toolSearchDisabled) return undefined;
-  const path = data.toolSearchDisabled.settingsPath;
-  return path ? { key: "mcp.exposure.toolSearchDisabled", params: { path } } : { key: "mcp.exposure.toolSearchDisabledUnknown" };
-}
-
-/**
- * The warning under the choice when Automatic is in effect and the file
- * setting keeps it from ever turning Code mode on: the global Automatic, or a
- * project's settings that start its sessions without Code mode.
- */
-export function mcpCodemodeAutomaticNotice(codemode: McpCodemodeInfo, autoEnable: McpAutoEnableCodemode): McpNoticeText | undefined {
-  if (mcpEffectiveCodemodePreference(codemode) !== "automatic" || autoEnable.value) return undefined;
-  return { key: "mcp.codemode.autoEnableOff", params: { path: autoEnable.path } };
-}
-
-/**
- * Why Always on cannot be chosen, shown under the switch: no session can
- * offer Code mode, because its sandbox failed the self-test (checked first,
- * as nothing in Settings fixes it) or the global `extensions` turn it off
- * (`-builtin:codemode`). Always on writes the global `defaultTools`, which
- * every project's sessions read, so only the global settings count: a trusted
- * project that turns Code mode off for its own sessions leaves Always on
- * working everywhere else (`mcpCodemodeBuiltinNotice()` says so), and one that
- * turns it back on does not make the global choice work elsewhere. Whether
- * the switch is offered never depends on which project Settings was opened
- * from. A sandbox nobody has checked yet leaves it available; the Sandbox
- * line says so.
- */
-export function mcpCodemodeAlwaysUnavailableNotice(codemode: McpCodemodeInfo): McpNoticeText | undefined {
-  if (codemode.sandbox.state === "unavailable") return { key: "mcp.codemode.alwaysUnavailable.sandbox" };
-  if (!codemode.globalBuiltinSettingsPath) return undefined;
-  return { key: "mcp.codemode.alwaysUnavailable.builtin", params: { path: codemode.globalBuiltinSettingsPath } };
-}
-
-/**
- * The Built-in line of the Code mode pane: `-builtin:codemode` turns Code mode
- * off for the sessions the panel describes, naming the file that does. When
- * only the trusted project's own list does it, the line adds that Always on
- * still applies to sessions in other folders, since the switch stays offered.
- */
-export function mcpCodemodeBuiltinNotice(codemode: McpCodemodeInfo): McpNoticeText | undefined {
-  if (!codemode.builtinDisabled) return undefined;
-  const path = codemode.builtinSettingsPath;
-  if (!path) return { key: "mcp.codemode.builtinDisabledUnknown" };
-  return codemode.globalBuiltinSettingsPath
-    ? { key: "mcp.codemode.builtinDisabled", params: { path } }
-    : { key: "mcp.codemode.builtinDisabledProject", params: { path } };
-}
-
-export const MCP_CODEMODE_PROJECT_OVERRIDE_KEYS: Record<McpCodemodePreference, MessageKey> = {
-  always: "mcp.codemode.projectOverride.always",
-  automatic: "mcp.codemode.projectOverride.automatic",
-};
-
-/**
- * That the panel's project decides Code mode for its own sessions through the
- * `defaultTools` of its `.pi/settings.json`, so the global choice does not
- * reach them, naming the file, the way a project-scope refusal of the model
- * default does. Said whether or not it agrees with the global choice: either
- * way, changing the choice changes nothing there.
- */
-export function mcpCodemodeProjectOverrideNotice(codemode: McpCodemodeInfo): McpNoticeText | undefined {
-  const override = codemode.projectOverride;
-  if (!override) return undefined;
-  return { key: MCP_CODEMODE_PROJECT_OVERRIDE_KEYS[override.preference], params: { path: override.settingsPath } };
-}
-
-/** The overview after a save: the stored preference, and no read error, since the file was just read. */
-export function withMcpCodemodePreference(data: McpResponse, preference: McpCodemodePreference): McpResponse {
-  if (!data.codemode) return data;
-  const codemode: McpCodemodeInfo = { ...data.codemode, preference };
-  delete codemode.preferenceError;
-  return { ...data, codemode };
-}
-
-export const MCP_CODEMODE_MODE_KEYS: Record<CodemodeMode, MessageKey> = {
-  on: "mcp.codemode.toolMode.on",
-  only: "mcp.codemode.toolMode.only",
-};
-
-export const MCP_CODEMODE_MODE_DESCRIPTION_KEYS: Record<CodemodeMode, MessageKey> = {
-  on: "mcp.codemode.toolMode.onDescription",
-  only: "mcp.codemode.toolMode.onlyDescription",
-};
-
-const MCP_CODEMODE_MODE_PROJECT_OVERRIDE_KEYS: Record<CodemodeMode, MessageKey> = {
-  on: "mcp.codemode.toolMode.projectOverride.on",
-  only: "mcp.codemode.toolMode.projectOverride.only",
-};
-
-/**
- * Whether choosing `value` changes the global settings: another mode, or
- * either one over a stored value pi reads as "on" without it being a mode,
- * which saving replaces.
- */
-export function mcpCodemodeModeChanges(mode: McpCodemodeMode, value: CodemodeMode): boolean {
-  return value !== mode.value || mode.invalid !== undefined;
-}
-
-/**
- * The lines under the mode switch: a global value pi reads as "on" without it
- * being a mode; a trusted project whose settings give its sessions their own
- * mode (said whether or not it agrees, as for the Code mode choice); and,
- * when sessions get "only" while Automatic decides when Code mode turns on,
- * that until then the model calls these tools directly. With
- * `autoEnableCodemode: false` Automatic never turns it on, which the choice's
- * own warning says.
- */
-export function mcpCodemodeModeNotices(codemode: McpCodemodeInfo): McpNoticeText[] {
-  const mode = codemode.mode;
-  if (!mode) return [];
-  const notices: McpNoticeText[] = [];
-  if (mode.invalid !== undefined) {
-    notices.push({ key: "mcp.codemode.toolMode.invalid", params: { path: mode.settingsPath, value: mode.invalid } });
-  }
-  const project = mode.projectOverride;
-  if (project) {
-    notices.push({ key: MCP_CODEMODE_MODE_PROJECT_OVERRIDE_KEYS[project.value], params: { path: project.settingsPath } });
-  }
-  if ((project ?? mode).value === "only" && mcpEffectiveCodemodePreference(codemode) === "automatic") {
-    notices.push({ key: "mcp.codemode.toolMode.automaticNote" });
-  }
-  return notices;
-}
-
-/** The overview after a mode save: the stored value, keeping the file and the project's own. */
-export function withMcpCodemodeMode(data: McpResponse, stored: CodemodeModeSetting): McpResponse {
-  if (!data.codemode) return data;
-  const current = data.codemode.mode;
-  if (!current) return data;
-  const mode: McpCodemodeMode = {
-    settingsPath: current.settingsPath,
-    ...(current.projectOverride ? { projectOverride: current.projectOverride } : {}),
-    ...stored,
-  };
-  return { ...data, codemode: { ...data.codemode, mode } };
-}
-
-/** The overview after a budget save: the stored value, keeping the default, the limit and the project's own. */
-export function withMcpCodemodeInlineBudget(data: McpResponse, stored: CodemodeInlineBudgetSetting): McpResponse {
-  if (!data.codemode) return data;
-  const current = data.codemode.inlineBudget;
-  if (!current) return data;
-  const inlineBudget: McpCodemodeInlineBudget = {
-    settingsPath: current.settingsPath,
-    default: current.default,
-    max: current.max,
-    ...(current.projectOverride ? { projectOverride: current.projectOverride } : {}),
-    ...stored,
-  };
-  return { ...data, codemode: { ...data.codemode, inlineBudget } };
-}
-
-/** The budget field's text for a stored value: empty for pi's default, which the placeholder shows. */
-export function mcpInlineBudgetDraftOf(budget: Pick<McpCodemodeInlineBudget, "value">): string {
-  return budget.value === undefined ? "" : String(budget.value);
-}
-
-/** What the budget field asks to save: a whole number up to `max`, or null (empty) for pi's default. */
-export type McpInlineBudgetDraft = { ok: true; value: number | null } | { ok: false };
-
-export function parseMcpInlineBudgetDraft(text: string, max: number): McpInlineBudgetDraft {
-  const trimmed = text.trim();
-  if (trimmed === "") return { ok: true, value: null };
-  if (!/^\d+$/.test(trimmed)) return { ok: false };
-  const value = Number(trimmed);
-  return value <= max ? { ok: true, value } : { ok: false };
-}
-
-/**
- * Whether saving the draft changes the global settings: a different budget,
- * or an empty field over a value pi ignores, which saving removes.
- */
-export function mcpInlineBudgetDraftChanges(budget: McpCodemodeInlineBudget, draft: McpInlineBudgetDraft): boolean {
-  if (!draft.ok) return false;
-  if (draft.value === null) return budget.value !== undefined || budget.invalid !== undefined;
-  return draft.value !== budget.value;
-}
-
-/**
- * The warnings under the budget field: a global value pi ignores, and a
- * trusted project whose settings give its sessions their own budget (said
- * whether or not it agrees, as for the Code mode choice).
- */
-export function mcpCodemodeInlineBudgetNotices(budget: McpCodemodeInlineBudget): McpNoticeText[] {
-  const notices: McpNoticeText[] = [];
-  if (budget.invalid !== undefined) {
-    notices.push({
-      key: "mcp.codemode.inlineBudget.invalid",
-      params: { path: budget.settingsPath, value: budget.invalid, default: String(budget.default) },
-    });
-  }
-  const project = budget.projectOverride;
-  if (project) {
-    notices.push(project.value !== undefined
-      ? { key: "mcp.codemode.inlineBudget.projectOverride", params: { path: project.settingsPath, value: String(project.value) } }
-      : { key: "mcp.codemode.inlineBudget.projectOverrideDefault", params: { path: project.settingsPath, default: String(budget.default) } });
-  }
-  return notices;
-}
-
-export type McpCodemodeRowState = "automatic" | "always" | "unavailable" | "unknown";
-
-/**
- * The Code mode row's state: unavailable when no session can offer it (its
- * sandbox failed the self-test, or `-builtin:codemode` turns it off), unknown
- * when the global settings file cannot be read, else the preference.
- */
-export function mcpCodemodeRowState(codemode: McpCodemodeInfo): McpCodemodeRowState {
-  if (codemode.builtinDisabled || codemode.sandbox.state === "unavailable") return "unavailable";
-  return codemode.preference ?? "unknown";
-}
-
-export const MCP_CODEMODE_STATE_KEYS: Record<McpCodemodeRowState, MessageKey> = {
-  automatic: "mcp.codemode.automatic",
-  always: "mcp.codemode.always",
-  unavailable: "mcp.codemode.unavailable",
-  unknown: "i18n.unknown",
-};
-
-export function mcpCodemodeTone(state: McpCodemodeRowState): McpStateTone {
-  if (state === "unavailable") return "error";
-  return state === "unknown" ? "off" : "on";
 }
 
 // ---------------------------------------------------------------------------
@@ -915,215 +573,26 @@ export async function loadMcpOverview(
 }
 
 // ---------------------------------------------------------------------------
-// Saving the Code mode choice
-// ---------------------------------------------------------------------------
-
-/** How long a save may take; the switch is disabled meanwhile, as Refresh is during a load. */
-export const MCP_CODEMODE_SAVE_TIMEOUT_MS = 15_000;
-
-export type McpCodemodeSaveResult =
-  | { ok: true; preference: McpCodemodePreference }
-  | { ok: false; error: McpLoadFailure };
-
-export type McpCodemodeModeSaveResult =
-  | { ok: true; mode: CodemodeModeSetting }
-  | { ok: false; error: McpLoadFailure };
-
-export type McpCodemodeInlineBudgetSaveResult =
-  | { ok: true; inlineBudget: CodemodeInlineBudgetSetting }
-  | { ok: false; error: McpLoadFailure };
-
-function isCodemodePreferenceValue(value: unknown): value is McpCodemodePreference {
-  return value === "automatic" || value === "always";
-}
-
-function isCodemodeModeSetting(value: unknown): value is CodemodeModeSetting {
-  if (value === null || typeof value !== "object") return false;
-  const setting = value as Record<string, unknown>;
-  return (setting.value === "on" || setting.value === "only")
-    && (setting.invalid === undefined || typeof setting.invalid === "string");
-}
-
-function isInlineBudgetSetting(value: unknown): value is CodemodeInlineBudgetSetting {
-  if (value === null || typeof value !== "object") return false;
-  const setting = value as Record<string, unknown>;
-  return (setting.value === undefined || typeof setting.value === "number")
-    && (setting.invalid === undefined || typeof setting.invalid === "string");
-}
-
-/**
- * One change through `PUT /api/tools/settings`, answered with the value the
- * route read back after writing (picked from its answer by `stored`), which
- * is what the pane shows.
- */
-async function requestToolSettingsChange<T>(
-  change: Record<string, unknown>,
-  stored: (data: Record<string, unknown>) => T | undefined,
-  fetchImpl: FetchLike,
-  signal: AbortSignal,
-): Promise<{ ok: true; stored: T } | { ok: false; error: McpLoadFailure }> {
-  const result = await requestMcpJson("/api/tools/settings", jsonRequest("PUT", change, signal), fetchImpl, (data) => (
-    data !== null && typeof data === "object" ? stored(data as Record<string, unknown>) : undefined
-  ));
-  return result.ok ? { ok: true, stored: result.data } : result;
-}
-
-async function requestCodemodeSave(
-  preference: McpCodemodePreference,
-  fetchImpl: FetchLike,
-  signal: AbortSignal,
-): Promise<McpCodemodeSaveResult> {
-  const result = await requestToolSettingsChange(
-    { codemode: preference },
-    (data) => (isCodemodePreferenceValue(data.codemode) ? data.codemode : undefined),
-    fetchImpl,
-    signal,
-  );
-  return result.ok ? { ok: true, preference: result.stored } : result;
-}
-
-/**
- * Saves the Code mode choice through `PUT /api/tools/settings`, the only
- * writer of the global `defaultTools` (it shares its lock with the PowerShell
- * switch). A timed-out save may still land on the server, so the caller reads
- * the overview again afterwards either way.
- */
-export async function saveMcpCodemodePreference(
-  preference: McpCodemodePreference,
-  fetchImpl: FetchLike = (input, init) => fetch(input, init),
-  signal?: AbortSignal,
-  timeoutMs: number = MCP_CODEMODE_SAVE_TIMEOUT_MS,
-): Promise<McpCodemodeSaveResult> {
-  return withinDeadline<McpCodemodeSaveResult>(
-    (deadlineSignal) => requestCodemodeSave(preference, fetchImpl, deadlineSignal),
-    () => ({ ok: false, error: { error: `PUT /api/tools/settings did not answer within ${timeoutMs} ms`, timedOut: true } }),
-    timeoutMs,
-    signal,
-  );
-}
-
-/**
- * Saves the global `codemode.mode` through `PUT /api/tools/settings`, which
- * writes it under the settings lock ("on", pi's default, removes the key). As
- * with the choice, the caller reads the overview again afterwards either way.
- */
-export async function saveMcpCodemodeMode(
-  mode: CodemodeMode,
-  fetchImpl: FetchLike = (input, init) => fetch(input, init),
-  signal?: AbortSignal,
-  timeoutMs: number = MCP_CODEMODE_SAVE_TIMEOUT_MS,
-): Promise<McpCodemodeModeSaveResult> {
-  return withinDeadline<McpCodemodeModeSaveResult>(
-    async (deadlineSignal) => {
-      const result = await requestToolSettingsChange(
-        { codemodeMode: mode },
-        (data) => (isCodemodeModeSetting(data.codemodeMode) ? data.codemodeMode : undefined),
-        fetchImpl,
-        deadlineSignal,
-      );
-      return result.ok ? { ok: true, mode: result.stored } : result;
-    },
-    () => ({ ok: false, error: { error: `PUT /api/tools/settings did not answer within ${timeoutMs} ms`, timedOut: true } }),
-    timeoutMs,
-    signal,
-  );
-}
-
-/**
- * Saves the global `codemode.inlineBudget` through `PUT /api/tools/settings`,
- * which writes it under the settings lock; null removes it, giving sessions
- * pi's default. As with the choice, the caller reads the overview again
- * afterwards either way.
- */
-export async function saveMcpCodemodeInlineBudget(
-  budget: number | null,
-  fetchImpl: FetchLike = (input, init) => fetch(input, init),
-  signal?: AbortSignal,
-  timeoutMs: number = MCP_CODEMODE_SAVE_TIMEOUT_MS,
-): Promise<McpCodemodeInlineBudgetSaveResult> {
-  return withinDeadline<McpCodemodeInlineBudgetSaveResult>(
-    async (deadlineSignal) => {
-      const result = await requestToolSettingsChange(
-        { codemodeInlineBudget: budget },
-        (data) => (isInlineBudgetSetting(data.codemodeInlineBudget) ? data.codemodeInlineBudget : undefined),
-        fetchImpl,
-        deadlineSignal,
-      );
-      return result.ok ? { ok: true, inlineBudget: result.stored } : result;
-    },
-    () => ({ ok: false, error: { error: `PUT /api/tools/settings did not answer within ${timeoutMs} ms`, timedOut: true } }),
-    timeoutMs,
-    signal,
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Changing servers: POST /api/mcp
 // ---------------------------------------------------------------------------
 
-/**
- * Whether MCP being off leaves the panel read-only, as `POST /api/mcp`
- * decides: the operator turned it off (`PI_WEB_DISABLE_MCP`), or the SDK's
- * MCP modules cannot load, so nothing could be checked. `-builtin:mcp` does
- * not: a project can turn it back on, and whether a global switch works must
- * not depend on the folder Settings was opened from.
- */
+/** Whether MCP being off leaves the panel read-only. */
 export function mcpWritesOff(mcp: McpAvailability): boolean {
   return !mcp.available && mcp.reason !== "builtin-disabled";
 }
 
 /** Why the panel cannot change a server of a scope; each is also a refusal reason the route gives. */
-export type McpWriteBlock = Extract<McpRefusalReason, "mcp-off" | "project-untrusted" | "trust-unreadable">;
+export type McpWriteBlock = Extract<McpRefusalReason, "mcp-off">;
 
-/**
- * Why no server of `scope` can be changed here, or undefined when they can:
- * MCP is off (`mcpWritesOff()`), or for the project, no decision trusts it
- * (the rule sessions read its file by, `mcpProjectServersLoad()`) or
- * `trust.json` cannot be read.
- */
-export function mcpWriteBlock(scope: McpScope, data: Pick<McpResponse, "mcp" | "project">): McpWriteBlock | undefined {
+/** Under omp, only MCP being off blocks writes (no project trust gate). */
+export function mcpWriteBlock(_scope: McpScope, data: Pick<McpResponse, "mcp" | "project">): McpWriteBlock | undefined {
   if (mcpWritesOff(data.mcp)) return "mcp-off";
-  if (scope === "project") {
-    if (!data.project?.trust) return "trust-unreadable";
-    if (!mcpProjectServersLoad(data.project)) return "project-untrusted";
-  }
   return undefined;
-}
-
-/** What a global server's "This project" row offers: a link to the project's override of it, or a switch for the project alone. */
-export type McpInProjectView =
-  | { kind: "switch" }
-  /** `applies` is false for an override pi refuses, which leaves the global server as it is. */
-  | { kind: "override"; key: string; keys: McpOverrideKey[]; applies: boolean };
-
-/**
- * The "This project" row of a global server, Settings' counterpart of `/mcp`'s
- * "Enable / Disable in this project" (pi 1.0.1): only while a project whose
- * file sessions read is listed (`mcpProjectServersLoad()`) and the server is
- * one pi loads, since an override of anything else is skipped. A project
- * entry of the name is linked instead when it overrides the server, and the
- * row is left out when it is a server of its own (it replaces this one, or pi
- * refuses it) or the project file cannot be listed.
- */
-export function mcpInProjectView(
-  server: McpServerInfo,
-  data: Pick<McpResponse, "project" | "servers" | "files">,
-): McpInProjectView | undefined {
-  if (server.scope !== "global" || server.invalidError !== undefined || server.notAnObject) return undefined;
-  if (!mcpProjectServersLoad(data.project)) return undefined;
-  const file = data.files.find((item) => item.scope === "project");
-  if (!file || file.problems.some((problem) => problem.reason !== "auto-enable-codemode-invalid")) return undefined;
-  const entry = data.servers.find((item) => item.scope === "project" && item.name === server.name);
-  if (!entry) return { kind: "switch" };
-  if (!entry.override) return undefined;
-  return { kind: "override", key: mcpServerKey(entry), keys: entry.override.keys, applies: server.overriddenByProject === true };
 }
 
 /** The sentence a notice adds when what it reports also keeps the panel from changing servers. */
 export const MCP_READ_ONLY_KEYS: Record<McpWriteBlock, MessageKey> = {
   "mcp-off": "mcp.readOnly.mcp-off",
-  "project-untrusted": "mcp.readOnly.project-untrusted",
-  "trust-unreadable": "mcp.readOnly.trust-unreadable",
 };
 
 type McpSwitchable = Pick<McpServerInfo, "enabled" | "webPasswordField" | "notAnObject">;
@@ -1138,13 +607,7 @@ function mcpServerCanTurnOn(server: McpSwitchable): boolean {
   return mcpServerSwitchable(server) && server.webPasswordField === undefined;
 }
 
-/**
- * What a group switch sends: the servers not already as asked, as
- * `itemsToSwitch()` picks them, except that one referencing PI_WEB_PASSWORD
- * is never turned on (the route refuses it) and an entry that is not an object
- * is never sent (nothing in it can be switched); `keptOff` counts the
- * PI_WEB_PASSWORD ones, for the note under the heading.
- */
+/** What a group switch sends. */
 export function mcpGroupSwitchTargets<T extends McpSwitchable>(servers: readonly T[], enabled: boolean): { targets: T[]; keptOff: number } {
   const sendable = enabled ? mcpServerCanTurnOn : mcpServerSwitchable;
   return {
@@ -1153,15 +616,7 @@ export function mcpGroupSwitchTargets<T extends McpSwitchable>(servers: readonly
   };
 }
 
-/**
- * Whether a group switch reads on: some server is on, and every server it
- * could turn on is. That is the Skills and Plugins rule (on only while every
- * row is) over the servers the switch can change: an entry referencing
- * PI_WEB_PASSWORD that is off, which it never turns on, or one that is not an
- * object would otherwise keep the group partial for good, so the switch would
- * always read off, every click would ask to turn it on and send nothing, and
- * the group could never be switched off from its heading.
- */
+/** Whether a group switch reads on. */
 export function mcpGroupSwitchChecked(servers: readonly McpSwitchable[]): boolean {
   return servers.some((server) => server.enabled && mcpServerSwitchable(server))
     && servers.every((server) => server.enabled || !mcpServerCanTurnOn(server));
@@ -1171,7 +626,6 @@ export function mcpGroupSwitchChecked(servers: readonly McpSwitchable[]): boolea
 export type McpActionRequest =
   | { action: "enable" | "disable" | "remove" | "sign-out"; scope: McpScope; name: string }
   | { action: "set-exposure"; scope: McpScope; name: string; exposure: NonNullable<McpServerInfo["exposure"]> }
-  | { action: "set-in-project"; name: string; enabled: boolean }
   | { action: "set-enabled"; enabled: boolean; servers: McpServerRef[] }
   | { action: "undo"; token: string }
   | {
@@ -1182,8 +636,6 @@ export type McpActionRequest =
       server: number;
       name: string;
       scope: McpScope;
-      rawPi: boolean;
-      trustFolder?: boolean;
       confirmHostEnv?: string[];
     };
 
@@ -1195,10 +647,6 @@ export interface McpActionFailure extends McpLoadFailure {
   names?: string[];
   fields?: string[];
   notes?: McpImportNote[];
-  breadth?: FreshFolderTrustBreadth;
-  trust?: ProjectTrustStatus;
-  /** The add trusted the fresh folder and could not take that back after its write failed. */
-  trustKept?: boolean;
 }
 
 export type McpActionResult = { ok: true; data: McpActionResponse } | { ok: false; error: McpActionFailure };
@@ -1249,8 +697,6 @@ export type McpTestBlock = McpWriteBlock | "invalid" | "web-password";
 
 export const MCP_TEST_BLOCK_KEYS: Record<McpTestBlock, MessageKey> = {
   "mcp-off": "mcp.test.blocked.mcp-off",
-  "project-untrusted": "mcp.test.blocked.project-untrusted",
-  "trust-unreadable": "mcp.test.blocked.trust-unreadable",
   invalid: "mcp.test.blocked.invalid",
   "web-password": "mcp.test.blocked.web-password",
 };

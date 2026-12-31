@@ -74,7 +74,7 @@ test("a server with its own Authorization header has no Sign-in row: its Headers
   assert.equal(text(html), "Sign-in Authorization header");
   assert.deepEqual(buttons(html), []);
   const provider = row({ server: { ...oauth, usesOAuth: false, headerNames: ["Authorization"], authProvider: "github" } });
-  assert.match(text(provider), /^Sign-in Sends the token of the pi provider github/);
+  assert.match(text(provider), /^Sign-in Sends the token of the provider github/);
 });
 
 test("an OAuth server offers Sign in, says what it does and, once something is stored, that it may replace it, and Sign out", () => {
@@ -107,13 +107,13 @@ test("an OAuth server offers Sign in, says what it does and, once something is s
 });
 
 test("a blocked sign-in is disabled and points at the visible reason", () => {
-  const html = row({ server: { ...oauth, signedIn: true }, block: "project-untrusted", signOutBlock: "project-untrusted" });
+  const html = row({ server: { ...oauth, signedIn: true }, block: "mcp-off", signOutBlock: "mcp-off" });
   const [signIn, signOut] = buttons(html);
   for (const button of [signIn, signOut]) {
     assert.match(button.attributes, /disabled=""/);
     const id = button.attributes.match(/aria-describedby="([^"]+)"/)?.[1];
     assert.ok(id, button.label);
-    assert.match(html, new RegExp(`<span id="${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" class="mcp-config-line is-dim">This project is not trusted, so Omp Web does not sign in to or out of its servers\\.</span>`));
+    assert.match(html, new RegExp(`<span id="${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" class="mcp-config-line is-dim">MCP is off on this Omp Web server, so it signs in to no server\\.</span>`));
   }
   assert.doesNotMatch(text(html), /may replace|Sign out deletes/, "no explanation of what cannot be done");
   // A PI_WEB_PASSWORD entry cannot sign in, but its tokens can still go.
@@ -186,7 +186,7 @@ test("how the sign-in ended stays under the row, with Sign in again", () => {
   // A flow the server forgot, and requests that failed, each say so.
   assert.match(text(row({ run: { flow: flow("authorize"), gone: true } })), /Omp Web no longer knows this sign-in: it ended a while ago, or Omp Web restarted\. Press Sign in to start again\./);
   assert.match(text(row({ run: { error: { error: "x", reason: "sign-in-not-oauth" } } })), /Could not sign in: This server does not sign in with OAuth: only an HTTP server without an Authorization header does\./);
-  assert.match(text(row({ run: { error: { error: "x", reason: "project-untrusted" } } })), /Could not sign in: This project is not trusted, so Omp Web does not sign in to or out of its servers\./);
+  assert.match(text(row({ run: { error: { error: "x", reason: "mcp-off" } } })), /Could not sign in: MCP is off on this Omp Web server, so it signs in to no server\./);
   assert.match(text(row({ run: { error: { error: "x", reason: "unparsable" } } })), /Could not sign in: Omp Web cannot read this entry from its file anymore\. Press Refresh\./);
   assert.match(text(row({ run: { error: { error: "GET timed out", timedOut: true } } })), /Omp Web did not answer in time\. Press Sign in again to see the sign-in under way\./);
   assert.match(text(row({ server: { ...oauth, signedIn: true }, run: { signOutError: { error: "x", timedOut: true } } })), /Could not sign out: Omp Web did not answer in time, so the change may not have been made\./);

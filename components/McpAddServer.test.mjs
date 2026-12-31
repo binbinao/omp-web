@@ -25,8 +25,8 @@ function text(html) {
   return decode(html.replace(/<wbr\/>/g, "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 }
 
-const globalFile = { scope: "global", path: "/Users/me/.pi/agent/mcp.json", exists: true, problems: [] };
-const projectFile = { scope: "project", path: "/Users/me/repo/.pi/mcp.json", exists: false, problems: [] };
+const globalFile = { scope: "global", path: "/Users/me/.omp/agent/mcp.json", exists: true, problems: [] };
+const projectFile = { scope: "project", path: "/Users/me/repo/.omp/mcp.json", exists: false, problems: [] };
 const fresh = { requiresTrust: false, trusted: true, decision: null, inherited: false };
 
 function overview(project = { cwd: "/Users/me/repo", trust: fresh, trustFolder: { allowed: true } }, overrides = {}) {
@@ -84,7 +84,7 @@ test("the paste box is a textarea that never takes focus by itself on a phone, a
   assert.match(html, /<div class="config-add-source-examples-label">Supported formats \(click one to fill in an example\)<\/div>/);
   assert.match(html, /<span class="config-add-source-example-label">codex mcp add<\/span><span class="config-add-source-example-value">codex mcp add fetch -- uvx mcp-server-fetch<\/span>/);
   assert.match(html, /<span class="config-add-source-example-label">Zed settings<\/span>/);
-  assert.equal(html.match(/class="config-add-source-example has-label"/g)?.length, 19);
+  assert.equal(html.match(/class="config-add-source-example has-label"/g)?.length, 18);
   assert.match(addButton(html).tag, /disabled=""/);
   assert.equal(addButton(html).label, "Add");
   // An empty box is no refusal: nothing explains Add yet but the hint.
@@ -107,21 +107,15 @@ test("before Add the pane shows what would be written: the target as written, na
   assert.doesNotMatch(preview, /Parts that look like secrets are hidden/);
   assert.match(preview, /Environment NODE_ENV HOOK Values are not shown here\./);
   assert.doesNotMatch(preview, /production|curl x/, "env values are never shown");
-  assert.match(shown, /args\[2\] holds a secret as plain text where pi reads no variable \(the URL, the command or its arguments\), so this server can be saved only globally\./);
+  assert.match(shown, /args\[2\] holds a secret as plain text where variables are not expanded \(the URL, the command or its arguments\), so this server can be saved only globally\./);
   // Escaped by default, so the foreign `!curl` runs nothing; the note says so.
   assert.match(shown, /env\.HOOK: \$ and a leading ! were escaped/);
-  assert.match(shown, /Enable pi mcp syntax \(\$NAME, !command\)/, "a JSON paste offers the pi-config toggle");
-  // Off, the label says it all; on, the line under it says what runs.
-  assert.doesNotMatch(shown, /reads a variable on the computer running Omp Web/);
+  assert.doesNotMatch(shown, /Enable pi mcp syntax/);
   // A paste replaces the examples, and the preview leaves out what is not set.
   assert.doesNotMatch(decode(html), /config-add-source-examples/);
   assert.doesNotMatch(preview, /Working directory/);
   assert.equal(addButton(html).label, "Add");
   assert.doesNotMatch(addButton(html).tag, /disabled/);
-
-  const raw = text(pane({ draft: { text: paste, rawPi: true } }));
-  assert.match(raw, /In env and header values, \$NAME reads a variable on the computer running Omp Web/);
-  assert.match(raw, /Shell commands Runs a shell command on every connection: env HOOK/);
 });
 
 test("what cannot be read is said in the importer's words, errors first", () => {
@@ -130,35 +124,19 @@ test("what cannot be read is said in the importer's words, errors first", () => 
   assert.match(shown, /Nothing to add yet/);
 });
 
-test("a fresh folder is trusted in the same step, and the button and a line say so", () => {
+test("project scope writes directly to .omp/mcp.json with plain Add button", () => {
   const html = pane({ draft: { text: "npx -y @acme/lint-mcp", scope: "project" } });
-  assert.equal(addButton(html).label, "Add and trust this folder");
-  assert.match(text(html), /This folder has no trust decision yet, and writing \.pi\/mcp\.json makes it need one, so Add trusts ~?\/?.*repo in the same step\./);
-  assert.match(text(html), /~?\/?.*repo\/\.pi\/mcp\.json/, "the location names the project file");
-  // Where it saves, the file and what choosing it means come first, under the title; the button stays at the end.
+  assert.equal(addButton(html).label, "Add");
+  assert.match(text(html), /~?\/?.*repo\/\.omp\/mcp\.json/, "the location names the project file");
   const decoded = decode(html);
-  const target = decoded.match(/<div class="config-save-target">[\s\S]*?<\/p><\/div>/)?.[0] ?? "";
-  assert.match(target.replace(/<wbr\/>/g, ""), /<span class="config-save-target-path">[^<]*repo\/\.pi\/mcp\.json<\/span>/);
-  assert.match(target, /Add trusts ~?\/?.*repo in the same step\./);
+  assert.match(decoded.replace(/<wbr\/>/g, ""), /<span class="config-save-target-path">[^<]*repo\/\.omp\/mcp\.json<\/span>/);
   assert.ok(decoded.indexOf("config-save-target") < decoded.indexOf("<textarea"), "before the paste box");
-  assert.ok(decoded.indexOf("<textarea") < decoded.indexOf("Add and trust this folder"), "Add after it");
 });
 
 test("why Project is unavailable is visible text under the switch, never only a tooltip", () => {
-  const breadth = { kind: "contains-folder", path: "/Users/me/repo/app" };
-  let html = decode(pane({ data: overview({ cwd: "/Users/me/repo", trust: fresh, trustFolder: { allowed: false, reason: "trust-too-broad", breadth } }), draft: { text: "npx x" } }));
-  const reason = html.match(/<span id="([^"]+)" class="config-scope-switch-reason">([^<]*)<\/span>/);
-  assert.ok(reason, "the reason is rendered");
-  assert.match(reason[2], /This folder holds .*repo\/app, another folder Omp Web knows/);
-  assert.match(html, new RegExp(`aria-describedby="${reason[1]}" disabled="" class="config-scope-switch-option">project`));
-
-  // A fresh folder with a link to nothing under .pi, which the step refuses.
-  html = pane({ data: overview({ cwd: "/Users/me/repo", trust: fresh, trustFolder: { allowed: false, reason: "folder-not-fresh" } }), draft: { text: "npx x" } });
-  assert.match(text(html), /is a link to nothing\. It would need trust once its target appears, so Omp Web does not trust the folder by itself\./);
-
   // A literal secret, with the way out: read it from a host variable, with the control that does it.
   const secret = JSON.stringify({ mcpServers: { api: { url: "https://api.example.com/mcp", headers: { Authorization: "Bearer sk-live-0123456789abcdef0123" } } } });
-  html = pane({ draft: { text: secret } });
+  let html = pane({ draft: { text: secret } });
   assert.match(text(html), /headers\.Authorization holds a secret as plain text, so this server can be saved only globally\. To save it in the project, choose “Read it from a variable of the computer running Omp Web” for it\./);
   assert.match(text(html), /Secrets in the paste headers\.Authorization holds a secret as plain text\. Read it from a variable of the computer running Omp Web Saved in mcp\.json as pasted/);
   assert.doesNotMatch(text(html), /headers\.Authorization holds a secret as plain text, so the server can be saved only in the global mcp\.json/, "the importer's note gives way to the row that says it");
@@ -171,22 +149,14 @@ test("why Project is unavailable is visible text under the switch, never only a 
   assert.match(addButton(html).tag, /disabled=""/);
 
   // No project at all.
-  assert.match(text(pane({ data: overview(null), cwd: null, draft: { text: "npx x" } })), /Open a project to add a server to its \.pi\/mcp\.json\./);
-  // A project that needs trust first offers the trust dialog, where it would.
-  html = pane({
-    data: overview({ cwd: "/Users/me/repo", trust: { requiresTrust: true, trusted: false, decision: null, inherited: false } }),
-    draft: { text: "npx x" },
-    onTrustProject: noop,
-  });
-  assert.match(text(html), /This project is not trusted, so Omp Web does not write its \.pi\/mcp\.json\. Trust it first\./);
-  // The way to make Project available sits under its reason, in the save target.
-  assert.match(decode(html), /<div class="config-save-target">[\s\S]*?class="config-scope-switch-reason">This project is not trusted[^<]*<\/span><\/div><span class="mcp-config-line"><button[^>]*>Trust project…<\/button><\/span><\/div>/);
+  assert.match(text(pane({ data: overview(null), cwd: null, draft: { text: "npx x" } })), /Open a project to add a server to its \.omp\/mcp\.json\./);
+
 });
 
 test("the name comes right after the paste, with the importer's notes about it, which go once it is edited", () => {
   const paste = JSON.stringify({ mcpServers: { "My Server!": { command: "npx", args: ["-y", "@acme/lint-mcp"] } } });
   let shown = text(pane({ draft: { text: paste } }));
-  assert.match(shown, /Server to add .* Name My Server! became My-Server: pi server names use letters, digits, _ and -\. Preview /);
+  assert.match(shown, /Server to add .* Name My Server! became My-Server: server names use letters, digits, _, ., :, - and single spaces\. Preview /);
   assert.equal(shown.match(/became My-Server/g)?.length, 1, "said once, under the name, not again with the preview's notes");
   // Typed over, the note would describe a name no longer in the box.
   shown = text(pane({ draft: { text: paste, name: "lint" } }));
@@ -208,13 +178,13 @@ test("a password field takes a host variable instead, and the name field says wh
   assert.match(text(html), /Fill in pat first\./);
   html = decode(pane({ draft: { text: paste, references: { "input.pat": "GH_TOKEN" } } }));
   assert.match(html, /aria-label="Variable for pat"[^>]*value="GH_TOKEN"\/>/);
-  assert.match(text(html), /Stored as Bearer \$\{GH_TOKEN\}: pi reads the variable each time it connects/);
+  assert.match(text(html), /Stored as Bearer \$\{GH_TOKEN\}: the variable is read each time it connects/);
   // The preview then says the header sends that variable.
   assert.match(text(html), /Host variables Sends environment variables of the computer running Omp Web to this server on every connection: GH_TOKEN in header Authorization/);
   assert.doesNotMatch(addButton(html).tag, /disabled/);
 
   html = pane({ data: overview(undefined, { servers: [{ name: "gh", scope: "global" }] }), draft: { text: paste, references: { "input.pat": "GH_TOKEN" } } });
-  assert.match(text(html), /\.pi\/agent\/mcp\.json already has a server named gh\./);
+  assert.match(text(html), /\.omp\/agent\/mcp\.json already has a server named gh\./);
   assert.match(text(html), /Use gh-2/);
 });
 
@@ -240,8 +210,8 @@ test("a pasted secret read from a variable says how it is stored, and a name pi 
   const secret = JSON.stringify({ mcpServers: { api: { url: "https://api.example.com/mcp", headers: { Authorization: "Bearer sk-live-0123456789abcdef0123" } } } });
   let html = decode(pane({ draft: { text: secret, scope: "project", secretReferences: { "headers.Authorization": "API_TOKEN" } } }));
   assert.match(html, /aria-label="Variable for headers\.Authorization"[^>]*value="API_TOKEN"\/>/);
-  assert.match(text(html), /Stored as Bearer \$\{API_TOKEN\}: pi reads the variable each time it connects/);
-  assert.equal(addButton(html).label, "Add and trust this folder");
+  assert.match(text(html), /Stored as Bearer \$\{API_TOKEN\}: the variable is read each time it connects/);
+  assert.equal(addButton(html).label, "Add");
   assert.doesNotMatch(addButton(html).tag, /disabled/);
 
   html = decode(pane({ draft: { text: secret, secretReferences: { "headers.Authorization": "api-token" } } }));
@@ -289,23 +259,13 @@ test("a refused Add says why; host variables are added only through an explicit 
   assert.match(text(html), /read GH_TOKEN, which are set on the computer running Omp Web/);
   assert.match(text(html), /Add and send these values/);
 
-  html = pane({ draft: { text: "npx x", scope: "project" }, failure: { error: "x", reason: "trust-too-broad", breadth: { kind: "contains-agent-dir", path: "/Users/me/.pi/agent" } } });
-  assert.match(text(html), /Not added: This folder holds Pi's agent folder \(~?\/?.*\.pi\/agent\)/);
   html = pane({ draft: { text: "{" }, failure: { error: "x", reason: "import-failed", notes: [{ code: "invalid-json", params: { detail: "Unexpected end" } }] } });
   assert.match(text(html), /This looks like JSON but does not parse: Unexpected end/);
   html = pane({ draft: { text: "x" }, failure: { error: "x", timedOut: true } });
   assert.match(text(html), /Not added: Omp Web did not answer in time/);
-  // The write failed after trusting, and the trust could not be taken back: said in words, not only in the diagnostic.
-  html = pane({
-    draft: { text: "npx x", scope: "project" },
-    failure: { error: "x; the folder stays trusted", reason: "locked", trustKept: true, trust: { requiresTrust: false, trusted: true, decision: true, decisionPath: "/Users/me/repo", inherited: false } },
-  });
-  assert.match(text(html), /Not added: .* Omp Web trusted ~?\/?.*repo for this step and could not take that back, so the folder stays trusted\./);
-  assert.doesNotMatch(text(html), /the folder stays trusted$/m, "not the English diagnostic");
-
   // Refusals worded as an Add's, not as the switch's, Test's or a session's.
   html = pane({ draft: { text: "https://api.example.com/mcp" }, failure: { error: 'server "server": url must be an http or https URL', reason: "server-invalid", name: "server" } });
-  assert.match(text(html), /Not added: pi refuses it as filled in: server "server": url must be an http or https URL/);
+  assert.match(text(html), /Not added: This entry is invalid as filled in: server "server": url must be an http or https URL/);
   assert.doesNotMatch(text(html), /does not connect it/);
   html = pane({ draft: { text: "https://api.example.com/mcp" }, failure: { error: "x", reason: "web-password", name: "server" } });
   assert.match(text(html), /Not added: It references PI_WEB_PASSWORD, so Omp Web does not add it\./);
@@ -347,7 +307,7 @@ test("Settings › MCP opens the add pane from the sidebar, keeps the draft, and
     selected: "project\0docs",
     refreshing: false,
     embedded: true,
-    added: { scope: "project", name: "docs", path: projectFile.path, key: "project\0docs", trustedFolder: "/Users/me/repo" },
+    added: { scope: "project", name: "docs", path: projectFile.path, key: "project\0docs" },
     onSelect: noop,
     onRefresh: noop,
     onCodemodeChange: noop,
@@ -356,7 +316,7 @@ test("Settings › MCP opens the add pane from the sidebar, keeps the draft, and
   })));
   const notice = addedView();
   // Short on a phone: the project file from the panel's folder, and that folder as the button named it.
-  assert.match(text(notice), /Added docs to \.\/\.pi\/mcp\.json, and trusted this folder\. It asks for a sign-in\./);
+  assert.match(text(notice), /Added docs to \.\/\.omp\/mcp\.json\. It asks for a sign-in\./);
   assert.match(decode(notice), /<div role="status" class="config-notice has-action">[\s\S]*?<button type="button" class="config-button config-button-primary config-button-small">Sign in<\/button>/);
   // Outside the home folder too, where `~` shortens nothing (the e2e run's folder). The detail
   // pane's File row still shows the whole path.
@@ -366,9 +326,9 @@ test("Settings › MCP opens the add pane from the sidebar, keeps the draft, and
     load: {
       state: "loaded",
       data: overview({ cwd: far, trust: { requiresTrust: true, trusted: true, decision: true, decisionPath: far, inherited: false } }, {
-        files: [globalFile, { ...projectFile, path: `${far}/.pi/mcp.json`, exists: true }],
+        files: [globalFile, { ...projectFile, path: `${far}/.omp/mcp.json`, exists: true }],
         servers: [{
-          name: "docs", scope: "project", sourcePath: `${far}/.pi/mcp.json`, configKey: "k", enabled: true, validated: true,
+          name: "docs", scope: "project", sourcePath: `${far}/.omp/mcp.json`, configKey: "k", enabled: true, validated: true,
           transport: "http", url: "https://docs.example.com/mcp", envNames: [], headerNames: [], usesOAuth: false,
           commandFields: [], variableReferences: [], masked: false,
         }],
@@ -377,20 +337,20 @@ test("Settings › MCP opens the add pane from the sidebar, keeps the draft, and
     selected: "project\0docs",
     refreshing: false,
     embedded: true,
-    added: { scope: "project", name: "docs", path: `${far}/.pi/mcp.json`, key: "project\0docs", trustedFolder: far },
+    added: { scope: "project", name: "docs", path: `${far}/.omp/mcp.json`, key: "project\0docs" },
     onSelect: noop,
     onRefresh: noop,
     onCodemodeChange: noop,
     onClose: noop,
   }))));
   const farNotice = farView.match(/<div role="status" class="config-notice[^"]*">([\s\S]*?)<\/div>/)?.[1] ?? "";
-  assert.equal(text(farNotice), "Added docs to ./.pi/mcp.json, and trusted this folder.");
-  assert.match(text(farView), new RegExp(`File ${far.replace(/[/.]/g, "\\$&")}\\/\\.pi\\/mcp\\.json`));
+  assert.equal(text(farNotice), "Added docs to ./.omp/mcp.json.");
+  assert.match(text(farView), new RegExp(`File ${far.replace(/[/.]/g, "\\$&")}\\/\\.omp\\/mcp\\.json`));
   // A global Add names its file as the other panels do, and a folder other than the panel's by its path.
   const globalNotice = text(addedView({ added: { scope: "global", name: "docs", path: globalFile.path, key: "project\0docs" } }));
-  assert.match(globalNotice, /Added docs to ~\/\.pi\/agent\/mcp\.json\./);
-  const elsewhere = text(addedView({ added: { scope: "project", name: "docs", path: projectFile.path, key: "project\0docs", trustedFolder: "/Users/me/other" } }));
-  assert.match(elsewhere, /Added docs to \.\/\.pi\/mcp\.json, and trusted ~\/other\./);
+  assert.match(globalNotice, /Added docs to ~\/\.omp\/agent\/mcp\.json\./);
+  const elsewhere = text(addedView({ added: { scope: "project", name: "docs", path: projectFile.path, key: "project\0docs" } }));
+  assert.match(elsewhere, /Added docs to \.\/\.omp\/mcp\.json\./);
   // A Sign out of the same server on its way would cancel a sign-in started now, so the notice's
   // Sign in waits for it, as the row's does.
   const signingOut = decode(addedView({ busy: "sign-out:project\0docs" }));

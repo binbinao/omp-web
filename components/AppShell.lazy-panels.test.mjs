@@ -5,7 +5,6 @@ import test from "node:test";
 const LAZY_PANELS = [
   "FileViewer",
   "SettingsPanel",
-  "ProjectTrustDialog",
   "SystemPromptPanel",
   "ToolDefinitionsPanel",
   "DebugPanel",

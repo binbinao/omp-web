@@ -7,7 +7,6 @@ import { getAllowedFileRoots, isExistingFilePathAllowed } from "./file-access";
 import { readMcpServerDefinition, readMcpServerEntry } from "./mcp-config-read";
 import { findWebPasswordField } from "./mcp-transport";
 import { loadPiSdkInternals, type PiSdkInternals } from "./pi-sdk-internals";
-import { getProjectTrustStatus } from "./project-trust";
 import { settingsAgentDir } from "./omp-rpc/omp-runtime";
 import { hasJsonContentType, isApiRequestAllowed } from "./request-security";
 import { errorMessage } from "./errors";
@@ -154,34 +153,12 @@ export function readMcpScope(value: unknown): McpScope | undefined {
 }
 
 /**
- * Whether a decision, exact or inherited, trusts the project: the MCP host's
- * rule (`mayReadProjectConfigNow()`). Never `trusted`, which a folder with no
- * trust-requiring resources has without any decision; without this, a route
- * would run an untrusted repository's command. Undefined when trusted.
- */
-export function mcpProjectTrustRefusal(
-  cwd: string,
-  agentDir: string,
-  untrustedMessage = "The project is not trusted, so Omp Web does not start its MCP servers",
-): McpEntryRefusal | undefined {
-  try {
-    const status = getProjectTrustStatus(cwd, agentDir);
-    // A folder that requires no trust reports an unreadable store here instead of throwing.
-    if (status.decisionError !== undefined) return mcpEntryRefusal(409, "trust-unreadable", status.decisionError);
-    if (status.decision !== true) return mcpEntryRefusal(403, "project-untrusted", untrustedMessage);
-    return undefined;
-  } catch (error) {
-    return mcpEntryRefusal(409, "trust-unreadable", errorMessage(error));
-  }
-}
-
-/**
  * Reads `{ scope, name, cwd? }` from a JSON POST and the entry it names, in
  * the order a refusal is most useful: origin (403 `request-denied`), JSON
  * (415, 400 `invalid-request`), the cwd (`cwd-*`; required for a project
  * entry), MCP off (409 `mcp-off`: SDK modules that cannot load), the entry:
  * its file's problems, missing (`server-missing`), not an object, refused by
- * the SDK's validator (`server-invalid`), or referencing PI_WEB_PASSWORD
+ * validation (`server-invalid`), or referencing PI_WEB_PASSWORD
  * (`web-password`).
  */
 export async function readConnectableMcpEntry(req: Request): Promise<McpConnectableEntry | McpEntryRefusal> {
@@ -200,8 +177,14 @@ export async function readConnectableMcpEntry(req: Request): Promise<McpConnecta
     return mcpEntryRefusal(400, "invalid-request", "scope must be \"global\" or \"project\", and name a server name");
   }
 
-  if (scope === "project") {
-    return mcpEntryRefusal(400, "invalid-request", "omp has no project mcp.json: its MCP servers live in one global file");
+  let project: McpRequestProject | undefined;
+  if (body.cwd !== undefined) {
+    const checked = await validateMcpProject(body.cwd);
+    if (isMcpEntryRefusal(checked)) return checked;
+    project = checked;
+  }
+  if (scope === "project" && !project) {
+    return mcpEntryRefusal(400, "invalid-request", "A project server needs the project's cwd");
   }
 
   const internals = await mcpInternalsOrRefusal("connects no MCP server");
@@ -210,7 +193,7 @@ export async function readConnectableMcpEntry(req: Request): Promise<McpConnecta
   const agentDir = settingsAgentDir();
 
   try {
-    const read = readMcpServerEntry({ agentDir, scope, name });
+    const read = readMcpServerEntry({ agentDir, scope, name, ...(scope === "project" ? { project } : {}) });
     if (!read.ok) {
       const params = { path: read.path, ...(read.reason === "server-missing" ? { name } : {}) };
       if (read.reason === "unreadable") return mcpEntryRefusal(500, "internal", read.error, params);
@@ -219,7 +202,7 @@ export async function readConnectableMcpEntry(req: Request): Promise<McpConnecta
     if (!isRecord(read.value)) {
       return mcpEntryRefusal(409, "entry-not-object", `${read.sourcePath} defines MCP server "${name}" as something other than an object`, { name });
     }
-    const resolved = readMcpServerConfig({ agentDir, internals, scope, name });
+    const resolved = readMcpServerConfig({ agentDir, project, internals, scope, name });
     if (typeof resolved === "string") return mcpEntryRefusal(409, "server-invalid", resolved, { name });
     const { config, configKey } = resolved;
     if (findWebPasswordField(config, internals)) {
@@ -228,12 +211,13 @@ export async function readConnectableMcpEntry(req: Request): Promise<McpConnecta
     return {
       scope,
       name,
+      ...(project ? { project } : {}),
       agentDir,
       internals,
       sourcePath: read.sourcePath,
       configKey,
       config,
-      cwd: homedir(),
+      cwd: project ? project.cwd : homedir(),
     };
   } catch (error) {
     return mcpEntryRefusal(500, "internal", errorMessage(error));

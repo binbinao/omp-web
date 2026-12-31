@@ -26,7 +26,6 @@ import { isAudioPath, isVideoPath } from "@/lib/file-types";
 import { dropDeletedFileTabs, movedFilePath, openFileTab, retargetFileTabId, retargetFileTabs, saveFileViewerState, saveParkedFileViewerState, switchFileWorkspace, updateKeptFileTabIds, type ParkedFileWorkspace } from "./file-tab-state";
 import { dropFileDrafts, endFileDraft, hasUnsavedFileDraft, moveFileDrafts } from "@/lib/file-drafts";
 import { SettingsSectionIcon } from "./SettingsSectionIcon";
-import type { ProjectTrustFailure } from "./ProjectTrustDialog";
 import { BranchNavigator, hasSessionBranches } from "./BranchNavigator";
 import { AgentMiniStrip } from "./AgentMiniStrip";
 import { AgentSessionPanel, sessionTitle } from "./AgentSessionPanel";
@@ -89,7 +88,6 @@ import {
   SIDEBAR_MIN_WIDTH,
 } from "@/lib/panel-layout";
 import type { BlockingExtensionUiRequest, SessionInfo } from "@/lib/types";
-import type { McpErrorResponse, ProjectTrustStatus } from "@/lib/api-types";
 import type { ChatInputHandle } from "./ChatInput";
 import type { AgentEndInfo, NewSessionChoices } from "@/hooks/useAgentSession";
 import { formatActiveDuration, formatCompactCount, formatCostShort } from "@/lib/session-stats-format";
@@ -113,7 +111,6 @@ import { missingCwdFromBody } from "@/lib/missing-cwd";
 // so the initial `/` route avoids parsing and shipping their bundles until opened.
 const FileViewer = dynamic(() => loadPagePart(() => import("./FileViewer").then((mod) => mod.FileViewer)), { ssr: false });
 const SettingsPanel = dynamic(() => loadPagePart(() => import("./SettingsPanel").then((mod) => mod.SettingsPanel)), { ssr: false });
-const ProjectTrustDialog = dynamic(() => loadPagePart(() => import("./ProjectTrustDialog").then((mod) => mod.ProjectTrustDialog)), { ssr: false });
 const SystemPromptPanel = dynamic(() => loadPagePart(() => import("./SystemPromptPanel").then((mod) => mod.SystemPromptPanel)), { ssr: false });
 const ToolDefinitionsPanel = dynamic(() => loadPagePart(() => import("./ToolDefinitionsPanel").then((mod) => mod.ToolDefinitionsPanel)), { ssr: false });
 const DebugPanel = dynamic(() => loadPagePart(() => import("./DebugPanel").then((mod) => mod.DebugPanel)), { ssr: false });
@@ -309,10 +306,6 @@ export function AppShell() {
   // The plain Settings button opens a phone's Settings on its list of sections; shortcuts open theirs.
   const [settingsOpenAtHome, setSettingsOpenAtHome] = useState(false);
   const [modelsRefreshKey, setModelsRefreshKey] = useState(0);
-  const [projectTrust, setProjectTrust] = useState<ProjectTrustStatus | null>(null);
-  const [projectTrustDialogOpen, setProjectTrustDialogOpen] = useState(false);
-  const [projectTrustBusy, setProjectTrustBusy] = useState(false);
-  const [projectTrustError, setProjectTrustError] = useState<ProjectTrustFailure | null>(null);
   // Right from the first render, which is the browser's own (the page waits for
   // its language, app/page.tsx), so the width is known: a phone's drawer starts
   // closed. An effect that closed it would come late: what a mount effect sets
@@ -1848,69 +1841,6 @@ export function AppShell() {
     if (!showChat) setActiveTopPanel((panel) => panel === "debug" ? null : panel);
   }, [showChat]);
 
-  useEffect(() => {
-    setProjectTrust(null);
-    setProjectTrustDialogOpen(false);
-    setProjectTrustError(null);
-    if (!projectTrustCwd) return;
-
-    const controller = new AbortController();
-    // The answer also lists the project's MCP servers (`mcpFile`, `mcpServers`), unused here: the
-    // trust dialog fetches the listing again when it opens, since the file can change in between.
-    fetch(`/api/project-trust?cwd=${encodeURIComponent(projectTrustCwd)}`, {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        const data = await readJsonOrThrow<ProjectTrustStatus>(response);
-        setProjectTrust(data);
-      })
-      .catch((error) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        console.error("Failed to load project trust:", error);
-      });
-    return () => controller.abort();
-  }, [projectTrustCwd]);
-
-  const handleTrustProject = useCallback(async () => {
-    if (!projectTrustCwd || projectTrustBusy) return;
-    setProjectTrustBusy(true);
-    setProjectTrustError(null);
-    try {
-      const response = await fetch("/api/project-trust", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd: projectTrustCwd }),
-      });
-      const data = await response.json() as ProjectTrustStatus & Partial<McpErrorResponse>;
-      if (!response.ok || data.error) {
-        // The dialog translates the reason; the English error is only its diagnostic.
-        setProjectTrustError({ error: data.error ?? `HTTP ${response.status}`, ...(data.reason ? { reason: data.reason } : {}) });
-        return;
-      }
-      setProjectTrust(data);
-      setProjectTrustDialogOpen(false);
-      setModelsRefreshKey((key) => key + 1);
-      setSessionKey((key) => key + 1);
-    } catch (error) {
-      setProjectTrustError({ error: errorMessage(error) });
-    } finally {
-      setProjectTrustBusy(false);
-    }
-  }, [projectTrustBusy, projectTrustCwd]);
-
-  // The restricted-mode banner and Settings › MCP's trust notice open the same dialog.
-  const openProjectTrustDialog = useCallback(() => {
-    setProjectTrustError(null);
-    setProjectTrustDialogOpen(true);
-  }, []);
-
-  // Settings › MCP added a project server: `.pi/mcp.json` alone makes a folder require trust, and a
-  // fresh folder was trusted in the same step. Every mounted section reloads in place on the new
-  // status (projectTrustReloadKey); nothing was rebuilt, so the chat needs no new session key.
-  const handleProjectTrustChanged = useCallback((cwd: string, status: ProjectTrustStatus) => {
-    if (cwd === projectTrustCwd) setProjectTrust(status);
-  }, [projectTrustCwd]);
-
   const activeFileTab = fileTabs.find((tab) => tab.id === activeFileTabId) ?? null;
   // Subagent work tabs: like files, only the active one is mounted.
   const activeAgentTab = agentTabs.find((tab) => `agent:${tab.sessionId}` === activeFileTabId) ?? null;
@@ -2014,57 +1944,6 @@ export function AppShell() {
       </div>
     </>
   );
-
-  const renderProjectTrustWarning = (mobileBanner: boolean) => {
-    if (!showChat || !projectTrust?.requiresTrust || projectTrust.trusted) return null;
-    return (
-      <button
-        type="button"
-        onClick={openProjectTrustDialog}
-        title={translate("trust.resourcesNotLoaded")}
-        aria-label={translate("trust.resourcesNotLoaded")}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: mobileBanner ? "flex-start" : "center",
-          gap: 6,
-          width: mobileBanner ? "100%" : undefined,
-          minHeight: mobileBanner ? 32 : undefined,
-          height: mobileBanner ? undefined : "100%",
-          padding: mobileBanner ? "6px 12px" : "0 12px",
-          background: mobileBanner ? "color-mix(in srgb, #d97706 8%, var(--bg-panel))" : "none",
-          border: "none",
-          borderRight: mobileBanner ? "none" : "1px solid var(--border)",
-          borderBottom: mobileBanner ? "1px solid var(--border)" : "none",
-          color: "var(--warning)",
-          cursor: "pointer",
-          flexShrink: 0,
-          fontSize: 11,
-          lineHeight: 1.35,
-          textAlign: "left",
-        }}
-        data-mobile-trust-banner={mobileBanner ? "true" : undefined}
-      >
-        <svg
-          width="13"
-          height="13"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-          style={{ flexShrink: 0 }}
-        >
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-          <path d="M12 8v4" />
-          <path d="M12 16h.01" />
-        </svg>
-        <span className={mobileBanner ? undefined : "top-bar-label"}>{translate("trust.resourcesNotLoaded")}</span>
-      </button>
-    );
-  };
 
   // While subagents run: their count, ringed by a spinner; otherwise all of them.
   const renderAgentsBadge = (badge: { count: number; running: boolean }, mobile: boolean) => (
@@ -2873,7 +2752,6 @@ export function AppShell() {
           )}
           {!isMobile && (
             <div className="top-bar-actions" style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", alignItems: "stretch" }}>
-              {renderProjectTrustWarning(false)}
               {renderChatToolbarActions(false)}
               {renderTopBarSessionTitle()}
               {renderDebugButton(false)}
@@ -3170,7 +3048,6 @@ export function AppShell() {
             />
           </div>
         )}
-        {isMobile && renderProjectTrustWarning(true)}
         </div>
 
         {/* Chat content */}
@@ -3475,24 +3352,9 @@ export function AppShell() {
           setModelsRefreshKey((key) => key + 1);
         }}
         onSessionReloaded={() => setSessionKey((key) => key + 1)}
-        projectTrust={projectTrust}
-        onOpenTrustDialog={openProjectTrustDialog}
-        onProjectTrustChanged={handleProjectTrustChanged}
       />
     )}
     {/* After Settings, so it opens above it (z-index 1100 over 1000) when Settings › MCP asks for it. */}
-    {projectTrustDialogOpen && projectTrustCwd && (
-      <ProjectTrustDialog
-        cwd={projectTrustCwd}
-        busy={projectTrustBusy}
-        error={projectTrustError}
-        onCancel={() => {
-          if (!projectTrustBusy) setProjectTrustDialogOpen(false);
-        }}
-        onConfirm={() => void handleTrustProject()}
-        onStatus={setProjectTrust}
-      />
-    )}
     </OpenSessionContext.Provider>
   );
 }

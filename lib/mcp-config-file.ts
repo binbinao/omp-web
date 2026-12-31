@@ -15,6 +15,7 @@ import {
 } from "./mcp-config-read";
 import { errorCode, errorMessage } from "./errors";
 import { isRecord } from "./is-record";
+import { parseOmpServerToggleList } from "./mcp-omp-config";
 
 // Pi Web's `mcp.json` writer (ADR 0006, "Writes"). The SDK's editors
 // (`dist/extensions/mcp/config.js` add/update/removeMcpServerConfig, which the
@@ -501,6 +502,69 @@ export async function insertMcpServer(
       throw new McpConfigWriteError("name-taken", path, `${path} already defines MCP server "${name}"`, name);
     }
     insertMcpServerEntry(document, name, entry, index);
+    return { changed: true, value: undefined };
+  });
+}
+
+export interface OmpServerToggleTarget {
+  name: string;
+  /** Whether the server's own config entry has `enabled !== false`. */
+  entryEnabled: boolean;
+}
+
+/**
+ * Toggles servers via omp's `disabledServers` and `enabledServers` arrays in
+ * the user config file (`<agentDir>/mcp.json`), matching omp's rule:
+ * `!disabledServers.has(name) && (config.enabled !== false || enabledServers.has(name))`.
+ *
+ * Works for global, project (`.omp/mcp.json`), and read-only `.mcp.json`
+ * servers without mutating project or read-only files.
+ */
+export async function setOmpMcpServersEnabled(
+  agentDir: string,
+  targets: readonly OmpServerToggleTarget[],
+  enabled: boolean,
+): Promise<McpConfigEditOutcome<void>> {
+  return editMcpConfigFile({ scope: "global", agentDir }, ({ document }) => {
+    const initialDisabled = parseOmpServerToggleList(document.disabledServers);
+    const initialEnabled = parseOmpServerToggleList(document.enabledServers);
+    const disabled = new Set(initialDisabled);
+    const enabledSet = new Set(initialEnabled);
+
+    const uniqueTargets = new Map<string, OmpServerToggleTarget>();
+    for (const target of targets) uniqueTargets.set(target.name, target);
+
+    for (const { name, entryEnabled } of uniqueTargets.values()) {
+      if (enabled) {
+        disabled.delete(name);
+        if (!entryEnabled) enabledSet.add(name);
+        else enabledSet.delete(name);
+      } else {
+        enabledSet.delete(name);
+        if (entryEnabled) disabled.add(name);
+        else disabled.delete(name);
+      }
+    }
+
+    const nextDisabled = [...disabled];
+    const nextEnabled = [...enabledSet];
+    const disabledChanged = nextDisabled.length !== initialDisabled.length
+      || nextDisabled.some((name, index) => name !== initialDisabled[index]);
+    const enabledChanged = nextEnabled.length !== initialEnabled.length
+      || nextEnabled.some((name, index) => name !== initialEnabled[index]);
+    const hadEmptyDisabled = nextDisabled.length === 0 && Object.hasOwn(document, "disabledServers");
+    const hadEmptyEnabled = nextEnabled.length === 0 && Object.hasOwn(document, "enabledServers");
+
+    if (!disabledChanged && !enabledChanged && !hadEmptyDisabled && !hadEmptyEnabled) {
+      return { changed: false, value: undefined };
+    }
+
+    if (nextDisabled.length > 0) defineEntry(document, "disabledServers", nextDisabled);
+    else delete document.disabledServers;
+
+    if (nextEnabled.length > 0) defineEntry(document, "enabledServers", nextEnabled);
+    else delete document.enabledServers;
+
     return { changed: true, value: undefined };
   });
 }

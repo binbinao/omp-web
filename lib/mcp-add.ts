@@ -8,6 +8,7 @@ import {
   parseMcpImport,
   suggestFreeName,
 } from "./mcp-import";
+import { OMP_SERVER_NAME_MAX_LENGTH, validateOmpMcpServerConfig } from "./mcp-omp-config";
 import { findWebPasswordField, resolvedConfigValues } from "./mcp-transport";
 import type { PiSdkInternals } from "./pi-sdk-internals";
 import { isRecord } from "./is-record";
@@ -26,15 +27,13 @@ export interface McpAddRequest {
   text: string;
   /** Field values by field id: the text, or `{ reference }` for a `${NAME}` instead. */
   values: Record<string, McpImportFieldValue>;
-  /** The paste's own literal secrets to store as `${NAME}` instead, by label (`headers.Authorization`): the way into a project (ADR 0006, "Secrets typed in the panel"). */
+  /** The paste's own literal secrets to store as `${NAME}` instead, by label (`headers.Authorization`): the way into a project. */
   secretReferences?: Record<string, string>;
   /** Which of the paste's servers, in the importer's order. */
   server: number;
   /** The name to save it under; the importer's name when absent. */
   name?: string;
   scope: McpScope;
-  /** Take JSON values as pi syntax (`${VAR}`, `$$`, `!command` kept as written). */
-  rawPi: boolean;
   /** The host variables the user agreed to send (`host-env-confirm`). */
   confirmHostEnv: string[];
 }
@@ -58,7 +57,7 @@ export interface McpAddPrepared {
   entry: McpServerConfig;
 }
 
-type AddInternals = Pick<PiSdkInternals, "validateMcpServerConfig" | "getConfigValueEnvVarNames" | "isCommandConfigValue">;
+type AddInternals = Pick<PiSdkInternals, "getConfigValueEnvVarNames" | "isCommandConfigValue">;
 
 const MAX_FIELD_VALUE = 64 * 1024;
 const MAX_FIELDS = 200;
@@ -157,7 +156,7 @@ export function prepareMcpAdd(
   options: { takenNames: readonly string[]; internals: AddInternals; environment?: NodeJS.ProcessEnv },
 ): McpAddPrepared | McpAddRefusal {
   const { takenNames, internals, environment = process.env } = options;
-  const parsed = parseMcpImport(request.text, { rawPi: request.rawPi, takenNames });
+  const parsed = parseMcpImport(request.text, { takenNames });
   if (!parsed.ok) {
     return { ok: false, status: 400, reason: "import-failed", error: "No MCP server could be read from the pasted text", notes: parsed.notes };
   }
@@ -167,7 +166,13 @@ export function prepareMcpAdd(
   }
   const name = request.name ?? server.name;
   if (!isValidServerName(name)) {
-    return { ok: false, status: 400, reason: "name-invalid", error: `"${name}" is not a server name pi accepts: use letters, digits, "_" and "-"`, name };
+    return {
+      ok: false,
+      status: 400,
+      reason: "name-invalid",
+      error: `"${name}" is not a valid server name: use letters, digits, "_", ".", ":", "-", and single spaces (up to ${OMP_SERVER_NAME_MAX_LENGTH} characters)`,
+      name,
+    };
   }
   if (takenNames.includes(name)) {
     return {
@@ -183,7 +188,7 @@ export function prepareMcpAdd(
   if (!filled.ok) {
     return { ok: false, status: 400, reason: "fields-incomplete", error: "Some values to fill in are missing or invalid", notes: filled.notes };
   }
-  const validated = internals.validateMcpServerConfig(name, filled.config);
+  const validated = validateOmpMcpServerConfig(name, filled.config);
   if (typeof validated === "string") return { ok: false, status: 409, reason: "server-invalid", error: validated, name };
   if (findWebPasswordField(filled.config, internals)) {
     return { ok: false, status: 409, reason: "web-password", error: `"${name}" references PI_WEB_PASSWORD, so Omp Web does not add it`, name };
@@ -198,20 +203,18 @@ export function prepareMcpAdd(
       fields: filled.secretPaths,
     };
   }
-  if (!server.rawPi) {
-    const chosen = chosenVariableNames(request);
-    const names = mcpHostEnvNames(filled.config, internals, environment).filter((variable) => !chosen.has(variable));
-    const unconfirmed = names.filter((variable) => !request.confirmHostEnv.includes(variable));
-    if (unconfirmed.length > 0) {
-      return {
-        ok: false,
-        status: 409,
-        reason: "host-env-confirm",
-        error: `"${name}" would send these variables of the Omp Web host to its server: ${names.join(", ")}`,
-        name,
-        names,
-      };
-    }
+  const chosen = chosenVariableNames(request);
+  const names = mcpHostEnvNames(filled.config, internals, environment).filter((variable) => !chosen.has(variable));
+  const unconfirmed = names.filter((variable) => !request.confirmHostEnv.includes(variable));
+  if (unconfirmed.length > 0) {
+    return {
+      ok: false,
+      status: 409,
+      reason: "host-env-confirm",
+      error: `"${name}" would send these variables of the Omp Web host to its server: ${names.join(", ")}`,
+      name,
+      names,
+    };
   }
   return { ok: true, name, entry: filled.config };
 }
