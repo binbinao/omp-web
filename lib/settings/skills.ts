@@ -1,10 +1,7 @@
 import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { stripAnsi } from "../ansi";
-import { errorCode, errorMessage } from "../errors";
+import { errorMessage } from "../errors";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "../file-access";
-import { runNpx } from "../npx";
 import {
   installOmpSkill,
   listedOmpSkillPaths,
@@ -12,11 +9,8 @@ import {
   updateOmpSkill,
 } from "../omp-rpc/omp-skills";
 import { isExistingPathWithinRoots } from "../path-security";
-import { getProjectTrustStatus } from "../project-trust";
 import { readRegularFileText } from "../regular-file";
-import { setDisableModelInvocation, setFrontmatterFlag } from "../skill-frontmatter";
-import { buildSkillUpdateArgs, checkSkillUpdates } from "../skill-updates";
-import { loadSkillsWithInstallInfo } from "../skills-service";
+import { setFrontmatterFlag } from "../skill-frontmatter";
 import type { SkillContentResponse, SkillInfo, SkillToggleResult } from "../api-types";
 import { SettingsRefusal, type SkillsSettings } from "./types";
 
@@ -92,34 +86,6 @@ async function toggleOmpSkillFile(
   return null;
 }
 
-/** Edits one loaded skill's file, or returns the status and message that refused it. */
-function toggleSkillFile(
-  filePath: string,
-  disableModelInvocation: boolean,
-  skills: SkillInfo[],
-): ToggleRefusal | null {
-  // The resource loader is the allow-list, as for /api/skills/content: only a
-  // file it loads as a skill for this cwd, whatever folder a link puts it in,
-  // a link to the skill's folder or to its file alike: the write lands on the
-  // file pi read the skill from. Such a file always opens with a frontmatter
-  // block carrying a description, and the edit rewrites one key of that block.
-  if (!skills.some((item) => item.filePath === filePath) || !existsSync(filePath)) {
-    return { status: 404, error: "Skill not found" };
-  }
-  const content = readFileSync(filePath, "utf8");
-  const updated = setDisableModelInvocation(content, disableModelInvocation);
-  // A skill already in the requested state keeps its file and mtime.
-  if (updated === content) return null;
-  try {
-    writeFileSync(filePath, updated, "utf8");
-  } catch (e) {
-    const code = errorCode(e);
-    if (code && READ_ONLY_CODES[code]) return { status: 409, error: "Skill file is read-only", code: "read_only" };
-    throw e;
-  }
-  return null;
-}
-
 function toggleRefusal(refused: ToggleRefusal): SettingsRefusal {
   const { status, error, ...extra } = refused;
   return new SettingsRefusal(error, status, undefined, Object.keys(extra).length > 0 ? extra : undefined);
@@ -142,97 +108,6 @@ async function toggleMany(
     }
   }
   return { results };
-}
-
-export function createPiSkillsSettings(): SkillsSettings {
-  return {
-    capabilities: { write: true, install: true, update: true, projectScope: true },
-    async list(input) {
-      const cwd = await assertCwd(input.cwd);
-      return loadSkillsWithInstallInfo(cwd);
-    },
-    async content(input) {
-      const cwd = await assertCwd(input.cwd);
-      const { skills } = await loadSkillsWithInstallInfo(cwd);
-      const skill = skills.find((item) => item.filePath === input.filePath);
-      if (!skill) throw new SettingsRefusal("Skill not found", 404);
-      return readSkillDocument(skill, input.document);
-    },
-    async setModelInvocation(input) {
-      if (input.filePaths !== undefined) {
-        const cwd = await assertCwd(input.cwd);
-        const { skills } = await loadSkillsWithInstallInfo(cwd);
-        return toggleMany(input.filePaths, input.disableModelInvocation, (target) =>
-          toggleSkillFile(target, input.disableModelInvocation, skills));
-      }
-      const cwd = await assertCwd(input.cwd);
-      const { skills } = await loadSkillsWithInstallInfo(cwd);
-      const refused = toggleSkillFile(input.filePath ?? "", input.disableModelInvocation, skills);
-      if (refused) throw toggleRefusal(refused);
-      return { success: true };
-    },
-    async install(input) {
-      const pkg = input.package.trim();
-      const isGlobal = input.scope !== "project";
-      const cwd = input.cwd;
-      if (!isGlobal) {
-        if (!cwd) throw new SettingsRefusal("cwd required for project install", 400);
-        if (!isExistingFilePathAllowed(cwd, await getAllowedFileRoots())) {
-          throw new SettingsRefusal("Access denied", 403);
-        }
-        if (!getProjectTrustStatus(cwd, getAgentDir()).trusted) {
-          throw new SettingsRefusal("Project resources must be trusted before installing project skills", 403);
-        }
-      }
-      const args = ["skills", "add", pkg, "-y", "--agent", "pi"];
-      if (isGlobal) args.push("-g");
-      console.log(`[skills/install] running: npx ${args.join(" ")}`);
-      const { stdout, stderr } = await runNpx(args, {
-        timeout: 60000,
-        cwd: !isGlobal && cwd ? cwd : undefined,
-      });
-      const output = stripAnsi(stdout + stderr);
-      const success = /Installation complete|Installed \d+ skill/.test(output);
-      if (!success) throw new SettingsRefusal(output.slice(-300) || "Install failed", 500);
-      return { success: true, output };
-    },
-    async update(input) {
-      const { cwd, package: pkg, scope } = input;
-      if (!isExistingFilePathAllowed(cwd, await getAllowedFileRoots())) {
-        throw new SettingsRefusal("Access denied", 403);
-      }
-      const { skills } = await loadSkillsWithInstallInfo(cwd);
-      const skill = skills.find((item) => item.install?.package === pkg && item.install.scope === scope);
-      if (!skill?.install) throw new SettingsRefusal("Installed skill not found", 404);
-      if (!skill.install.canCheckForUpdates) {
-        throw new SettingsRefusal("This skill cannot be updated automatically", 400);
-      }
-      const { stdout, stderr } = await runNpx(buildSkillUpdateArgs(skill.install), {
-        timeout: 60_000,
-        cwd: scope === "project" ? cwd : undefined,
-      });
-      const refreshed = await loadSkillsWithInstallInfo(cwd);
-      const updatedSkill = refreshed.skills.find(
-        (item) => item.install?.package === pkg && item.install.scope === scope,
-      );
-      return { success: true, skill: updatedSkill, output: `${stdout}${stderr}`.slice(-500) };
-    },
-    async checkUpdates(input) {
-      const cwd = await assertCwd(input.cwd);
-      const { skills } = await loadSkillsWithInstallInfo(cwd);
-      const installs = skills
-        .map((skill) => skill.install)
-        .filter((install): install is NonNullable<typeof install> => Boolean(install))
-        .filter((install) => !input.package || (install.package === input.package && install.scope === input.scope));
-      if (input.package && installs.length === 0) {
-        throw new SettingsRefusal("Installed skill not found", 404);
-      }
-      const updates = await checkSkillUpdates(installs, {
-        githubToken: process.env.GITHUB_TOKEN || process.env.GH_TOKEN,
-      });
-      return { updates };
-    },
-  };
 }
 
 export function createOmpSkillsSettings(deps: OmpSkillsDeps = {}): SkillsSettings {

@@ -15,8 +15,6 @@ test("set_tools is refused under the omp runtime without touching the session", 
   const dir = await mkdtemp(join(tmpdir(), "pi-web-omp-set-tools-"));
   const sessionFile = join(dir, "session.jsonl");
   await writeFile(sessionFile, "original\n");
-  const previousRuntime = process.env.PI_WEB_AGENT_RUNTIME;
-  process.env.PI_WEB_AGENT_RUNTIME = "omp";
   const previousSessions = globalThis.__piSessions;
   let sends = 0;
   const registry = new Map([["live-omp", {
@@ -30,8 +28,6 @@ test("set_tools is refused under the omp runtime without touching the session", 
   }]]);
   globalThis.__piSessions = registry;
   t.after(async () => {
-    if (previousRuntime === undefined) delete process.env.PI_WEB_AGENT_RUNTIME;
-    else process.env.PI_WEB_AGENT_RUNTIME = previousRuntime;
     globalThis.__piSessions = previousSessions;
     await rm(dir, { recursive: true, force: true });
   });

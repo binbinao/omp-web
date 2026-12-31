@@ -20,12 +20,10 @@ mkdirSync(join(agentsSkills, "probe-hidden"), { recursive: true });
 mkdirSync(join(home, ".omp", "agent", "skills"), { recursive: true });
 
 const previous = {
-  runtime: process.env.PI_WEB_AGENT_RUNTIME,
   agentDir: process.env.PI_WEB_OMP_AGENT_DIR,
   configDir: process.env.PI_CONFIG_DIR,
   home: process.env.HOME,
 };
-process.env.PI_WEB_AGENT_RUNTIME = "omp";
 process.env.PI_WEB_OMP_AGENT_DIR = join(home, ".omp", "agent");
 process.env.PI_CONFIG_DIR = join(home, ".omp");
 process.env.HOME = home;

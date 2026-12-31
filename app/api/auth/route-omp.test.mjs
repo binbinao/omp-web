@@ -12,13 +12,9 @@ const { GET: getLogin, POST: postLogin } = await jiti.import("./login/[provider]
 const { POST: postLogout } = await jiti.import("./logout/[provider]/route.ts");
 
 function withOmpEnv(t, agentDir) {
-  const prevRuntime = process.env.PI_WEB_AGENT_RUNTIME;
   const prevAgentDir = process.env.PI_CODING_AGENT_DIR;
-  delete process.env.PI_WEB_AGENT_RUNTIME; // omp is default
   process.env.PI_CODING_AGENT_DIR = agentDir;
   t.after(() => {
-    if (prevRuntime === undefined) delete process.env.PI_WEB_AGENT_RUNTIME;
-    else process.env.PI_WEB_AGENT_RUNTIME = prevRuntime;
     if (prevAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = prevAgentDir;
   });

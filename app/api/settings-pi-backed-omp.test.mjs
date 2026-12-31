@@ -6,7 +6,6 @@ import test from "node:test";
 import { createJiti } from "jiti";
 
 const jiti = createJiti(import.meta.url, { tsconfigPaths: true });
-process.env.PI_WEB_AGENT_RUNTIME = "omp";
 
 const home = mkdtempSync(join(tmpdir(), "pi-backed-omp-"));
 const agentDir = join(home, ".omp", "agent");

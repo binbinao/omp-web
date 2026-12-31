@@ -2,49 +2,26 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readF
 import { join } from "node:path";
 import { CONFIG_DIR_NAME, type McpServerConfig } from "@earendil-works/pi-coding-agent";
 import type {
-  CodemodeSandboxStatus,
-  McpAvailability,
-  McpCodemodeInfo,
   McpConfigFieldRef,
   McpConfigFileInfo,
   McpConfigFileProblem,
-  McpProjectInfo,
   McpResponse,
   McpScope,
   McpServerInfo,
   McpTransportKind,
   McpVariableReference,
 } from "./api-types";
-import {
-  isMcpDisabledByOperator,
-  MCP_DISABLE_VARIABLE,
-  peekCodemodeSandbox,
-  readBuiltinExtensionSwitches,
-  type BuiltinExtensionName,
-  type BuiltinExtensionSwitch,
-} from "./builtin-extensions";
-import {
-  CODEMODE_INLINE_BUDGET_DEFAULT,
-  CODEMODE_INLINE_BUDGET_MAX,
-  readCodemodePreference,
-  readCodemodeSettings,
-  readProjectCodemodeInlineBudget,
-  readProjectCodemodeMode,
-  readProjectCodemodeOverride,
-} from "./codemode-settings";
-import { getGlobalSettingsPath } from "./global-settings-file";
 import { mcpConfigKey, mcpEntryConfigKey } from "./mcp-config-key";
 import { jsonErrorMessage } from "./mcp-json-error";
 import { isMcpOverrideEntry, MCP_OVERRIDE_KEYS, mcpOverrideRefusal } from "./mcp-override";
 import { maskArgs, maskCommand, maskUrl } from "./mcp-secrets";
 import { mcpOAuthStoreKeys } from "./mcp-sign-out";
-import { readMcpHostInactive, withMcpStatuses } from "./mcp-status";
+import { withMcpStatuses } from "./mcp-status";
 import { findWebPasswordField, resolvedConfigValues, WEB_PASSWORD_VARIABLE } from "./mcp-transport";
 import { realPathOrResolved, samePath } from "./paths";
 import { hasParentDirectorySegment, isPathWithinRoots, resolveRealRoots } from "./path-security";
 import { loadPiSdkInternals, type PiSdkInternals } from "./pi-sdk-internals";
-import { ompRuntimeEnabled } from "./omp-rpc/omp-runtime";
-import { freshFolderTrustBreadth, getProjectTrustStatus, hasTrustRelevantEntries } from "./project-trust";
+import { getProjectTrustStatus } from "./project-trust";
 import { errorCode, errorMessage } from "./errors";
 import { isRecord } from "./is-record";
 
@@ -760,87 +737,6 @@ export async function readProjectMcpServers(options: {
 // GET /api/mcp
 // ---------------------------------------------------------------------------
 
-function mcpAvailability(
-  environment: NodeJS.ProcessEnv,
-  internals: Awaited<ReturnType<typeof loadPiSdkInternals>>,
-  mcpSwitch: BuiltinExtensionSwitch | undefined,
-): McpAvailability {
-  if (isMcpDisabledByOperator(environment)) {
-    return { available: false, reason: "operator-disabled", error: `${MCP_DISABLE_VARIABLE} is set` };
-  }
-  if (!internals.ok) {
-    return {
-      available: false,
-      reason: "internals-unavailable",
-      error: "Omp Web cannot load the SDK's MCP modules",
-      detail: internals.reason,
-    };
-  }
-  if (mcpSwitch && !mcpSwitch.enabled) {
-    return {
-      available: false,
-      reason: "builtin-disabled",
-      error: "the extensions setting turns builtin:mcp off",
-      ...(mcpSwitch.settingsPath ? { settingsPath: mcpSwitch.settingsPath } : {}),
-    };
-  }
-  return { available: true };
-}
-
-/**
- * Code mode as a session would get it: the global preference, mode and inline
- * budget, the sandbox self-test and `-builtin:codemode` (both as the project's
- * sessions see it and as the global settings alone say), and, given
- * `trustedCwd`, the project settings that decide any of them there whatever
- * the global value.
- */
-async function codemodeInfo(
-  agentDir: string,
-  codemodeSwitch: BuiltinExtensionSwitch | undefined,
-  trustedCwd: string | undefined,
-): Promise<McpCodemodeInfo> {
-  const peek = await peekCodemodeSandbox();
-  const sandbox: CodemodeSandboxStatus = !peek.checked
-    ? { state: "not-checked" }
-    : peek.available
-      ? { state: "available" }
-      : { state: "unavailable", error: peek.reason };
-  const info: McpCodemodeInfo = { sandbox, builtinDisabled: codemodeSwitch?.enabled === false };
-  if (codemodeSwitch?.settingsPath) info.builtinSettingsPath = codemodeSwitch.settingsPath;
-  // What the global `extensions` alone say, which is what Always on, a global setting, depends on.
-  const globalSwitch = codemodeSwitch?.global ?? codemodeSwitch;
-  if (globalSwitch?.enabled === false) {
-    info.globalBuiltinSettingsPath = globalSwitch.settingsPath ?? getGlobalSettingsPath(agentDir);
-  }
-  try {
-    info.preference = await readCodemodePreference(getGlobalSettingsPath(agentDir));
-  } catch (error) {
-    info.preferenceError = errorMessage(error);
-  }
-  const projectOverride = trustedCwd === undefined ? undefined : readProjectCodemodeOverride(trustedCwd);
-  if (projectOverride) info.projectOverride = projectOverride;
-  // Read on its own: a malformed defaultTools leaves the codemode object readable, and the other way round.
-  try {
-    const settingsPath = getGlobalSettingsPath(agentDir);
-    const { mode, inlineBudget } = await readCodemodeSettings(settingsPath);
-    info.mode = { ...mode, settingsPath };
-    const projectMode = trustedCwd === undefined ? undefined : readProjectCodemodeMode(trustedCwd);
-    if (projectMode) info.mode.projectOverride = projectMode;
-    info.inlineBudget = { ...inlineBudget, settingsPath, default: CODEMODE_INLINE_BUDGET_DEFAULT, max: CODEMODE_INLINE_BUDGET_MAX };
-    const projectBudget = trustedCwd === undefined ? undefined : readProjectCodemodeInlineBudget(trustedCwd);
-    if (projectBudget) info.inlineBudget.projectOverride = projectBudget;
-  } catch (error) {
-    info.modeError = errorMessage(error);
-    info.inlineBudgetError = info.modeError;
-  }
-  return info;
-}
-
-function withHostInactive(cwd: string | undefined): Pick<McpResponse, "hostInactive"> {
-  const hostInactive = readMcpHostInactive(cwd);
-  return hostInactive ? { hostInactive } : {};
-}
-
 export interface McpOverviewOptions {
   agentDir: string;
   project?: { cwd: string; allowedRoots: Set<string> };
@@ -848,96 +744,27 @@ export interface McpOverviewOptions {
 }
 
 /**
- * Everything Settings › MCP shows, from files and process state only: whether
- * MCP and Code mode can run, the servers of both files with the last known
- * status of each (`lib/mcp-status.ts`, for the entry as the file holds it
- * now, from a test or an open session), an open session whose `/mcp` is
- * another extension's, and the project's trust, read fresh. A project that is
- * not trusted is listed too, with the command each entry would run, which is
- * the point: it can be checked before anyone trusts it.
+ * Everything Settings › MCP shows, from files and process state only.
  */
 export async function readMcpOverview(options: McpOverviewOptions): Promise<McpResponse> {
-  const { agentDir, project, environment = process.env } = options;
+  const { agentDir } = options;
   const internals = await loadPiSdkInternals();
-  // omp loads one global mcp.json and has no project file, no Code mode and no
-  // builtin switches: the panel lists that file alone, with none of pi's
-  // tool-exposure parts (docs/agents/mcp-settings.md, "omp runtime"). The
-  // operator's PI_WEB_DISABLE_MCP does not count either, since omp sessions
-  // connect MCP themselves whatever this process says.
-  if (ompRuntimeEnabled(environment)) {
-    const { files, servers } = readMcpServerConfigs({
-      agentDir,
-      project: undefined,
-      internals: internals.ok ? internals : undefined,
-    });
-    const listedFiles = files.filter((file) => !file.problems.some((item) => item.reason !== "auto-enable-codemode-invalid"));
-    return {
-      mcp: internals.ok
-        ? { available: true }
-        : {
-          available: false,
-          reason: "internals-unavailable",
-          error: "Omp Web cannot load the SDK's MCP modules",
-          detail: internals.reason,
-        },
-      files,
-      servers: withMcpStatuses(servers, listedFiles),
-    };
-  }
-  let projectInfo: McpProjectInfo | undefined;
-  if (project) {
-    projectInfo = { cwd: project.cwd };
-    try {
-      projectInfo.trust = getProjectTrustStatus(project.cwd, agentDir);
-    } catch (error) {
-      projectInfo.trustError = errorMessage(error);
-    }
-    const trust = projectInfo.trust;
-    // A fresh folder: adding a project server trusts it in the same step, unless that would trust too
-    // much, or a link to nothing where the SDK looks would need trust later. The same checks, in the
-    // same order, as trustFreshFolderAndWrite(), so the pane never offers a step the route refuses.
-    if (trust && !trust.requiresTrust && trust.decision === null && trust.decisionError === undefined) {
-      const breadth = freshFolderTrustBreadth(project.cwd, { agentDir, knownFolders: project.allowedRoots });
-      projectInfo.trustFolder = breadth
-        ? { allowed: false, reason: "trust-too-broad", breadth }
-        : hasTrustRelevantEntries(project.cwd)
-          ? { allowed: false, reason: "folder-not-fresh" }
-          : { allowed: true };
-    }
-  }
-  // Whether sessions load the project's settings, as `projectTrustReloadOptions()` decides when one
-  // starts: a folder that requires trust only with a decision that trusts it, never while trust.json
-  // cannot be read; one that requires none has no `.pi/settings.json`, which alone requires trust.
-  const projectSettingsLoad = projectInfo?.trust?.trusted === true;
-  let switches: Record<BuiltinExtensionName, BuiltinExtensionSwitch> | undefined;
-  try {
-    switches = await readBuiltinExtensionSwitches({
-      agentDir,
-      cwd: project?.cwd,
-      projectTrusted: projectSettingsLoad,
-    });
-  } catch (error) {
-    // A settings file that cannot be read leaves the built-ins as the session would find them: on.
-    console.warn(`[pi-web] cannot read the extensions settings for Settings › MCP: ${errorMessage(error)}`);
-  }
   const { files, servers } = readMcpServerConfigs({
     agentDir,
-    project,
+    project: undefined,
     internals: internals.ok ? internals : undefined,
-    // The panel's rule for a project's servers being read (`trust.decision === true`).
-    projectUntrusted: projectInfo?.trust?.decision !== true,
   });
-  // A file whose servers are all listed: statuses of names it no longer defines can go.
   const listedFiles = files.filter((file) => !file.problems.some((item) => item.reason !== "auto-enable-codemode-invalid"));
   return {
-    mcp: mcpAvailability(environment, internals, switches?.mcp),
-    codemode: await codemodeInfo(agentDir, switches?.codemode, project && projectSettingsLoad ? project.cwd : undefined),
+    mcp: internals.ok
+      ? { available: true }
+      : {
+        available: false,
+        reason: "internals-unavailable",
+        error: "Omp Web cannot load the SDK's MCP modules",
+        detail: internals.reason,
+      },
     files,
     servers: withMcpStatuses(servers, listedFiles),
-    ...(switches?.["tool-search"].enabled === false
-      ? { toolSearchDisabled: switches["tool-search"].settingsPath ? { settingsPath: switches["tool-search"].settingsPath } : {} }
-      : {}),
-    ...(projectInfo ? { project: projectInfo } : {}),
-    ...withHostInactive(project?.cwd),
   };
 }

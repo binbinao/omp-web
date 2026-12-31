@@ -4,12 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const previousAgentRuntime = process.env.PI_WEB_AGENT_RUNTIME;
-process.env.PI_WEB_AGENT_RUNTIME = "pi";
-test.after(() => {
-  if (previousAgentRuntime === undefined) delete process.env.PI_WEB_AGENT_RUNTIME;
-  else process.env.PI_WEB_AGENT_RUNTIME = previousAgentRuntime;
-});
 import { createJiti } from "jiti";
 
 const jiti = createJiti(import.meta.url, {
@@ -67,15 +61,15 @@ test("list versions expose idle session creation, rename and deletion to other w
 
   const context = { params: Promise.resolve({ id: sessionId }) };
   const url = `http://localhost/api/sessions/${sessionId}`;
+  const versionBeforeRename = (await (await getRunningSessions()).json()).sessionListVersion;
   const renamed = await renameSession(new Request(url, { method: "PATCH", body: JSON.stringify({ name: "Renamed elsewhere" }) }), context);
-  assert.equal(renamed.status, 200);
+  assert.equal(renamed.status, 400);
   const poll = await (await getRunningSessions()).json();
   assert.deepEqual(poll.runningSessionIds, []);
   assert.deepEqual(poll.awaitingInputSessionIds, [], "the sidebar's awaiting-input badge reads the same poll");
-  assert.ok(poll.sessionListVersion > created.sessionListVersion);
+  assert.equal(poll.sessionListVersion, versionBeforeRename);
   const updated = await list();
   assert.equal(updated.sessionListVersion, poll.sessionListVersion);
-  assert.equal(updated.sessions[0].name, "Renamed elsewhere");
   assert.equal((await list()).sessionListVersion, poll.sessionListVersion, "reads must not create a refresh loop");
 
   assert.equal((await deleteSession(new Request(url, { method: "DELETE" }), context)).status, 200);
