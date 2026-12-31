@@ -21,7 +21,6 @@ export type SidebarMenuIcon =
   | "pin"
   | "pin-off"
   | "pencil"
-  | "fork"
   | "dot-outline"
   | "dot"
   | "archive"
@@ -64,8 +63,6 @@ const SESSION_ACTION_LABEL_KEYS: Record<SessionMenuActionId, MessageKey> = {
   "copy-id": "session.copyId",
   pin: "sidebar.pin",
   unpin: "sidebar.unpin",
-  rename: "sidebar.rename",
-  fork: "sidebar.fork",
   "mark-read": "sidebar.markRead",
   "mark-unread": "sidebar.markUnread",
   archive: "sidebar.archive",
@@ -79,8 +76,6 @@ const SESSION_ACTION_ICONS: Record<SessionMenuActionId, SidebarMenuIcon> = {
   "copy-id": "copy",
   pin: "pin",
   unpin: "pin-off",
-  rename: "pencil",
-  fork: "fork",
   "mark-read": "dot-outline",
   "mark-unread": "dot",
   archive: "archive",
@@ -96,9 +91,8 @@ export function sessionMenuItems(
   row: { context: SessionRowContext; status: SidebarFamilyStatus },
   t: Translate,
   run: (id: SessionMenuActionId, shiftKey: boolean) => void,
-  omp = false,
 ): SidebarMenuEntry[] {
-  return sessionMenuEntries(row.context, row.status, omp).map((entry, index): SidebarMenuEntry => {
+  return sessionMenuEntries(row.context, row.status).map((entry, index): SidebarMenuEntry => {
     if (entry.kind === "separator") return { type: "separator", id: `separator-${index}` };
     const label = t(SESSION_ACTION_LABEL_KEYS[entry.id]);
     return {

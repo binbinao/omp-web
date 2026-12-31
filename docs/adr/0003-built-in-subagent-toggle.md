@@ -1,5 +1,7 @@
 # Built-in sub-agent activation and extension precedence
 
+> **Superseded by [ADR 0012](0012-omp-only-runtime.md)**: Omp Web runs exclusively on `omp`, and the built-in sub-agents switch and `pi-subagents` integration have been removed.
+
 Pi Web's integrated sub-agent implementation is an inline, hidden extension.
 It is disabled by default and controlled by the global
 `~/.pi/agent/agents/settings.json` setting `builtInEnabled`.

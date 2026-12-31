@@ -28,8 +28,6 @@ export type SessionMenuActionId =
   | "copy-id"
   | "pin"
   | "unpin"
-  | "rename"
-  | "fork"
   | "mark-read"
   | "mark-unread"
   | "archive"
@@ -42,23 +40,18 @@ export type SessionMenuEntry =
 
 /**
  * A session row's built-in menu. A transient session has no file yet, so it
- * gets none: pin, archive, rename, fork and delete would all act on a missing
- * file, and another tab could not load it.
+ * gets none: pin, archive, and delete would all act on a missing file, and
+ * another tab could not load it.
  * In the archive view, Pin also restores (pin and archive exclude each other).
  */
 export function sessionMenuEntries(
   context: Extract<SidebarRow, { kind: "session" }>["context"],
   status: SidebarFamilyStatus,
-  omp = false,
 ): SessionMenuEntry[] {
   if (status.transient) return [];
-  // The omp runtime has no rename or fork (the routes refuse both), so the
-  // menu drops the dead items instead of erroring when one is picked.
-  const entries = (context === "archive" ? [
+  return (context === "archive" ? [
     { kind: "action", id: "unarchive", shortcut: "A" },
     { kind: "action", id: "pin", shortcut: "P" },
-    { kind: "action", id: "rename", shortcut: "R" },
-    { kind: "action", id: "fork", shortcut: "F" },
     { kind: "action", id: "insert-into-chat", shortcut: "I" },
     { kind: "action", id: "copy-id", shortcut: "C" },
     { kind: "action", id: "open-new-tab", shortcut: "T" },
@@ -66,8 +59,6 @@ export function sessionMenuEntries(
     { kind: "action", id: "delete", shortcut: "D" },
   ] : [
     { kind: "action", id: context === "pinned" ? "unpin" : "pin", shortcut: "P" },
-    { kind: "action", id: "rename", shortcut: "R" },
-    { kind: "action", id: "fork", shortcut: "F" },
     { kind: "action", id: status.unread ? "mark-read" : "mark-unread", shortcut: "U" },
     status.running
       ? { kind: "action", id: "archive", shortcut: "A", disabledReason: "running" as const }
@@ -78,7 +69,6 @@ export function sessionMenuEntries(
     { kind: "separator" },
     { kind: "action", id: "delete", shortcut: "D" },
   ]) as SessionMenuEntry[];
-  return omp ? entries.filter((entry) => !(entry.kind === "action" && (entry.id === "rename" || entry.id === "fork"))) : entries;
 }
 
 export type ProjectNameActionId = "rename-project" | "reset-project-name";
@@ -103,23 +93,6 @@ export function projectRenameRequest(
   const clear = name === "" || name === projectNameOf(project.root);
   if (clear && project.customName === null) return null;
   return { action: "rename-project", projectKey: project.key, name: clear ? null : name };
-}
-
-/**
- * The toast for a refused fork (POST /api/sessions/[id]/fork's `code`), as a
- * message key and its parameters: a known refusal says why in the user's
- * language, anything else shows the server's error.
- */
-export function forkFailureMessage(code: string | undefined, error: string): { key: MessageKey; params?: { error: string } } {
-  switch (code) {
-    case "not_found": return { key: "sidebar.forkNotFound" };
-    case "unsaved": return { key: "sidebar.forkUnsaved" };
-    case "empty": return { key: "sidebar.forkEmpty" };
-    case "subagent":
-    case "request-denied":
-      return { key: "sidebar.forkUnavailable" };
-    default: return { key: "sidebar.forkFailed", params: { error } };
-  }
 }
 
 /**

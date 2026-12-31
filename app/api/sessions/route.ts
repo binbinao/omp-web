@@ -1,15 +1,11 @@
 import { NextResponse } from "next/server";
 import {
-  attachSessionProjectInfo,
   getSessionListVersion,
   listAllSessions,
   listSessionSummaries,
-  mergeSessionLists,
 } from "@/lib/session-reader";
 import {
   getAwaitingInputRpcSessionIds,
-  getCompletionNotificationSuppressedRpcSessionIds,
-  getRpcSessionInfos,
   getRunningRpcSessionIds,
   withSubagentDisplayStatus,
 } from "@/lib/rpc-manager";
@@ -26,41 +22,22 @@ export async function GET(req: Request) {
     // waiting for every session transcript to be parsed.
     const summary = searchParams.get("summary") === "1";
     perf?.span("start");
-    const persistedSessionsPromise = summary
-      ? listSessionSummaries()
-      : listAllSessions({ force });
     // Capture before awaiting: mutations during the scan still require a later refresh.
     const sessionListVersion = getSessionListVersion();
-    const [persistedSessions, runtimeSessions] = await Promise.all([
-      persistedSessionsPromise,
-      attachSessionProjectInfo(getRpcSessionInfos()),
-    ]);
+    const persistedSessions = summary
+      ? await listSessionSummaries()
+      : await listAllSessions({ force });
     perf?.span("scan+projects");
-    const sessions = withSubagentDisplayStatus(mergeSessionLists(persistedSessions, runtimeSessions));
-    // The sidebar reads the marker to hide what omp has no equivalent for
-    // (session Rename and Fork; the routes refuse both).
-    const runtime = "omp";
-    return perf?.attach(NextResponse.json(
-      {
-        sessions,
-        sessionListVersion,
-        runningSessionIds: getRunningRpcSessionIds(),
-        awaitingInputSessionIds: getAwaitingInputRpcSessionIds(),
-        completionNotificationSuppressedSessionIds: getCompletionNotificationSuppressedRpcSessionIds(),
-        ...(runtime ? { runtime } : {}),
-      },
-      { headers: { "Cache-Control": "no-store" } },
-    )) ?? NextResponse.json(
-      {
-        sessions,
-        sessionListVersion,
-        runningSessionIds: getRunningRpcSessionIds(),
-        awaitingInputSessionIds: getAwaitingInputRpcSessionIds(),
-        completionNotificationSuppressedSessionIds: getCompletionNotificationSuppressedRpcSessionIds(),
-        ...(runtime ? { runtime } : {}),
-      },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    const sessions = withSubagentDisplayStatus(persistedSessions);
+    const body = {
+      sessions,
+      sessionListVersion,
+      runningSessionIds: getRunningRpcSessionIds(),
+      awaitingInputSessionIds: getAwaitingInputRpcSessionIds(),
+      completionNotificationSuppressedSessionIds: [],
+    };
+    return perf?.attach(NextResponse.json(body, { headers: { "Cache-Control": "no-store" } }))
+      ?? NextResponse.json(body, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json(
       { error: String(error) },

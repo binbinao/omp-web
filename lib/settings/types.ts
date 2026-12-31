@@ -1,6 +1,4 @@
 import type {
-  HttpProxySettingsResponse,
-  InertSettingsCapabilities,
   ModelsCapabilities,
   PluginsBulkResponse,
   PluginsCapabilities,
@@ -18,12 +16,10 @@ import type {
   SubagentProfilesResponse,
   SubagentSettingsResponse,
   SubagentsCapabilities,
-  ToolSettingsResponse,
   TrustCapabilities,
 } from "../api-types";
 import type { ModelsData } from "../models-cache";
 import type { SubagentProfile } from "../subagents";
-import type { NoticeSettings } from "../transcript-notices";
 
 /** A refusal a settings adapter raises; routes map it to their existing HTTP status and JSON shape. */
 export class SettingsRefusal extends Error {
@@ -38,28 +34,9 @@ export class SettingsRefusal extends Error {
   }
 }
 
-export type QueueMode = "one-at-a-time" | "all";
-export interface QueueModesPayload {
-  steeringMode: QueueMode;
-  followUpMode: QueueMode;
-}
-
-export interface NoticesPayload {
-  notices: NoticeSettings;
-}
-
 export type ModelsConfigData = Record<string, unknown>;
 
 export type SubagentProfileInput = Omit<SubagentProfile, "scope" | "filePath">;
-
-/** The four pi-backed preferences: read/write under pi, inert defaults + refusal under omp. */
-export interface PreferenceSettings<TPayload> {
-  readonly capabilities: InertSettingsCapabilities;
-  /** Set when writing is unavailable so routes can refuse before HTTP validation, as they did before. */
-  readonly unsupportedWrite?: SettingsRefusal;
-  read(): Promise<TPayload>;
-  write(input: unknown): Promise<TPayload>;
-}
 
 export interface SkillsSettings {
   readonly capabilities: SkillsCapabilities;
@@ -135,10 +112,6 @@ export interface SettingsAdapters {
   plugins: PluginsSettings;
   subagents: SubagentsSettings;
   models: ModelsSettings;
-  queueModes: PreferenceSettings<QueueModesPayload>;
-  notices: PreferenceSettings<NoticesPayload>;
-  toolSettings: PreferenceSettings<ToolSettingsResponse>;
-  httpProxy: PreferenceSettings<HttpProxySettingsResponse>;
   trust: TrustSettings;
 }
 

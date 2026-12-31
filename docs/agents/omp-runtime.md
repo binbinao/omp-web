@@ -16,8 +16,8 @@ overrides and `settingsAgentDir()`), `lib/omp-rpc/omp-catalog.ts` (omp's own mod
 The removed pi runtime switch (`PI_WEB_AGENT_RUNTIME`), `resolveAgentRuntimeKind()`,
 `ompRuntimeEnabled()`, `AgentSessionWrapper`, `extension-ui-host`, `builtin-extensions`,
 `mcp-host`, pi subagent runtime modules, and pi settings adapters are gone. Legacy pi-only routes
-(`app/api/auth/*`, `app/api/models/default`, `app/api/models/enabled`, `app/api/models/refresh`,
-`app/api/provider-usage/query`, session rename/fork/auto-name, `set_tools`, `web-plugins`) answer
+(app/api/auth/* (removed, ADR 0012), app/api/models/default (removed, ADR 0012), app/api/models/enabled (removed, ADR 0012), app/api/models/refresh (removed, ADR 0012),
+app/api/provider-usage/query (removed, ADR 0012), session rename/fork/auto-name, `set_tools`, `web-plugins`) answer
 unconditionally with omp refusals or empty responses until T6 removes them along with their UI.
 
 ## Session interface (`lib/session-wrapper.ts`)
