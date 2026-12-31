@@ -17,9 +17,9 @@ services:
       - "127.0.0.1:${PI_WEB_PORT:-30141}:30141"
     volumes:
       - omp-agent-data:/home/node/.omp/agent
-      - pi-cwd-data:/home/node/pi-cwd
+      - omp-cwd-data:/home/node/omp-cwd
       - ${WORKSPACE_DIR:-./workspace}:${WORKSPACE_CONTAINER_DIR:-/workspace}
 
 volumes:
   omp-agent-data:
-  pi-cwd-data:
+  omp-cwd-data:

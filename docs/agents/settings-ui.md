@@ -96,14 +96,11 @@ the marker is UI-only and goes away when the panels merge.
   omp's skill discovery with a throwaway `HOME`: every discovery root
   (`.omp/agent/skills`, `.agents/skills`, Claude plugins, pi dirs) is
   HOME-relative.
-- **Project trust** (`app/api/project-trust/route.ts`): omp has no trust
+- **Project trust** (removed, ADR 0012): omp has no trust
   concept — its sessions decide on their own, and the web files allow-list
-  (`/api/files`) is the security boundary either way. The omp branch's GET
-  answers `requiresTrust: false, trusted: true, runtime: "omp"` with nothing
-  listed, which hides the restricted-mode banner and every trust notice; POST
-  refuses with `trust-not-required`. No panel change: the omp plugin/skill/
-  agent panels never call the trust dialog, and `McpConfig`'s notice keys on
-  the absent `project` field.
+  (`/api/files`) is the security boundary either way. The `/api/project-trust`
+  route and `ProjectTrustDialog` were removed; `lib/settings/trust.ts` remains
+  as an inert adapter returning `requiresTrust: false, trusted: true`.
 - **Sub-agents** (`components/OmpAgentsPanel.tsx`): the profile routes
   (`app/api/subagents/profiles/route.ts`, omp branches) read and write omp's
   task agents (`lib/subagents-omp.ts`): `<agentDir>/agents/*.md` (user) and

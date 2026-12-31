@@ -3,7 +3,7 @@ import { runtimeHome } from "./runtime-home";
 import path from "path";
 import { DEFAULT_CWD_PARENT, STARTER_DIR } from "./default-cwd-name";
 
-// The no-project page's "Starter project": an ordinary folder, ~/pi-cwd/starter,
+// The no-project page's "Starter project": an ordinary folder, ~/omp-cwd/starter,
 // with a few files to try pi on. Nothing else in Pi Web knows about it: the
 // guide is its AGENTS.md, which pi reads in this folder only, so `pi` run there
 // in a terminal guides the same way.
