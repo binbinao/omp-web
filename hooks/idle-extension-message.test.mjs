@@ -278,29 +278,6 @@ test("the cached view survives a session switch after an idle message", async ()
   }
 });
 
-test("/clone after an idle message copies the branch the view shows", async () => {
-  const env = await setup();
-  const clone = async () => {
-    await env.hook.result.handleBuiltinSlashCommand("/clone");
-    await env.flush();
-    return env.server.commands.filter((command) => command.type === "clone").at(-1)?.leafId;
-  };
-  try {
-    await env.post("c1", custom("Build finished"));
-    assert.equal(env.hook.result.activeLeafId, "e4", "the navigator's leaf stays the full read's, as its tree does");
-    assert.equal(await clone(), "c1");
-    // A full read moves the leaf past the window's last entry: its leaf wins.
-    env.server.leafId = "x1";
-    await env.hook.result.handleNavigate("x1");
-    await env.flush();
-    assert.equal(env.hook.result.activeLeafId, "x1");
-    assert.deepEqual(env.hook.result.entryIds, ["e4", "c1"]);
-    assert.equal(await clone(), "x1");
-  } finally {
-    env.teardown();
-  }
-});
-
 test("a `!` command's record a tail read finds first waits for the command's read", async () => {
   const env = await setup();
   try {

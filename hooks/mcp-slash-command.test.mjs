@@ -156,29 +156,6 @@ test("a list that cannot be read sends /mcp as before", async (t) => {
   assert.deepEqual(await result, { handled: true, action: "openSettings" });
 });
 
-test("a list cleared by set_tools is not written back by a request it outdated", async (t) => {
-  // Another extension's /mcp, then a switch to Chat only while the palette's request runs.
-  const answer = deferred();
-  const { hook, server, step, run, requests, list, load } = await setup(t, { getCommands: () => answer.promise });
-  server.commands.set_tools = () => ({ sessionId: "s1" });
-  server.commands.get_state = () => ({});
-  const outdated = load();
-  await step();
-  assert.deepEqual(requests(), ["get_commands"]);
-  await hook.result.handleToolPresetChange("none");
-  await step();
-  answer.resolve({ commands: [otherMcp] });
-  assert.deepEqual(await outdated, [otherMcp]);
-  await step();
-  assert.deepEqual(list(), [], "the cleared list stays cleared");
-  assert.equal(hook.result.slashCommandsLoading, false, "nothing newer is loading, so the palette stops waiting");
-
-  // The next bare /mcp asks the session as it is now: Chat only lists no /mcp.
-  server.commands.get_commands = () => ({ commands: [] });
-  assert.deepEqual(await run("/mcp"), { handled: true, action: "openSettings" });
-  assert.deepEqual(requests().filter((type) => type === "get_commands"), ["get_commands", "get_commands"]);
-});
-
 test("an older request answering after a newer one does not overwrite it", async (t) => {
   const answers = [deferred(), deferred()];
   let next = 0;

@@ -117,11 +117,11 @@ test("a delete completing while the user is still on it falls back to the empty 
   assert.equal(state.routerReplaced, `?cwd=${encodeURIComponent("/project-a")}`);
 });
 
-test("a side chat's stored draft goes only once its delete succeeded", async () => {
+test("a family member's stored draft goes only once its delete succeeded", async () => {
   const start = source.indexOf("  const handleDeleteFamilyMember = useCallback");
   const end = source.indexOf("\n  }, [", start);
   assert.notEqual(start, -1, "handleDeleteFamilyMember callback not found");
-  for (const refusal of [null, { error: "HTTP 500" }]) {
+  for (const refusal of [null, "HTTP 500"]) {
     const cleared = [];
     const context = vm.createContext({
       useCallback: (callback) => callback,
@@ -135,7 +135,7 @@ test("a side chat's stored draft goes only once its delete succeeded", async () 
     });
     const handleDeleteFamilyMember = vm.runInContext(stripTypeScriptTypes(`${source.slice(start, end)}\n  }, []);\nhandleDeleteFamilyMember`), context);
     const error = await handleDeleteFamilyMember("side-chat", { id: "main" });
-    assert.equal(error, refusal?.error ?? null);
+    assert.equal(error, refusal);
     assert.deepEqual(cleared, refusal ? [] : ["side-chat"]);
   }
 });

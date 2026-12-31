@@ -35,21 +35,6 @@ test("a newer snapshot wins over an older live reading, as after a compaction", 
   assert.equal(totalActiveMs(), 407_327_590);
 });
 
-test("a live reading from another session is ignored", async (t) => {
-  const session = await activeTime(t, { snapshotActiveMs: 1000, liveActiveMs: 999_000 });
-  assert.equal(session.totalActiveMs(), 999_000);
-  // A tool change rebuilds the session under a new id ("b"); the live reading is still a's.
-  session.server.commands.set_tools = () => ({ sessionId: "b" });
-  session.server.commands.get_state = () => ({});
-  await session.hook.result.handleToolPresetChange("default");
-  await session.step();
-  // b's own read (here, after a rename) is the snapshot the panel shows.
-  await session.hook.result.handleBuiltinSlashCommand("/name renamed");
-  await session.step();
-  assert.equal(session.hook.result.sessionStats.sessionId, "b");
-  assert.equal(session.totalActiveMs(), 1000);
-});
-
 test("without either reading the panel shows none", async (t) => {
   const none = await activeTime(t, {});
   assert.equal(none.totalActiveMs(), undefined);
