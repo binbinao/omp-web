@@ -1,7 +1,6 @@
 "use client";
 
 import type { MessageKey } from "@/lib/i18n/types";
-import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,7 +14,6 @@ import { NewSessionContextBar, type NewSessionContextControl } from "./NewSessio
 import { GetStarted } from "./GetStarted";
 import { OmpMissingNotice } from "./OmpMissingNotice";
 import { SecurityNotice } from "./SecurityNotice";
-import { useNoModelsAvailable } from "./ModelOnboarding";
 import { showsProjectPlaceholder } from "@/lib/model-onboarding";
 import type { ChatScrollPosition } from "@/lib/chat-scroll-position";
 import { TabBar, type Tab } from "./TabBar";
@@ -96,7 +94,7 @@ import { formatActiveDuration, formatCompactCount, formatCostShort } from "@/lib
 import type { FileViewerState } from "@/lib/file-viewer-state";
 import type { FileLinkTarget } from "@/lib/file-links";
 import { PRESET_READ_ONLY } from "@/lib/tool-presets";
-import { createSideChat, deleteFamilyMember } from "@/lib/side-chat-client";
+import { deleteFamilyMember } from "@/lib/side-chat-client";
 import { sideChatHit } from "@/lib/session-search-hit";
 import { getAgentStripMembers, getAgentsBadge, getSessionFamily, isHiddenRelation, sideChatTitle } from "@/lib/session-family";
 import { getLastSettingsSection, settingsSectionRequiresProject, type ModelsSettingsTarget, type SettingsSection } from "@/lib/settings-navigation";
@@ -120,11 +118,6 @@ const DebugPanel = dynamic(() => loadPagePart(() => import("./DebugPanel").then(
 const TerminalPanel = dynamic(() => loadPagePart(() => import("./TerminalPanel").then((mod) => mod.TerminalPanel)), { ssr: false });
 
 type SessionCopyField = "file" | "id" | "projectDir" | "gitBranch" | "gitWorktree";
-type AutoNameStatus =
-  | { kind: "idle" }
-  | { kind: "naming" }
-  | { kind: "success" }
-  | { kind: "error"; message: string };
 
 // app/globals.css: 36px, 44px on a phone or touch screen.
 const TOP_BAR_ICON_BUTTON_SIZE = "var(--top-bar-height)";
@@ -425,8 +418,6 @@ export function AppShell() {
     reclampRightPanelWidth();
   }, [reclampRightPanelWidth, reclampSidebarWidth, rightPanelOpen]);
   const chatInputRef = useRef<ChatInputHandle | null>(null);
-  // `/side <prompt>`: the text that seeds the side chat's composer, until its panel consumes it.
-  const [sideChatPrompts, setSideChatPrompts] = useState<Record<string, string>>({});
   const topBarRef = useRef<HTMLDivElement>(null);
   const agentStripRef = useRef<HTMLDivElement>(null);
   const mobileToolbarRef = useRef<HTMLDivElement>(null);
@@ -470,9 +461,6 @@ export function AppShell() {
     startPageVisibilityTracking();
   }, []);
 
-  const [runtime, setRuntime] = useState<AgentRuntimeKind>("omp");
-  const [autoNameStatus, setAutoNameStatus] = useState<AutoNameStatus>({ kind: "idle" });
-  const autoNameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeSessionIdRef = useRef<string | null>(selectedSession?.id ?? null);
   activeSessionIdRef.current = selectedSession?.id ?? null;
   const [copiedSessionField, setCopiedSessionField] = useState<SessionCopyField | null>(null);
@@ -490,7 +478,6 @@ export function AppShell() {
   useEffect(() => {
     return () => {
       if (sessionCopyTimerRef.current) clearTimeout(sessionCopyTimerRef.current);
-      if (autoNameTimerRef.current) clearTimeout(autoNameTimerRef.current);
     };
   }, []);
 
@@ -1356,42 +1343,6 @@ export function AppShell() {
     });
   }, [deliverSessionNotification, selectedSession, translate]);
 
-  const handleAutoName = useCallback(async () => {
-    const sessionId = selectedSession?.id;
-    if (!sessionId || runtime === "omp" || autoNameStatus.kind === "naming") return;
-    if (autoNameTimerRef.current) clearTimeout(autoNameTimerRef.current);
-    setActiveTopPanel(null);
-    setAutoNameStatus({ kind: "naming" });
-
-    try {
-      const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/auto-name`, {
-        method: "POST",
-      });
-      const body = (await response.json().catch(() => ({}))) as { title?: string; error?: string };
-      if (!response.ok || !body.title) {
-        throw new Error(body.error || `HTTP ${response.status}`);
-      }
-
-      const title = body.title.trim();
-      setRefreshKey((key) => key + 1);
-      if (activeSessionIdRef.current !== sessionId) return;
-      setSelectedSession((current) => current?.id === sessionId ? { ...current, name: title } : current);
-      toolbarFeedRef.current?.renameSession(sessionId, title);
-      setAutoNameStatus({ kind: "success" });
-      autoNameTimerRef.current = setTimeout(() => setAutoNameStatus({ kind: "idle" }), 1800);
-    } catch (error) {
-      if (activeSessionIdRef.current !== sessionId) return;
-      const message = errorMessage(error);
-      setAutoNameStatus({ kind: "error", message });
-      autoNameTimerRef.current = setTimeout(() => setAutoNameStatus({ kind: "idle" }), 5000);
-    }
-  }, [autoNameStatus.kind, runtime, selectedSession?.id]);
-
-  useEffect(() => {
-    if (autoNameTimerRef.current) clearTimeout(autoNameTimerRef.current);
-    setAutoNameStatus({ kind: "idle" });
-  }, [selectedSession?.id]);
-
   const handleExplorerRefresh = useCallback(() => {
     setExplorerRefreshKey((k) => k + 1);
   }, []);
@@ -1605,26 +1556,6 @@ export function AppShell() {
     if (!openSideChatTab(session, target.label)) handleSelectSession(parent);
   }, [handleSelectSession, openSideChatTab, sessionCatalog, translate]);
 
-  // `/side` landed (hooks/useAgentSession): open the forked chat's tab, seed
-  // its composer when the command carried a prompt, and refresh the list so
-  // the family's badge folds the new member in. A fork that landed after the
-  // main chat moved on leaves its tab with its own session.
-  const handleSideSession = useCallback((session: SessionInfo, prompt: string | null) => {
-    if (prompt) setSideChatPrompts((prev) => ({ ...prev, [session.id]: prompt }));
-    setSessionCatalog((prev) => [session, ...prev.filter((item) => item.id !== session.id)]);
-    openSideChatTab(session, translate("agentSwitcher.sideChat"));
-    setRefreshKey((key) => key + 1);
-  }, [openSideChatTab, translate]);
-
-  // The switcher's New side chat, on the main agent's row, whichever family member the main chat shows.
-  const handleNewSideChat = useCallback(async (rootSessionId: string) => {
-    const result = await createSideChat(rootSessionId, translate);
-    if ("error" in result) return result.error;
-    if (isMobile) setActiveTopPanel(null);
-    handleSideSession(result.session, null);
-    return null;
-  }, [handleSideSession, isMobile, translate]);
-
   // A side chat's first prompt names it: read the name when a run in an open tab starts or ends.
   const runningSideTabs = agentTabs.filter((tab) => tab.side && runningSessionIds.has(tab.sessionId)).map((tab) => tab.sessionId).join();
   useEffect(() => {
@@ -1722,7 +1653,7 @@ export function AppShell() {
   // fresh composer).
   const handleDeleteFamilyMember = useCallback(async (sessionId: string, root: SessionInfo): Promise<string | null> => {
     const result = await deleteFamilyMember(sessionId);
-    if (result) return result.error;
+    if (result) return result;
     clearDraft(sessionId);
     handleCloseFileTab(`agent:${sessionId}`);
     if (selectedSessionRef.current?.id === sessionId) {
@@ -1840,8 +1771,6 @@ export function AppShell() {
     requestedCwd: initialNavigation.requestedCwd,
     hasRecentProjects,
   });
-  // "Get started" before a project is picked: the model step's grey title while none is available.
-  const noModelsAvailable = useNoModelsAvailable(showPlaceholder && !activeCwd, modelsRefreshKey);
 
   // The Debug button shows with a chat only: without one, its panel would have nothing to close it.
   useEffect(() => {
@@ -1960,7 +1889,6 @@ export function AppShell() {
         hiddenFinishedSessionIds={hiddenFinishedSessionIds}
         onRunningSessionIdsChange={handleRunningSessionIdsChange}
         onSessionsChange={handleSessionsChange}
-        onRuntimeChange={setRuntime}
       />
       <div style={{ padding: "8px", flexShrink: 0, display: "flex", justifyContent: "space-between", gap: 4 }}>
         {([
@@ -2195,84 +2123,6 @@ export function AppShell() {
           </svg>
           {!mobile && <span className="top-bar-label">{translate("history.label")}</span>}
         </button>
-        {(() => {
-          if (runtime === "omp") return null;
-          // 上下文压缩后当前消息可能不再包含 user 消息，需同时参考会话文件的消息总数。
-          const hasMessages = Boolean(
-            selectedSession
-            && ((sessionStats?.userMessages ?? 0) > 0 || selectedSession.messageCount > 0),
-          );
-          const disabled = !selectedSession || selectedSession.transient || !hasMessages || autoNameStatus.kind === "naming";
-          const isSuccess = autoNameStatus.kind === "success";
-          const isError = autoNameStatus.kind === "error";
-          const label = autoNameStatus.kind === "naming"
-            ? translate("title.generating")
-            : isSuccess
-              ? translate("title.updated")
-              : isError
-                ? translate("title.failed")
-                : translate("title.generate");
-          const title = !selectedSession || selectedSession.transient
-            ? translate("title.unsaved")
-            : !hasMessages
-              ? translate("title.noMessages")
-              : isError
-                ? autoNameStatus.message
-                : translate("title.generateSession");
-
-          return (
-            <button
-              type="button"
-              onClick={() => {
-                void handleAutoName();
-                if (mobile && isNarrowMobile) setMobileToolbarMoreOpen(true);
-              }}
-              disabled={disabled}
-              title={title}
-              aria-label={label}
-              style={{
-                display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-                width: mobile ? TOP_BAR_ICON_BUTTON_SIZE : undefined,
-                height: "100%", padding: mobile ? 0 : "0 12px",
-                background: "none", border: "none",
-                borderTop: "2px solid transparent",
-                borderRight: "1px solid var(--border)",
-                color: isError ? "var(--danger)" : isSuccess ? "var(--accent)" : disabled ? "var(--text-dim)" : "var(--text-muted)",
-                cursor: disabled ? "not-allowed" : "pointer",
-                opacity: disabled && autoNameStatus.kind !== "naming" ? 0.45 : 1,
-                flexShrink: 0, fontSize: 11, whiteSpace: "nowrap",
-              }}
-              onMouseEnter={(event) => {
-                if (disabled) return;
-                event.currentTarget.style.color = isError ? "var(--danger)" : "var(--text)";
-                event.currentTarget.style.background = "var(--bg-hover)";
-              }}
-              onMouseLeave={(event) => {
-                event.currentTarget.style.color = isError ? "var(--danger)" : isSuccess ? "var(--accent)" : disabled ? "var(--text-dim)" : "var(--text-muted)";
-                event.currentTarget.style.background = "none";
-              }}
-              data-mobile-toolbar-action={mobile ? "name" : undefined}
-            >
-              {autoNameStatus.kind === "naming" ? (
-                <svg className="animate-spin" width={mobile ? 16 : 13} height={mobile ? 16 : 13} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" opacity="0.25" />
-                  <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                </svg>
-              ) : isSuccess ? (
-                <svg width={mobile ? 16 : 13} height={mobile ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              ) : (
-                <svg width={mobile ? 16 : 13} height={mobile ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="m15 4 5 5L7 22l-5-5Z" />
-                  <path d="m14 5 5 5" />
-                  <path d="M6 4V2M5 3H3M19 19v3M17.5 20.5h3" />
-                </svg>
-              )}
-              {!mobile && <span className="top-bar-label">{label}</span>}
-            </button>
-          );
-        })()}
         {!(mobile && isNarrowMobile) && renderAgentsButton(mobile)}
         {sessionHasBranches && (
           // Its panel is the BranchNavigator after the bar's buttons: inside the desktop
@@ -2919,7 +2769,6 @@ export function AppShell() {
                   }}
                   openSubagentTabIds={openSubagentTabIds}
                   onToggleSubagentTab={handleToggleSubagentTab}
-                  onNewSideChat={() => handleNewSideChat(activeSessionFamily.root.id)}
                   onDeleteSession={(sessionId) => handleDeleteFamilyMember(sessionId, activeSessionFamily.root)}
                 />
               )}
@@ -3196,7 +3045,6 @@ export function AppShell() {
               onAttentionNeeded={handleAttentionNeeded}
               onSessionCreated={handleSessionCreated}
               onSessionForked={handleSessionForked}
-              onSideSession={handleSideSession}
               mobileMinimapOpen={mobileMinimapOpen}
               onMobileMinimapClose={closeMobileMinimap}
               modelsRefreshKey={modelsRefreshKey}
@@ -3209,7 +3057,6 @@ export function AppShell() {
               onFilesUploaded={handleExplorerRefresh}
               onOpenSubagent={handleOpenSubagentTab}
               quoteSelectionEnabled={quoteSelectionEnabled}
-              runtime={runtime}
               soundEnabled={soundEnabled}
               onSoundToggle={onSoundToggle}
               playDoneSound={playDoneSound}
@@ -3278,7 +3125,7 @@ export function AppShell() {
                     onEmptyProject: handleEmptyProject,
                     onOpenFolder: handleOpenFolderProject,
                   }}
-                  model={noModelsAvailable ? "pending" : "hidden"}
+                  model="hidden"
                 />
               </div>
             )
@@ -3431,16 +3278,8 @@ export function AppShell() {
               sessionId={activeAgentTab.sessionId}
               onSessionEnded={handleSessionEnded}
               running={runningSessionIds.has(activeAgentTab.sessionId)}
-              initialPrompt={sideChatPrompts[activeAgentTab.sessionId]}
-              onInitialPromptConsumed={() => setSideChatPrompts((prev) => {
-                if (!(activeAgentTab.sessionId in prev)) return prev;
-                const next = { ...prev };
-                delete next[activeAgentTab.sessionId];
-                return next;
-              })}
               modelsRefreshKey={modelsRefreshKey}
               quoteSelectionEnabled={quoteSelectionEnabled}
-              runtime={runtime}
               onOpenFile={handleOpenLinkedFile}
               onOpenSubagent={handleOpenSubagentTab}
               onSessionForked={(newSessionId, session) => {

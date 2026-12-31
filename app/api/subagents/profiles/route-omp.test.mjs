@@ -139,7 +139,6 @@ test("the settings route reports the omp runtime and refuses writes", async () =
   assert.deepEqual(get.body, {
     enabled: true,
     maxConcurrent: 10,
-    runtime: "omp",
     capabilities: { settingsWrite: false, profilesWrite: true, projectScope: true },
   });
 

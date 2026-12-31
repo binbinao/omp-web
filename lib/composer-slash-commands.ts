@@ -1,9 +1,8 @@
 import type { MessageKey, Translate } from "@/lib/i18n/types";
 import type { SlashCommandInfo } from "@/hooks/useAgentSession";
-import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import { isBareMcpCommand, isBuiltinMcpCommand } from "@/lib/mcp-command";
 
-// The composer's slash commands: pi-web's built-ins and when they run, and the
+// The composer's slash commands: built-ins and when they run, and the
 // palette's filtering, grouping and ordering of every command it offers.
 
 export const TEXT_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -23,43 +22,33 @@ export type SlashCommandSource = SlashCommandPaletteItem["source"];
 export const BUILTIN_SLASH_COMMANDS: BuiltinSlashCommand[] = [
   { name: "compact", description: "chat.commandCompact", source: "builtin" },
   { name: "auto-compact", description: "chat.commandAutoCompact", source: "builtin" },
-  { name: "reload", description: "chat.commandReload", source: "builtin" },
   { name: "name", description: "chat.commandName", source: "builtin" },
   { name: "session", description: "chat.commandSession", source: "builtin", availableWhileStreaming: true },
   { name: "copy", description: "chat.commandCopy", source: "builtin", availableWhileStreaming: true },
-  { name: "clone", description: "chat.commandClone", source: "builtin" },
-  // A side chat forks the session while it runs (ADR 0007): the primary use
-  // case is a side question during a long parent run, so it must be offered
-  // mid-stream. The fork is file-level, never touching the running agent.
-  { name: "side", description: "chat.commandSide", source: "builtin", availableWhileStreaming: true },
 ];
 
-const OMP_UNSUPPORTED_BUILTIN_COMMANDS = new Set(["clone", "side", "reload"]);
-
-export function builtinSlashCommands(runtime: AgentRuntimeKind = "pi"): BuiltinSlashCommand[] {
-  return runtime === "omp"
-    ? BUILTIN_SLASH_COMMANDS.filter((command) => !OMP_UNSUPPORTED_BUILTIN_COMMANDS.has(command.name))
-    : BUILTIN_SLASH_COMMANDS;
+export function builtinSlashCommands(): BuiltinSlashCommand[] {
+  return BUILTIN_SLASH_COMMANDS;
 }
 
-export function getBuiltinSlashCommand(message: string, runtime: AgentRuntimeKind = "pi"): BuiltinSlashCommand | undefined {
+export function getBuiltinSlashCommand(message: string): BuiltinSlashCommand | undefined {
   const match = message.trim().match(/^\/([^\s]+)(?:\s|$)/);
   if (!match) return undefined;
-  return builtinSlashCommands(runtime).find((command) => command.name === match[1]);
+  return BUILTIN_SLASH_COMMANDS.find((command) => command.name === match[1]);
 }
 
-export function canRunBuiltinSlashCommandWhileStreaming(message: string, runtime: AgentRuntimeKind = "pi"): boolean {
-  return getBuiltinSlashCommand(message, runtime)?.availableWhileStreaming === true;
+export function canRunBuiltinSlashCommandWhileStreaming(message: string): boolean {
+  return getBuiltinSlashCommand(message)?.availableWhileStreaming === true;
 }
 
 /**
  * Whether a message sent while a run streams goes to the built-in handler
  * first: a built-in that may run then, or a bare `/mcp`, which opens
- * Settings › MCP when pi's built-in MCP extension owns it (useAgentSession)
+ * Settings › MCP when the built-in MCP extension owns it (useAgentSession)
  * and is otherwise sent as before.
  */
-export function offersBuiltinSlashCommandWhileStreaming(message: string, runtime: AgentRuntimeKind = "pi"): boolean {
-  return canRunBuiltinSlashCommandWhileStreaming(message, runtime) || isBareMcpCommand(message);
+export function offersBuiltinSlashCommandWhileStreaming(message: string): boolean {
+  return canRunBuiltinSlashCommandWhileStreaming(message) || isBareMcpCommand(message);
 }
 
 export function isExactSlashCommand(message: string, command: SlashCommandPaletteItem): boolean {

@@ -1,6 +1,7 @@
+import path from "node:path";
 import { loadModelsWithCache, type ModelsData } from "../models-cache";
 import { ompModelsData, probeOmpCatalog } from "../omp-rpc/omp-catalog";
-import { ompRuntimeSettings } from "../omp-rpc/omp-runtime";
+import { ompRuntimeSettings, settingsAgentDir } from "../omp-rpc/omp-runtime";
 import { SettingsRefusal, type ModelsSettings } from "./types";
 
 /**
@@ -12,13 +13,16 @@ async function loadOmpModels(cwd: string): Promise<ModelsData> {
 }
 
 export interface OmpModelsDeps {
+  agentDir?: string;
   loadModels?: (cwd: string) => Promise<ModelsData>;
 }
 
 export function createOmpModelsSettings(deps: OmpModelsDeps = {}): ModelsSettings {
   const loadModels = deps.loadModels ?? loadOmpModels;
+  const agentDir = deps.agentDir ?? settingsAgentDir();
+  const modelsPath = path.join(agentDir, "models.yml");
   const configWriteRefusal = new SettingsRefusal(
-    "Models are configured by omp itself; this editor writes pi's models.json only",
+    "Models are configured by omp itself in models.yml",
     409,
     "omp-runtime",
   );
@@ -30,7 +34,7 @@ export function createOmpModelsSettings(deps: OmpModelsDeps = {}): ModelsSetting
       return loadModelsWithCache(cacheKey, () => loadModels(input.cwd));
     },
     async readConfig() {
-      return { providers: {} };
+      return { providers: {}, modelsPath };
     },
     async writeConfig() {
       throw configWriteRefusal;

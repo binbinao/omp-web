@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Superseded by [ADR 0012](0012-omp-only-runtime.md) (built-in sub-agents and `disabledBuiltIns` have been removed; `omp` task agents use `task.disabledAgents`). Previously: Accepted.
 
 ## Context
 

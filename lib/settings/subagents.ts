@@ -50,7 +50,7 @@ export function createOmpSubagentsSettings(deps: OmpSubagentsDeps): SubagentsSet
     capabilities: { settingsWrite: false, profilesWrite: true, projectScope: true },
     settingsWriteRefusal,
     async readSettings() {
-      return { enabled: true, maxConcurrent: 10, runtime: "omp" };
+      return { enabled: true, maxConcurrent: 10 };
     },
     async writeSettings() {
       throw settingsWriteRefusal;

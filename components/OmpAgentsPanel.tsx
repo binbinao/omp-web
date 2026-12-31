@@ -230,7 +230,7 @@ export function OmpAgentsPanel({
     <ConfigPanelShell embedded={embedded} title={t("common.agents")} subtitle={shortenPath(cwd)} closeLabel={t("agents.close")} onClose={onClose}>
       <div className="agents-feature-setting">
         <div className="agents-feature-copy">
-          <strong>{t("agents.builtInTitle")}</strong>
+          <strong>{t("common.agents")}</strong>
           <span>{t("agents.ompNote")}</span>
         </div>
         <div className="agents-feature-actions">

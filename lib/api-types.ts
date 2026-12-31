@@ -1,7 +1,6 @@
 import type { McpExposure, ResourceDiagnostic } from "@earendil-works/pi-coding-agent";
 import type { McpImportNote } from "./mcp-import-core";
 import type { SubagentProfile } from "./subagents";
-import type { AgentRuntimeKind } from "./omp-rpc/omp-runtime";
 
 /** What a Settings resource can do under the selected runtime, independent of its name. */
 export interface InertSettingsCapabilities {
@@ -44,8 +43,6 @@ export interface SubagentSettingsResponse {
   maxConcurrent: number;
   /** Present on GET responses; the settings panel reads this instead of the runtime name. */
   capabilities?: SubagentsCapabilities;
-  /** Transitional marker for the specialized OmpAgentsPanel; remove with the panel merge. */
-  runtime?: AgentRuntimeKind;
 }
 
 export interface HttpProxySettingsResponse {
@@ -151,8 +148,6 @@ export interface SkillsResponse {
   diagnostics: ResourceDiagnostic[];
   projectResourcesLoaded: boolean;
   capabilities?: SkillsCapabilities;
-  /** Transitional marker for the specialized OmpSkillsPanel; remove with the panel merge. */
-  runtime?: AgentRuntimeKind;
 }
 
 export interface SkillContentResponse {
@@ -947,8 +942,6 @@ export interface PluginsResponse {
   diagnostics: PluginDiagnostic[];
   projectResourcesLoaded: boolean;
   capabilities?: PluginsCapabilities;
-  /** Transitional marker for the specialized OmpPluginsPanel; remove with the panel merge. */
-  runtime?: AgentRuntimeKind;
 }
 
 /** One package of a bulk enable/disable; `error` means it was left as it was. */

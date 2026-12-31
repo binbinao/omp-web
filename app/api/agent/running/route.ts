@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getSessionListVersion } from "@/lib/session-reader";
 import {
   getAwaitingInputRpcSessionIds,
-  getCompletionNotificationSuppressedRpcSessionIds,
   getRunningRpcSessionIds,
 } from "@/lib/rpc-manager";
 import { getSessionUiStateRevision } from "@/lib/session-ui-state";
@@ -16,7 +15,7 @@ export async function GET() {
       sessionListVersion: getSessionListVersion(),
       runningSessionIds: getRunningRpcSessionIds(),
       awaitingInputSessionIds: getAwaitingInputRpcSessionIds(),
-      completionNotificationSuppressedSessionIds: getCompletionNotificationSuppressedRpcSessionIds(),
+      completionNotificationSuppressedSessionIds: [],
       subagentsActiveSessionIds: [],
       sessionUiStateRevision: getSessionUiStateRevision(),
       serverNow: Date.now(),

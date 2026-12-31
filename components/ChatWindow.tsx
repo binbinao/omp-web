@@ -1,6 +1,5 @@
 "use client";
 import type { Translate } from "@/lib/i18n/types";
-import type { AgentRuntimeKind } from "@/lib/omp-rpc/omp-runtime";
 import { registerAbortHandler } from "@/hooks/useKeyboardShortcuts";
 import { getSideChatHistoryState, isHiddenRelation, SIDE_BOUNDARY_MESSAGE_TYPE } from "@/lib/session-family";
 import Image from "next/image";
@@ -46,7 +45,6 @@ import { MessageView } from "./MessageView";
 import { MarkdownBody } from "./MarkdownBody";
 import { ChatInput, type ChatInputHandle } from "./ChatInput";
 import { getUserMessageDraftImages, getUserMessageText } from "@/lib/composer-images";
-import { DirectoryPicker } from "./DirectoryPicker";
 import { GetStarted } from "./GetStarted";
 import { OmpMissingNotice } from "./OmpMissingNotice";
 import { useOmpVersion } from "@/hooks/useOmpVersion";
@@ -99,7 +97,6 @@ import {
   VISIBLE_PAGE_SIZE,
   type ScrollAnchor,
 } from "@/lib/chat-lazy-load";
-import { errorMessage } from "@/lib/errors";
 import { WebCardContext, type WebCardContextValue } from "@/components/web-card-context";
 import { useWebCards } from "@/hooks/useWebCards";
 import { useTerminalColumns } from "@/hooks/useTerminalColumns";
@@ -131,8 +128,6 @@ interface Props {
   /** The phone minimap is open from the top bar. */
   mobileMinimapOpen?: boolean;
   onMobileMinimapClose?: () => void;
-  /** `/side`: a side chat was forked from this session; open its tab. */
-  onSideSession?: (session: SessionInfo, prompt: string | null) => void;
   modelsRefreshKey?: number;
   chatInputRef?: React.RefObject<ChatInputHandle | null>;
   /**
@@ -146,7 +141,7 @@ interface Props {
    */
   onLongLivedUiFeed?: (feed: LongLivedUiFeed | null) => void;
   onSessionStatsPanelOpen?: () => void;
-  /** Opens Settings on a section: a bare `/mcp` that pi's built-in MCP extension owns opens Settings › MCP. */
+  /** Opens Settings on a section: a bare `/mcp` that the built-in MCP extension owns opens Settings › MCP. */
   onOpenSettings?: (section: SettingsSection, modelsTarget?: ModelsSettingsTarget) => void;
   onOpenFile?: (filePath: string, target?: FileLinkTarget) => void;
   /** Files dropped onto the chat were written into the working directory. */
@@ -163,7 +158,6 @@ interface Props {
   unlockAudio?: () => void;
   /** Keeps the completion sound's audio running until the returned release is called. */
   holdAudio?: () => () => void;
-  runtime?: AgentRuntimeKind;
 }
 const CHAT_MINIMAP_WIDTH = 36;
 const CHAT_COLUMN_PADDING = 16;
@@ -353,7 +347,7 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, ca
 let composerFocusedOnPageLoad = false;
 const noop = () => {};
 
-export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, newSessionCwd, newSessionDraftKey, projectKey, newSessionContextBar, initialNewSessionChoices, onNewSessionChoicesChange, onAgentEnd, onSessionEnded, onToolEnd, onAttentionNeeded, onSessionCreated, onSessionForked, panel = false, mobileMinimapOpen = false, onMobileMinimapClose, onSideSession, modelsRefreshKey, chatInputRef, onToolbarFeed, onLongLivedUiFeed, onSessionStatsPanelOpen, onOpenSettings, onOpenFile, onFilesUploaded, onOpenSubagent, quoteSelectionEnabled = false, initialPrompt, onInitialPromptConsumed, soundEnabled = true, onSoundToggle, playDoneSound = () => {}, unlockAudio, holdAudio, runtime = "pi" }: Props) {
+export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, newSessionCwd, newSessionDraftKey, projectKey, newSessionContextBar, initialNewSessionChoices, onNewSessionChoicesChange, onAgentEnd, onSessionEnded, onToolEnd, onAttentionNeeded, onSessionCreated, onSessionForked, panel = false, mobileMinimapOpen = false, onMobileMinimapClose, modelsRefreshKey, chatInputRef, onToolbarFeed, onLongLivedUiFeed, onSessionStatsPanelOpen, onOpenSettings, onOpenFile, onFilesUploaded, onOpenSubagent, quoteSelectionEnabled = false, initialPrompt, onInitialPromptConsumed, soundEnabled = true, onSoundToggle, playDoneSound = () => {}, unlockAudio, holdAudio }: Props) {
   const { t } = useI18n();
   const isMobile = useIsMobile();
   const completionNotificationsEnabled = !isHiddenRelation(session?.relation);
@@ -428,7 +422,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
   const {
     data: sessionData,
     loading, error, messages, activeToolResults, toolClocks, entryIds, messageKeys, liveUserEntryIds, historyCursor, hasEarlierMessages, earlierTurnCount, streamingStore,
-    agentRunning, bashRunning, pendingBash, modelNames, modelList, modelsListed, modelError, missingCwd, canForkMissingCwd, modelScopeWarnings, isModelScopeActive, configWrite, allModelList, modelThinkingLevels, modelThinkingLevelMaps, toolPreset, thinkingLevel,
+    agentRunning, bashRunning, pendingBash, modelNames, modelList, modelsListed, modelError, missingCwd, modelScopeWarnings, isModelScopeActive, configWrite, allModelList, modelThinkingLevels, modelThinkingLevelMaps, thinkingLevel,
     retryInfo, contextUsage, forkingEntryId,
     isCompacting, compactError, compactResult, displayModel: displayModelValue, modelSwitching, sessionStats,
     slashCommands, slashCommandsLoading, queuedMessages,
@@ -442,16 +436,16 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     isNew,
     editEntryId,
     sessionIdRef, agentRunningRef,
-    handleSend, handleAbort, startSideChat, handleFork, forkIntoCwd, handleEditContent, cancelEdit, handleModelChange,
+    handleSend, handleAbort, handleFork, handleEditContent, cancelEdit, handleModelChange,
     handleCompact, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     dismissCompactError,
     handleRecallQueue,
     handleBuiltinSlashCommand,
-    handleToolPresetChange, handleThinkingLevelChange, handleSetDefaultModel, handleSetDefaultThinkingLevel, loadSlashCommands, requestArgumentCompletions, loadAllModels,
+    handleThinkingLevelChange, handleSetDefaultModel, handleSetDefaultThinkingLevel, loadSlashCommands, requestArgumentCompletions, loadAllModels,
     loadContext, activeLeafId,
   } = useAgentSession({
-    session, sessionRunning, newSessionCwd, newSessionDraftKey, projectKey, initialNewSessionChoices, onNewSessionChoicesChange, onAgentEnd: wrappedOnAgentEnd, onSessionEnded, onToolEnd, onAttentionNeeded, onSessionCreated, onSessionForked, onSideSession,
-    modelsRefreshKey, chatInputRef, onSessionStatsPanelOpen, onOpenSettings, t, runtime,
+    session, sessionRunning, newSessionCwd, newSessionDraftKey, projectKey, initialNewSessionChoices, onNewSessionChoicesChange, onAgentEnd: wrappedOnAgentEnd, onSessionEnded, onToolEnd, onAttentionNeeded, onSessionCreated, onSessionForked,
+    modelsRefreshKey, chatInputRef, onSessionStatsPanelOpen, onOpenSettings, t,
     ...toolbarReports,
     onPromptSent: anchorSentPrompt,
     onStreamOutput: followStreamOutput,
@@ -518,36 +512,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     if (!agentRunning || !holdAudio) return;
     return holdAudio();
   }, [agentRunning, holdAudio]);
-  // The folder picker of the missing-folder banner's Fork, and its refusal.
-  const [forkPickerOpen, setForkPickerOpen] = useState(false);
-  const [forkPickerBusy, setForkPickerBusy] = useState(false);
-  const [forkPickerError, setForkPickerError] = useState<string | null>(null);
-  const openForkPicker = useCallback(() => {
-    setForkPickerError(null);
-    setForkPickerOpen(true);
-  }, []);
-  const handleForkPick = useCallback(async (cwd: string) => {
-    setForkPickerError(null);
-    setForkPickerBusy(true);
-    const error = await forkIntoCwd(cwd);
-    setForkPickerBusy(false);
-    if (error) setForkPickerError(error);
-    else setForkPickerOpen(false);
-  }, [forkIntoCwd]);
-
-  // The composer's Side chat button: its draft goes back on a refusal, as a failed send's does.
-  const askInSideChat = useCallback(async (message: string) => {
-    let refusal: string | null;
-    try {
-      refusal = await startSideChat(message);
-    } catch (error) {
-      refusal = errorMessage(error);
-    }
-    if (!refusal) return;
-    chatInputRef?.current?.restoreSubmission(message);
-    addNotice({ type: "error", message: refusal });
-  }, [addNotice, chatInputRef, startSideChat]);
-
   const initialPromptSentRef = useRef(false);
   useEffect(() => {
     if (loading || error || !initialPrompt || initialPromptSentRef.current) return;
@@ -1130,7 +1094,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
       ref={chatInputRef}
       onSend={handleSend}
       onAbort={handleAbort}
-      onSideChat={runtime !== "omp" && onSideSession && !isHiddenRelation(session?.relation) ? askInSideChat : undefined}
       onSteer={agentRunning ? handleSteer : undefined}
       onFollowUp={agentRunning ? handleFollowUp : undefined}
       onPromptWithStreamingBehavior={agentRunning ? handlePromptWithStreamingBehavior : undefined}
@@ -1141,7 +1104,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
       modelList={modelList}
       modelError={modelError}
       missingCwd={missingCwd}
-      onForkMissingCwd={canForkMissingCwd ? openForkPicker : undefined}
       modelScopeWarnings={modelScopeWarnings}
       allModelList={allModelList}
       onLoadAllModels={isModelScopeActive ? loadAllModels : undefined}
@@ -1155,8 +1117,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
       compactError={compactError}
       onDismissCompactError={dismissCompactError}
       compactResult={compactResult}
-      toolPreset={toolPreset}
-      onToolPresetChange={(runtime !== "omp" && session && !isHiddenRelation(session.relation)) || isNew ? handleToolPresetChange : undefined}
       thinkingLevel={thinkingLevel}
       isAutoThinkingSelection={isAutoThinkingSelection}
       onThinkingLevelChange={session || isNew ? handleThinkingLevelChange : undefined}
@@ -1170,7 +1130,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
       onRecallQueue={handleRecallQueue}
       slashCommands={slashCommands}
       slashCommandsLoading={slashCommandsLoading}
-      runtime={runtime}
       onLoadSlashCommands={loadSlashCommands}
       onGetArgumentCompletions={requestArgumentCompletions}
       extensionUiOpen={Boolean(extensionDialog || extensionCustomUi)}
@@ -1627,7 +1586,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
         <QuoteSelectionPopover
           rootRef={messageContentRef}
           chatInputRef={chatInputRef}
-          startSideChat={runtime !== "omp" && onSideSession && !isHiddenRelation(session?.relation) ? startSideChat : undefined}
         />
       )}
 
@@ -1745,17 +1703,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
           turnsBefore={visibleEarlierTurnCount}
           turnAnchors={turnAnchors}
           messageLabels={displayMessageLabels}
-        />
-      )}
-      {forkPickerOpen && (
-        <DirectoryPicker
-          busy={forkPickerBusy}
-          error={forkPickerError}
-          onCancel={() => {
-            setForkPickerOpen(false);
-            setForkPickerError(null);
-          }}
-          onSelect={(path) => void handleForkPick(path)}
         />
       )}
     </div>

@@ -11,7 +11,7 @@ const jiti = createJiti(import.meta.url, {
   interopDefault: true,
   moduleCache: false,
 });
-const { DELETE: deleteSession, GET: getSessionDetail, PATCH: renameSession } = await jiti.import("./[id]/route.ts");
+const { DELETE: deleteSession, GET: getSessionDetail } = await jiti.import("./[id]/route.ts");
 const { GET: getSessionList } = await jiti.import("./route.ts");
 const { GET: getRunningSessions } = await jiti.import("../agent/running/route.ts");
 const { GET: getSessionState } = await jiti.import("./[id]/state/route.ts");
@@ -28,7 +28,7 @@ const {
   updateSessionUiState,
 } = await jiti.import("../../../lib/session-ui-state.ts");
 
-test("list versions expose idle session creation, rename and deletion to other windows", async (t) => {
+test("list versions expose idle session creation and deletion to other windows", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "pi-web-list-sync-"));
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = dir;
@@ -61,13 +61,11 @@ test("list versions expose idle session creation, rename and deletion to other w
 
   const context = { params: Promise.resolve({ id: sessionId }) };
   const url = `http://localhost/api/sessions/${sessionId}`;
-  const versionBeforeRename = (await (await getRunningSessions()).json()).sessionListVersion;
-  const renamed = await renameSession(new Request(url, { method: "PATCH", body: JSON.stringify({ name: "Renamed elsewhere" }) }), context);
-  assert.equal(renamed.status, 400);
+  const versionBeforePoll = (await (await getRunningSessions()).json()).sessionListVersion;
   const poll = await (await getRunningSessions()).json();
   assert.deepEqual(poll.runningSessionIds, []);
   assert.deepEqual(poll.awaitingInputSessionIds, [], "the sidebar's awaiting-input badge reads the same poll");
-  assert.equal(poll.sessionListVersion, versionBeforeRename);
+  assert.equal(poll.sessionListVersion, versionBeforePoll);
   const updated = await list();
   assert.equal(updated.sessionListVersion, poll.sessionListVersion);
   assert.equal((await list()).sessionListVersion, poll.sessionListVersion, "reads must not create a refresh loop");

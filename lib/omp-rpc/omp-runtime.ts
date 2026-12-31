@@ -4,8 +4,6 @@
  */
 import { expandTilde, ompAgentDirOverride, resolveOmpAgentDir } from "./paths";
 
-export type AgentRuntimeKind = "pi" | "omp";
-
 /** The omp executable to spawn, when it is not the `omp` found on PATH (see lib/omp-rpc/transport.ts). */
 export const OMP_BINARY_ENV = "PI_WEB_OMP_BINARY";
 /** omp's state directory (`PI_CODING_AGENT_DIR`); omp's own default stands when unset. */

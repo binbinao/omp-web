@@ -5,9 +5,8 @@ import { settleOrphanedSubagentStatus } from "./subagents";
 import type { DebugMcpHost, DebugSessionLifecycle, DebugWrapperSnapshot } from "./debug-types";
 import { readSessionLifecycles, recordSessionStart } from "./rpc-session-lifecycle";
 import { ompRuntimeSettings } from "./omp-rpc/omp-runtime";
-import { ompThinkingLevel, unsupportedCommandError } from "./omp-rpc/command-map";
+import { ompThinkingLevel } from "./omp-rpc/command-map";
 import { OmpAgentSessionWrapper } from "./omp-rpc/omp-wrapper";
-import { refusal } from "./errors";
 import type { SessionWrapper } from "./session-wrapper";
 import {
   SESSION_IDLE_TIMEOUT_MS,
@@ -78,18 +77,6 @@ function registerRpcWrapper(wrapper: SessionWrapper): void {
   recordSessionStart(sessionId);
   registry.set(sessionId, wrapper);
   wrapper.start();
-}
-
-export function getSubagentRun(_sessionId: string): Promise<null> {
-  return Promise.resolve(null);
-}
-
-export function steerSubagent(_sessionId: string, _message: string): Promise<never> {
-  return Promise.reject(refusal("Subagent is not running", 409));
-}
-
-export function abortSubagent(_sessionId: string): Promise<boolean> {
-  return Promise.resolve(false);
 }
 
 function getLocks(): Map<string, Promise<{ session: SessionWrapper; realSessionId: string }>> {
@@ -170,43 +157,6 @@ export function getLiveRpcSession(sessionId: string): SessionWrapper | undefined
   return rpc?.isAlive() ? rpc : undefined;
 }
 
-/**
- * The omp child owns and writes the session file directly, so there is no stale
- * in-memory pi SessionManager to evict.
- */
-export function evictStaleRpcSession(_sessionId: string, _commandType: string): boolean {
-  return false;
-}
-
-/** No-op under the omp runtime: omp manages its own queue modes. */
-export async function applyQueueModesToLiveSessions(): Promise<void> {}
-
-export async function renameRpcSession(sessionId: string, _name: string, writeToDisk: () => boolean): Promise<boolean> {
-  for (;;) {
-    const wrapper = getRegistry().get(sessionId);
-    if (wrapper?.isAlive()) {
-      throw refusal("Session renaming is not available with the omp runtime", 400);
-    }
-    const pending = getLocks().get(sessionId) ?? closingRpcSessionWait(sessionId);
-    if (!pending) return writeToDisk();
-    await pending.catch(() => undefined);
-  }
-}
-
-export interface SetRpcSessionToolsResult {
-  session: SessionWrapper;
-  sessionId: string;
-  recreated: boolean;
-}
-
-export async function setRpcSessionTools(
-  _sessionId: string,
-  _sessionFile: string | undefined,
-  _requestedToolNames: unknown,
-): Promise<SetRpcSessionToolsResult> {
-  throw unsupportedCommandError("set_tools");
-}
-
 export function subagentDisplayStatus(sessionId: string, persisted: SubagentSessionStatus): SubagentSessionStatus {
   if (getRegistry().get(sessionId)?.isRunning()) return "running";
   return settleOrphanedSubagentStatus(persisted);
@@ -219,14 +169,6 @@ export function withSubagentDisplayStatus(sessions: SessionInfo[]): SessionInfo[
     const status = subagentDisplayStatus(session.id, relation.status);
     return status === relation.status ? session : { ...session, relation: { ...relation, status } };
   });
-}
-
-/**
- * Live omp sessions persist directly through the child process and have no
- * in-memory SessionManager to project into the session list.
- */
-export function getRpcSessionInfos(_options: { includeTransient?: boolean } = {}): SessionInfo[] {
-  return [];
 }
 
 export function hasBusyRpcSessionForCwd(cwd: string): boolean {
@@ -375,10 +317,6 @@ export function getRpcStartingSessionIds(): string[] {
     if (!alive) ids.push(key);
   }
   return ids;
-}
-
-export function getCompletionNotificationSuppressedRpcSessionIds(): string[] {
-  return [];
 }
 
 /**

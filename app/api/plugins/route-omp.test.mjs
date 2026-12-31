@@ -55,10 +55,9 @@ async function getList() {
   return { status: response.status, body: await response.json() };
 }
 
-test("GET lists omp's plugins with the omp runtime flag", async () => {
+test("GET lists omp's plugins", async () => {
   const { status, body } = await getList();
   assert.equal(status, 200);
-  assert.equal(body.runtime, "omp");
   assert.deepEqual(body.packages, []);
   assert.deepEqual(body.standaloneExtensions, []);
   assert.equal(body.projectResourcesLoaded, true);

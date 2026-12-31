@@ -5,8 +5,6 @@ import {
   openSessionManager,
   resolveSessionPath,
   resolveSessionIdByPath,
-  invalidateSessionListCache,
-  invalidateSessionManagerCache,
   buildSessionContext,
   catalogFirstMessage,
   readSessionTitleSlot,
@@ -34,18 +32,11 @@ export async function GET(
   try {
     perf?.span("resolve");
     const searchParams = new URL(req.url).searchParams;
-    const force = searchParams.get("force") === "1";
 
-    // A live wrapper only reflects the appends pi-web itself made. When another
-    // pi process (the TUI) writes the same session file, the in-memory index
-    // stays stale. Only probe on ?force=1 (session mount / page refresh): two
-    // processes writing one JSONL is unsupported, so post-turn reads must not
-    // scan disk. Eviction is idle-only; mid-run the wrapper owns the write path.
     // The omp wrapper holds no in-memory SessionManager: its child process
     // writes the session file, so liveSessionManager() answers undefined and
     // the file is the only read source, live session or not.
     const liveWrapper = getLiveRpcSession(id);
-    const wrapperRebuilt = false;
     const liveManager = liveWrapper?.liveSessionManager?.();
     const resolvedPath = liveManager ? null : await resolveSessionPath(id);
     if (!liveManager && !resolvedPath) {
@@ -160,7 +151,6 @@ export async function GET(
         totalActiveMs,
         ...(labels ? { labels } : {}),
         ...(toolNames !== undefined ? { toolNames } : {}),
-        ...(wrapperRebuilt ? { wrapperRebuilt: true } : {}),
       },
     )) ?? NextResponse.json(
       {
@@ -176,27 +166,7 @@ export async function GET(
         totalActiveMs,
         ...(labels ? { labels } : {}),
         ...(toolNames !== undefined ? { toolNames } : {}),
-        ...(wrapperRebuilt ? { wrapperRebuilt: true } : {}),
       },
-    );
-  } catch (error) {
-    return NextResponse.json({ error: String(error) }, { status: 500 });
-  }
-}
-
-// PATCH /api/sessions/[id]  body: { name: string }
-export async function PATCH(
-  req: Request,
-  _context: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { name } = await req.json() as { name?: string };
-    if (typeof name !== "string") {
-      return NextResponse.json({ error: "name is required" }, { status: 400 });
-    }
-    return NextResponse.json(
-      { error: "Session renaming is not available with the omp runtime" },
-      { status: 400 },
     );
   } catch (error) {
     return NextResponse.json({ error: String(error) }, { status: 500 });

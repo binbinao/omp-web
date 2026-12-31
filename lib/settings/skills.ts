@@ -120,7 +120,7 @@ export function createOmpSkillsSettings(deps: OmpSkillsDeps = {}): SkillsSetting
     async list(input) {
       const cwd = await assertCwd(input.cwd);
       const { skills, diagnostics } = await readSkills(cwd);
-      return { skills, diagnostics, projectResourcesLoaded: true, runtime: "omp" };
+      return { skills, diagnostics, projectResourcesLoaded: true };
     },
     async content(input) {
       const cwd = await assertCwd(input.cwd);

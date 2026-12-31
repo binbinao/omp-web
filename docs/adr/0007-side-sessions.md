@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Implemented, except the two follow-ups at the end. Decision 3's tool
+Superseded by [ADR 0012](0012-omp-only-runtime.md) (side chat creation UI, `/side`, and the fork route have been removed; pure history read helpers remain in `lib/side-session.ts`). Previously: Accepted. Implemented, except the two follow-ups at the end. Decision 3's tool
 policy, and 4 and 5 with it, were revised in place after implementation: the
 narrowed allow-list made providers that fold tool changes into the head drop
 the parent's cache from token one (see the notes in those decisions).

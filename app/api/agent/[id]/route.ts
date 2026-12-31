@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { resolveSessionPath } from "@/lib/session-reader";
-import { startRpcSession, getRpcSession, evictStaleRpcSession } from "@/lib/rpc-manager";
+import { startRpcSession, getRpcSession } from "@/lib/rpc-manager";
 import { cwdMissingBody, missingCwdFromBody } from "@/lib/missing-cwd";
 import { EXTENSION_REPORTED_CODE } from "@/lib/agent-client";
 import { errorMessage, httpErrorStatus, refusal } from "@/lib/errors";
@@ -28,8 +28,6 @@ export async function POST(
       throw refusal("toolNames must be an array of strings", 400);
     }
     const toolNames = requestedToolNames as string[] | undefined;
-
-    evictStaleRpcSession(id, body.type);
 
     if (body.type === "set_tools") {
       throw unsupportedCommandError("set_tools");

@@ -18,11 +18,8 @@ import {
 } from "@/hooks/useChatAppearance";
 import { useEnterSendMode, setEnterSendMode } from "@/hooks/useEnterSendMode";
 import { useFilesPlacement, setFilesPlacement } from "@/hooks/useFilesPlacement";
-import { sendAgentCommand } from "@/lib/agent-client";
 import { clearStoredDrafts } from "@/lib/draft-store";
-import type { InertSettingsCapabilities, ProjectTrustStatus, ToolSettingsResponse } from "@/lib/api-types";
-import { SETTINGS_BUILTIN_TOOLS } from "@/lib/tool-presets";
-import { NOTICE_SETTING_KEYS, type NoticeSettingKey, type NoticeSettings } from "@/lib/transcript-notices";
+import type { ProjectTrustStatus } from "@/lib/api-types";
 import {
   setLastSettingsSection,
   settingsSectionRequiresProject,
@@ -43,9 +40,7 @@ import { PluginsConfig } from "./PluginsConfig";
 import { McpConfig } from "./McpConfig";
 import { ConfigButton, ConfigDetailNavigationContext, ConfigSwitch, type ConfigDetailNavigation } from "./SettingsUi";
 import { FontSettings } from "./FontSettings";
-import { HttpProxyForm } from "./HttpProxyForm";
 import { SettingsSectionIcon } from "./SettingsSectionIcon";
-import { readJsonOrThrow } from "@/lib/fetch-json";
 import { errorMessage } from "@/lib/errors";
 
 interface Props {
@@ -68,45 +63,21 @@ interface Props {
   onProjectTrustChanged?: (cwd: string, status: ProjectTrustStatus) => void;
 }
 
-type QueueMode = "one-at-a-time" | "all";
-type QueueModes = { steeringMode: QueueMode; followUpMode: QueueMode; capabilities?: InertSettingsCapabilities };
-const QUEUE_MODE_SETTINGS = [
-  ["steeringMode", "settings.steeringMode"],
-  ["followUpMode", "settings.followUpMode"],
-] as const;
-const QUEUE_MODES = [
-  ["one-at-a-time", "settings.queueModeOneAtATime"],
-  ["all", "settings.queueModeAll"],
-] as const;
 const NOTIFICATION_KIND_SWITCHES = [
   ["turnComplete", "settings.notifyTurnComplete"],
   ["needsInput", "settings.notifyNeedsInput"],
 ] as const;
 
-function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, onQuoteSelectionChange }: Pick<Props, "sessionId" | "onSessionReloaded" | "quoteSelectionEnabled" | "onQuoteSelectionChange">) {
+function GeneralSettings({ quoteSelectionEnabled, onQuoteSelectionChange }: Pick<Props, "quoteSelectionEnabled" | "onQuoteSelectionChange">) {
   const { locale, setLocale, supportedLocales, t } = useI18n();
   const { preference, setThemePreference } = useTheme();
   const { width: chatContentWidth, setWidth: setChatContentWidth, fontSize, setFontSize } = useChatAppearance();
   const enterSendMode = useEnterSendMode();
   const filesPlacement = useFilesPlacement();
-  const [shellSettings, setShellSettings] = useState<ToolSettingsResponse | null>(null);
-  const [shellSaving, setShellSaving] = useState(false);
-  const [shellError, setShellError] = useState<string | null>(null);
-  const [builtinToolsSaving, setBuiltinToolsSaving] = useState(false);
-  const [builtinToolsError, setBuiltinToolsError] = useState<string | null>(null);
   const [thinkingExpanded, setThinkingExpanded] = useState(false);
-  const [notices, setNotices] = useState<NoticeSettings | null>(null);
-  const [noticeSaving, setNoticeSaving] = useState<NoticeSettingKey | null>(null);
-  const [noticesError, setNoticesError] = useState<string | null>(null);
-  const [queueModes, setQueueModes] = useState<QueueModes | null>(null);
-  const [queueModesSaving, setQueueModesSaving] = useState(false);
-  const [queueModesError, setQueueModesError] = useState<string | null>(null);
   const notificationPreferences = useNotificationPreferences();
   const [pushRegistering, setPushRegistering] = useState(false);
   const [pushStatus, setPushStatus] = useState<{ kind: "ok" | "error"; message: string } | null>(null);
-  const [toolsWritable, setToolsWritable] = useState(true);
-  const [noticesWritable, setNoticesWritable] = useState(true);
-  const [queueModesWritable, setQueueModesWritable] = useState(true);
   const [webAuthEnabled, setWebAuthEnabled] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
@@ -132,129 +103,6 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
       setLogoutError(t("auth.logoutFailed"));
     } finally {
       setLoggingOut(false);
-    }
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetch("/api/tools/settings")
-      .then(async (response) => {
-        const data = await readJsonOrThrow<ToolSettingsResponse>(response);
-        if (!cancelled) setShellSettings(data);
-        if (!cancelled) setToolsWritable(data.capabilities?.write !== false);
-      })
-      .catch((cause) => {
-        if (!cancelled) setShellError(errorMessage(cause));
-      });
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetch("/api/notices")
-      .then(async (response) => {
-        const data = await readJsonOrThrow<{ notices: NoticeSettings; capabilities?: InertSettingsCapabilities }>(response);
-        if (!cancelled) setNotices(data.notices);
-        if (!cancelled) setNoticesWritable(data.capabilities?.write !== false);
-      })
-      .catch((cause) => {
-        if (!cancelled) setNoticesError(errorMessage(cause));
-      });
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetch("/api/queue-modes")
-      .then(async (response) => {
-        const data = await readJsonOrThrow<QueueModes>(response);
-        if (!cancelled) setQueueModes(data);
-        if (!cancelled) setQueueModesWritable(data.capabilities?.write !== false);
-      })
-      .catch((cause) => {
-        if (!cancelled) setQueueModesError(errorMessage(cause));
-      });
-    return () => { cancelled = true; };
-  }, []);
-
-  // pi's steeringMode (#1771) and followUpMode; the server applies them to the open sessions too.
-  const chooseQueueMode = async (key: keyof QueueModes, mode: QueueMode) => {
-    setQueueModesSaving(true);
-    setQueueModesError(null);
-    try {
-      const response = await fetch("/api/queue-modes", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [key]: mode }),
-      });
-      setQueueModes(await readJsonOrThrow<QueueModes>(response));
-    } catch (cause) {
-      setQueueModesError(errorMessage(cause));
-    } finally {
-      setQueueModesSaving(false);
-    }
-  };
-
-  // pi's notices.* (#1265); the open chat is read again to show or drop them.
-  const toggleNotice = async (key: NoticeSettingKey, shown: boolean) => {
-    setNoticeSaving(key);
-    setNoticesError(null);
-    try {
-      const response = await fetch("/api/notices", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key, shown }),
-      });
-      const data = await readJsonOrThrow<{ notices: NoticeSettings }>(response);
-      setNotices(data.notices);
-      if (sessionId) onSessionReloaded();
-    } catch (cause) {
-      setNoticesError(errorMessage(cause));
-    } finally {
-      setNoticeSaving(null);
-    }
-  };
-
-  const togglePowerShell = async (enabled: boolean) => {
-    setShellSaving(true);
-    setShellError(null);
-    try {
-      const response = await fetch("/api/tools/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled }),
-      });
-      const data = await readJsonOrThrow<ToolSettingsResponse>(response);
-      setShellSettings(data);
-      if (sessionId) {
-        await sendAgentCommand(sessionId, { type: "reload" });
-        onSessionReloaded();
-      }
-    } catch (cause) {
-      setShellError(errorMessage(cause));
-    } finally {
-      setShellSaving(false);
-    }
-  };
-
-  // The global defaultTools the configured preset follows: new sessions only.
-  const toggleBuiltinTool = async (name: string, enabled: boolean) => {
-    if (!shellSettings) return;
-    setBuiltinToolsSaving(true);
-    setBuiltinToolsError(null);
-    try {
-      const builtinTools = enabled ? [...shellSettings.builtinTools, name] : shellSettings.builtinTools.filter((tool) => tool !== name);
-      const response = await fetch("/api/tools/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ builtinTools }),
-      });
-      const data = await readJsonOrThrow<ToolSettingsResponse>(response);
-      setShellSettings(data);
-    } catch (cause) {
-      setBuiltinToolsError(errorMessage(cause));
-    } finally {
-      setBuiltinToolsSaving(false);
     }
   };
 
@@ -437,51 +285,8 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
               </label>
             </div>
           </div>
-          {queueModesWritable && QUEUE_MODE_SETTINGS.map(([key, heading]) => (
-            <div key={key} className="settings-chat-option settings-chat-switch-option" role="radiogroup" aria-label={t(heading)}>
-              <span>{t(heading)}</span>
-              <div className="settings-send-mode-options">
-                {QUEUE_MODES.map(([mode, label]) => (
-                  <label key={mode} className="settings-send-mode-option">
-                    <input
-                      type="radio"
-                      name={key}
-                      value={mode}
-                      checked={queueModes?.[key] === mode}
-                      disabled={queueModes === null || queueModesSaving}
-                      onChange={() => void chooseQueueMode(key, mode)}
-                      className="sr-only"
-                    />
-                    <span className="settings-send-mode-label">{t(label)}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          ))}
         </div>
-        {queueModesError && <p role="alert" className="settings-general-error">{queueModesError}</p>}
       </section>
-
-      {noticesWritable && <section className="settings-general-section">
-        <h3 className="settings-general-heading">{t("settings.notices")}</h3>
-        <div className="settings-chat-options">
-          {NOTICE_SETTING_KEYS.map((key) => (
-            <div key={key} className="settings-chat-option settings-chat-switch-option">
-              <span>{t(`settings.notice.${key}`)}</span>
-              <ConfigSwitch
-                checked={notices?.[key] === true}
-                loading={(notices === null && !noticesError) || noticeSaving === key}
-                disabled={noticeSaving !== null}
-                label={t(`settings.notice.${key}`)}
-                describedBy="settings-notices-description"
-                onChange={(shown) => void toggleNotice(key, shown)}
-              />
-            </div>
-          ))}
-        </div>
-        <p id="settings-notices-description" className="settings-general-description">{t("settings.noticesDescription")}</p>
-        {noticesError && <p role="alert" className="settings-general-error">{noticesError}</p>}
-      </section>}
 
       <section className="settings-general-section">
         <h3 className="settings-general-heading">{t("settings.sidebar")}</h3>
@@ -521,47 +326,6 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
         </div>
         <p id="settings-files-placement-description" className="settings-general-description">{t("settings.filesPlacementDescription")}</p>
       </section>
-
-      {shellSettings && toolsWritable && (
-        <section className="settings-general-section">
-          <h3 className="settings-general-heading">{t("settings.builtinTools")}</h3>
-          <p id="settings-builtin-tools-description" className="settings-general-description">{t("settings.builtinToolsDescription")}</p>
-          <div className="settings-send-mode-options settings-builtin-tools" role="group" aria-label={t("settings.builtinTools")} aria-describedby="settings-builtin-tools-description">
-            {SETTINGS_BUILTIN_TOOLS.map((name) => (
-              <label key={name} className="settings-send-mode-option">
-                <input
-                  type="checkbox"
-                  checked={shellSettings.builtinTools.includes(name)}
-                  disabled={builtinToolsSaving}
-                  onChange={(event) => void toggleBuiltinTool(name, event.target.checked)}
-                  className="sr-only"
-                />
-                <span className="settings-send-mode-label">{name === "bash" && shellSettings.powerShellEnabled ? "powershell" : name}</span>
-              </label>
-            ))}
-          </div>
-          {builtinToolsError && <p role="alert" className="settings-general-error">{builtinToolsError}</p>}
-        </section>
-      )}
-
-      {shellSettings?.isWindows && toolsWritable && (
-        <section className="settings-general-section">
-          <h3 className="settings-general-heading">{t("settings.shellTool")}</h3>
-          <p className="settings-general-description">{t("settings.shellToolDescription")}</p>
-          <div className="settings-shell-option">
-            <span>{t("settings.usePowerShell")}</span>
-            <ConfigSwitch
-              checked={shellSettings.powerShellEnabled}
-              loading={shellSaving}
-              label={t("settings.usePowerShell")}
-              onChange={(enabled) => void togglePowerShell(enabled)}
-            />
-          </div>
-          {shellError && <p role="alert" className="settings-general-error">{shellError}</p>}
-        </section>
-      )}
-
-      <HttpProxyForm label={t("settings.httpProxy")} />
 
       <section className="settings-general-section">
         <h3 className="settings-general-heading">{t("settings.notifications")}</h3>
@@ -957,7 +721,7 @@ export function SettingsPanel({
             </nav>
           )}
           <ConfigDetailNavigationContext.Provider value={detailNavigation}>
-          {sectionHost("general", <GeneralSettings sessionId={sessionId} onSessionReloaded={onSessionReloaded} quoteSelectionEnabled={quoteSelectionEnabled} onQuoteSelectionChange={onQuoteSelectionChange} />)}
+          {sectionHost("general", <GeneralSettings quoteSelectionEnabled={quoteSelectionEnabled} onQuoteSelectionChange={onQuoteSelectionChange} />)}
           {sectionHost("models", <ModelsConfig embedded cwd={cwd} onClose={onClose} onDirtyChange={reportModelsDirty} initialTarget={initialSection === "models" ? modelsTarget : null} />)}
           {/* Visited sections stay mounted, so the ones whose answer depends on trust take the page's
               status and load again in place when trusting from Settings › MCP changes it. */}
