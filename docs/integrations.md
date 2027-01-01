@@ -1,6 +1,6 @@
 # Integration Hooks
 
-Three hooks for code that runs alongside Pi Web: a browser event for apps that embed it (an Electron wrapper, for example), a server-side registry for pi extensions, and web cards for an extension's tools and commands. None is needed to use Pi Web.
+Three hooks for code that runs alongside Omp Web: a browser event for apps that embed it (an Electron wrapper, for example), a server-side registry for omp extensions, and web cards for an extension's tools and commands. None is needed to use Omp Web.
 
 ## Downstream Session Context Menu
 
@@ -22,17 +22,17 @@ window.addEventListener("pi-web:session-row-contextmenu", (event) => {
 
 The detail object contains `id`, `path`, `cwd`, optional `name`, pointer
 coordinates, and a `refresh()` callback for actions that change the session
-list. If no listener cancels the extension event, Pi Web opens its built-in
-session menu (pin, rename, fork, mark read or unread, archive, insert into
+list. If no listener cancels the extension event, Omp Web opens its built-in
+session menu (pin, mark read or unread, archive, insert into
 chat, copy session ID, open in new tab, delete) at the pointer instead of the browser's native context menu.
 The row's `⋯` button always opens the built-in menu and does not dispatch the
 event. Sessions not yet saved to disk get no built-in menu, so the native one
-still appears for them. This hook is browser-side and independent of Pi agent
+still appears for them. This hook is browser-side and independent of omp
 extensions.
 
 ## Extension Session Liveness
 
-Server-side Pi extensions with detached work can prevent automatic idle
+Server-side omp extensions with detached work can prevent automatic idle
 session eviction through the versioned global registry:
 
 ```js
@@ -56,11 +56,11 @@ still take precedence.
 
 ## Web Cards for Extension Tools and Commands
 
-A pi extension can draw one of its tools in Pi Web's own controls instead of
+An omp extension can draw one of its tools in Omp Web's own controls instead of
 the terminal panel its `ctx.ui.custom` component shows there ([ADR
-0008](adr/0008-web-plugins.md)). The extension stays an ordinary pi extension:
-the pi CLI loads the same file and ignores both messages below. Pi Web binds
-extensions with `ctx.mode` `"tui"`, so the guard pi's docs recommend before
+0008](adr/0008-web-plugins.md)). The extension stays an ordinary omp extension:
+the omp CLI loads the same file and ignores both messages below. Omp Web binds
+extensions with `ctx.mode` `"tui"`, so the guard omp's docs recommend before
 `custom()` (`if (ctx.mode !== "tui") …`) lets it through.
 
 ```js

@@ -1,11 +1,11 @@
-# Using pi Plugins in Pi Web
+# Using omp Plugins in Omp Web
 
 [简体中文](./extensions.zh-CN.md)
 
-pi plugins (pi calls them "extensions" or "packages") work in Pi Web as they are.
+omp plugins (omp calls them "plugins" or "extensions") work in Omp Web as they are.
 
-- There is no "Pi Web version". Install the original.
-- Pi Web and the pi command line share one set of plugins. Install in one, and the other has it too.
+- There is no "Omp Web version". Install the original.
+- Omp Web and the `omp` command line share one set of plugins, managed through omp's own CLI. Install in one, and the other has it too.
 - A few features work only in a terminal. See [Differences from the terminal](#differences-from-the-terminal).
 
 ## Install
@@ -15,16 +15,15 @@ pi plugins (pi calls them "extensions" or "packages") work in Pi Web as they are
    - npm package: `npm:@agegr/pi-ask-user`
    - Git repository: `git:https://github.com/user/repo`
    - Local folder: `/absolute/path/to/plugin`
-3. Pick **global** (every project) or **project** (this project only).
-4. Start a new session. In an open session, click **Reload session** or send `/reload`.
+3. Start a new session. In an open session, click **Reload session** or send `/reload`.
 
-You can also install from a terminal: `pi install npm:@agegr/pi-ask-user`.
+You can also install from a terminal: `omp plugin install npm:@agegr/pi-ask-user`.
 
-Updating, disabling and removing plugins is also under **Settings › Plugins**.
+Updating, disabling and removing plugins is also under **Settings › Plugins**. Plugins are global under the omp runtime: every project sees them, and there is no per-project scope or project trust.
 
 ## Plugins with web cards
 
-These plugins draw [web cards](./integrations.md#web-cards-for-extension-tools-and-commands) in Pi Web and keep their TUI in the pi command line.
+These plugins draw [web cards](./integrations.md#web-cards-for-extension-tools-and-commands) in Omp Web and keep their TUI in the `omp` command line.
 
 | Plugin | What it draws |
 | --- | --- |
@@ -53,14 +52,14 @@ These plugins draw [web cards](./integrations.md#web-cards-for-extension-tools-a
 
 ## Differences from the terminal
 
-| Feature | In Pi Web | What to do |
+| Feature | In Omp Web | What to do |
 | --- | --- | --- |
 | A plugin's keyboard shortcuts | Do not work | Use the plugin's `/` command |
-| Startup flags (`pi --xxx`) | Cannot be passed | Use the plugin's command or environment variable |
-| Taking over the terminal, full-screen programs | Does not work; shows an error | Use Pi Web's own terminal |
+| Startup flags (`omp --xxx`) | Cannot be passed | Use the plugin's command or environment variable |
+| Taking over the terminal, full-screen programs | Does not work; shows an error | Use Omp Web's own terminal |
 | Display width | Headers and widgets: 92 characters. Footers: the width the page has. Panels: as wide as they fit, at most 92 or the width asked for | Narrow screens cut headers and widgets off |
-| pi themes | Not applied | Change the theme in Pi Web's settings |
-| A plugin's own look for tools and messages | Pi Web's cards are used | The content is the same |
+| omp themes | Not applied | Change the theme in Omp Web's settings |
+| A plugin's own look for tools and messages | Omp Web's cards are used | The content is the same |
 | A plugin fills the input box | It replaces what you typed | Send what you are writing first |
 
 ## Common questions
@@ -68,13 +67,11 @@ These plugins draw [web cards](./integrations.md#web-cards-for-extension-tools-a
 **I installed a plugin and nothing happened**
 
 1. Start a new session, or click **Reload session**.
-2. A **Chat only** session loads no plugins. Pick another tool preset.
-3. A plugin installed in a project needs **Trust project** first. Trust only projects you know: a plugin can run code on your computer.
-4. If the plugin failed to load, the session starts with an error notice. **Settings › Plugins** shows its status too.
+2. If the plugin failed to load, the session starts with an error notice. **Settings › Plugins** shows its status too.
 
 **I turned a feature on in one session and it is on in the others**
 
-That is a problem in the plugin. All of Pi Web's sessions run in one process, and some plugins keep their switch as a global value. Report it to the plugin's author, with the [For plugin authors](#for-plugin-authors) section.
+That is a problem in the plugin. All of Omp Web's sessions run in one process, and some plugins keep their switch as a global value. Report it to the plugin's author, with the [For plugin authors](#for-plugin-authors) section.
 
 **After a while the plugin's status is gone**
 
@@ -96,16 +93,16 @@ Both show the same thing. Answer a dialog in either.
 
 ## When something goes wrong
 
-Try the same thing in pi's terminal first.
+Try the same thing in omp's terminal first.
 
 - It fails in both: report it to the plugin's author.
-- It fails only in Pi Web: [open an issue](https://github.com/agegr/pi-web/issues) with the plugin's name and what it does in each.
+- It fails only in Omp Web: [open an issue](https://github.com/binbinao/omp-web/issues) with the plugin's name and what it does in each.
 
 ## For plugin authors
 
-Pi Web runs pi's SDK and adds no options to the extension API. Follow these and your extension works in both the pi CLI and Pi Web.
+Omp Web drives omp through its RPC mode and adds no options to the extension API. Follow these and your extension works in both the `omp` CLI and Omp Web.
 
-1. Check `ctx.hasUI` and `ctx.mode`, not `process.stdout.isTTY`. In Pi Web `ctx.hasUI` is `true` and `ctx.mode` is `"tui"`.
+1. Check `ctx.hasUI` and `ctx.mode`, not `process.stdout.isTTY`. In Omp Web `ctx.hasUI` is `true` and `ctx.mode` is `"tui"`.
 2. Keep state per session. Not in `process.env` or module-level variables: all sessions share one process.
 3. Use `ctx.cwd`, not `process.cwd()`.
 4. Render to the `width` passed to `render()`.
@@ -114,7 +111,7 @@ Pi Web runs pi's SDK and adds no options to the extension API. Follow these and 
 7. Do not call `tui.stop()`, and do not make blocking synchronous calls.
 8. An idle session is closed and restarted. Save what must survive into the session. With background work you can [keep the session open](./integrations.md#extension-session-liveness).
 
-What `ctx.ui` does in Pi Web:
+What `ctx.ui` does in Omp Web:
 
 | Call | Result |
 | --- | --- |
@@ -131,5 +128,5 @@ What `ctx.ui` does in Pi Web:
 
 Other limits:
 
-- A component's `tui` has no real terminal. It is 92 columns wide, and 40 rows for `custom()`. A `custom()` panel narrower than that on the page (a phone) renders again at the columns it holds, as pi does when its terminal is resized; `tui.terminal.columns` says the same. A footer renders at the columns the page's footer bar holds, narrower or wider than 92.
+- A component's `tui` has no real terminal. It is 92 columns wide, and 40 rows for `custom()`. A `custom()` panel narrower than that on the page (a phone) renders again at the columns it holds, as omp does when its terminal is resized; `tui.terminal.columns` says the same. A footer renders at the columns the page's footer bar holds, narrower or wider than 92.
 - `registerMessageRenderer`, `renderCall` and `renderResult` are not run. For your own UI, make a [web card](./integrations.md#web-cards-for-extension-tools-and-commands).
