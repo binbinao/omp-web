@@ -1,6 +1,6 @@
 # Pi Buddy
 
-An interactive Three.js Web Card for [Pi Web](https://github.com/agegr/pi-web) featuring a weathered repair robot at an overgrown railway station. The extension sends the card only a busy flag and an optional activity label. The animation uses scripted terminal text and never receives prompts, tool arguments, results or error details.
+An interactive Three.js Web Card for [Omp Web](https://github.com/binbinao/omp-web) featuring a weathered repair robot at an overgrown railway station. The extension sends the card only a busy flag and an optional activity label. The animation uses scripted terminal text and never receives prompts, tool arguments, results or error details.
 
 ## Install
 
@@ -8,13 +8,13 @@ An interactive Three.js Web Card for [Pi Web](https://github.com/agegr/pi-web) f
 pi install npm:@agegr/pi-buddy
 ```
 
-Or add `npm:@agegr/pi-buddy` in Pi Web under Settings › Plugins. Use one installation per session to avoid duplicate commands. The npm package includes the scene bundle and requires a browser with WebGL 2 for the 3D view.
+Or add `npm:@agegr/pi-buddy` in Omp Web under Settings › Plugins. Use one installation per session to avoid duplicate commands. The npm package includes the scene bundle and requires a browser with WebGL 2 for the 3D view.
 
-In Pi Web, start a new chat or run `/reload` in an existing idle chat. Click **Pi Buddy** below the message box or run `/buddy` to open the station in a right-panel tab. Close the tab to dismiss it. The terminal CLI shows the status label as plain text. Run `/buddy` there for a text robot that closes with Esc.
+In Omp Web, start a new chat or run `/reload` in an existing idle chat. Click **Pi Buddy** below the message box or run `/buddy` to open the station in a right-panel tab. Close the tab to dismiss it. The terminal CLI shows the status label as plain text. Run `/buddy` there for a text robot that closes with Esc.
 
 ## Install from this checkout
 
-Run these commands from the Pi Web repository root.
+Run these commands from the Omp Web repository root.
 
 ```sh
 cd examples/pi-buddy
@@ -72,7 +72,7 @@ The CRT types a fictional station log in time with the robot's hands. Each shift
 
 ## Development
 
-Open `dist/preview.html` in a browser with WebGL 2 to preview the bundled scene offline. With the repository dependencies installed, run `npm test` here to check the command and panel lifecycle against Pi Web with a simulated provider.
+Open `dist/preview.html` in a browser with WebGL 2 to preview the bundled scene offline. With the repository dependencies installed, run `npm test` here to check the command and panel lifecycle against Omp Web with a simulated provider.
 
 ## Rendering
 

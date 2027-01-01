@@ -1,9 +1,0 @@
-  <!-- The README's link to the home page, drawn like the page's buttons:
-  <rect x="5" y="5" width="304" height="48" rx="3" fill="#1a1a1a"/>
-  <rect x="1" y="1" width="304" height="48" rx="3" fill="#24464f" stroke="#1a1a1a" stroke-width="2"/>
-  <g transform="translate(16 11)">
-    <path fill="#ffffff" d="M14 0a14 14 0 1 1-6.5 26.4L1 29l2.4-6.6A14 14 0 0 1 14 0z"/>
-    <path fill="#24464f" d="M7 8.4h14.4v3h-2.6v8.4h-3V11.4h-3.4l-.7 8.4h-3l.8-8.4H7z"/>
-  </g>
-  <path fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="square" d="M268 25h18M280 18.5l6.5 6.5-6.5 6.5"/>
-</svg>

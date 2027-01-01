@@ -1,21 +1,21 @@
 {
   "name": "@agegr/pi-ask-user",
   "version": "0.2.0",
-  "description": "An ask_user tool for pi: the model asks up to four multiple-choice questions, in the terminal, RPC hosts, and Pi Web",
+  "description": "An ask_user tool for pi: the model asks up to four multiple-choice questions, in the terminal, RPC hosts, and Omp Web",
   "type": "module",
   "license": "MIT",
   "keywords": [
     "pi-package",
     "pi-web"
   ],
-  "homepage": "https://github.com/agegr/pi-web/tree/main/examples/pi-ask-user#readme",
+  "homepage": "https://github.com/binbinao/omp-web/tree/main/examples/pi-ask-user#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/agegr/pi-web.git",
+    "url": "git+https://github.com/binbinao/omp-web.git",
     "directory": "examples/pi-ask-user"
   },
   "bugs": {
-    "url": "https://github.com/agegr/pi-web/issues"
+    "url": "https://github.com/binbinao/omp-web/issues"
   },
   "publishConfig": {
     "access": "public"

@@ -9,7 +9,7 @@ answers, instead of guessing. You can always answer in your own words.
 | Where | What you see |
 |---|---|
 | pi in a terminal | A questionnaire below the chat, one tab per question |
-| [Pi Web](https://github.com/agegr/pi-web/blob/main/README.md) | A card in the chat, with the browser's own controls; the terminal questionnaire if the card cannot load |
+| [Omp Web](https://github.com/binbinao/omp-web/blob/main/README.md) | A card in the chat, with the browser's own controls; the terminal questionnaire if the card cannot load |
 | RPC hosts (the VS Code extension, Zed and other ACP clients) | The host's own dialogs, one question at a time |
 | A run with no one to answer (`pi -p`, `--mode json`) | Nothing: the model is not offered the tool |
 
@@ -21,7 +21,7 @@ The answer reaches the model in the same form everywhere.
 pi install npm:@agegr/pi-ask-user
 ```
 
-Or in Pi Web: Settings › Plugins, add `npm:@agegr/pi-ask-user`. Then start a
+Or in Omp Web: Settings › Plugins, add `npm:@agegr/pi-ask-user`. Then start a
 new session. The first one after install says what to try, once:
 
 ```text
@@ -39,7 +39,7 @@ that do the same thing.
 
 ## Answering
 
-| | Terminal | Pi Web card |
+| | Terminal | Omp Web card |
 |---|---|---|
 | Pick an option | number key, or ↑↓ and Enter | number key, or click |
 | Toggle (multi-select) | Space or number key | number key, or click |
@@ -98,36 +98,36 @@ option numbers, such as `1,3`, and takes your own words after a semicolon:
 
 | File | Runs in | What it does |
 |---|---|---|
-| `extension.ts` | pi | Registers `ask_user`, picks the questionnaire, the dialogs or neither for the host, and sends Pi Web's two messages |
-| `questionnaire.ts` | pi | The terminal questionnaire, also Pi Web's fallback |
+| `extension.ts` | pi | Registers `ask_user`, picks the questionnaire, the dialogs or neither for the host, and sends Omp Web's two messages |
+| `questionnaire.ts` | pi | The terminal questionnaire, also Omp Web's fallback |
 | `dialogs.ts` | pi | The questions as an RPC host's select and input dialogs |
 | `render.ts` | pi | How a call and its answers read in the terminal's transcript |
 | `answers.ts` | pi | The question and answer shapes, their checks, and the text the model reads |
 | `first-run.ts` | pi | The one-time hint, remembered by `pi-ask-user.json` in pi's agent dir |
-| `web/ask-user.ts` | Pi Web's card frame | The card: one self-contained module with no imports, so it copies the shapes it needs |
+| `web/ask-user.ts` | Omp Web's card frame | The card: one self-contained module with no imports, so it copies the shapes it needs |
 
 From a checkout of the pi-web repository, `pi install ./examples/pi-ask-user`
 loads the folder where it is, so an edit shows after `/reload`.
 
 ## Writing a web card of your own
 
-This package is also the example web plugin for Pi Web
-([ADR 0008](https://github.com/agegr/pi-web/blob/main/docs/adr/0008-web-plugins.md)).
+This package is also the example web plugin for Omp Web
+([ADR 0008](https://github.com/binbinao/omp-web/blob/main/docs/adr/0008-web-plugins.md)).
 The card and the terminal questionnaire answer the same `ctx.ui.custom()` call:
 
 ```ts
 // extension.ts
 const value = await ctx.ui.custom((tui, theme, _keybindings, done) => {
-  pi.events.emit("pi-web/v1/claim-ui", { toolCallId }); // Pi Web: the card answers this
+  pi.events.emit("pi-web/v1/claim-ui", { toolCallId }); // Omp Web: the card answers this
   return new Questionnaire(tui, questions, theme, done);
 });
 
 pi.events.emit("pi-web/v1/tool-card", { tool: "ask_user", entry: "./web/ask-user.ts" });
 ```
 
-The pi CLI ignores both messages. In Pi Web, the card's `card.done(answers)` is
+The pi CLI ignores both messages. In Omp Web, the card's `card.done(answers)` is
 the factory's `done`, so the extension gets its answer the same way in both.
 The card's answer comes from the browser, so the extension checks it as it
 checks the terminal's. The
-[author's guide](https://github.com/agegr/pi-web/blob/main/docs/integrations.md#web-cards-for-extension-tools-and-commands)
+[author's guide](https://github.com/binbinao/omp-web/blob/main/docs/integrations.md#web-cards-for-extension-tools-and-commands)
 has the card's whole API.
