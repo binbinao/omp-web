@@ -53,7 +53,7 @@ npm run dev
 可以直接运行 [GitHub Releases](https://github.com/binbinao/omp-web/releases/latest) 中的预构建 `.tgz` 包：
 
 ```bash
-npx https://github.com/binbinao/omp-web/releases/download/v0.28.0/binbinao-omp-web-0.28.0.tgz
+npx https://github.com/binbinao/omp-web/releases/download/v0.29.0/binbinao-omp-web-0.29.0.tgz
 ```
 
 > 若仓库已配置 `NPM_TOKEN` 发布到 npm 后，也可直接使用 `npx @binbinao/omp-web`。
