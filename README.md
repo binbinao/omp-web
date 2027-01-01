@@ -2,7 +2,7 @@
 
 [新手入门（简体中文）](./docs/getting-started.zh-CN.md)
 
-A local browser UI for the [omp coding agent](https://omp.sh/): browse and resume conversations, run agent turns, manage models, MCP servers, skills, sub-agents and plugins, and inspect project files — all from your browser. Omp Web is an independent open-source project with two agent runtimes behind the same HTTP, API and SSE surface: the default `omp --mode rpc` child process or pi's in-process agent ([ADR 0010](docs/adr/0010-omp-rpc-runtime.md)).
+A local browser UI for the [omp coding agent](https://omp.sh/): browse and resume conversations, run agent turns, manage models, MCP servers, skills, sub-agents and plugins, and inspect project files — all from your browser. Omp Web is an independent open-source project: it drives `omp --mode rpc` behind one HTTP, API and SSE surface ([ADR 0010](docs/adr/0010-omp-rpc-runtime.md)).
 
 ## 三步跑起来（简体中文）
 
