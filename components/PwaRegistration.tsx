@@ -4,8 +4,9 @@ import { useEffect } from "react";
 
 export function PwaRegistration() {
   useEffect(() => {
-    // Production only: stale development workers are cleaned from the inline
-    // script in app/layout.tsx, before a cached module bundle could run.
+    // Production only: stale production workers left on this origin are cleaned
+    // during development by the inline script in app/layout.tsx, before a cached
+    // module bundle could run.
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) {
       return;
     }
