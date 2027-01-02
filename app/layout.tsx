@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_Mono } from "next/font/google";
 import { PwaRegistration } from "@/components/PwaRegistration";
+import { DEV_SERVICE_WORKER_CLEANUP_SCRIPT } from "@/lib/pwa-dev-cleanup";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "katex/dist/katex.min.css";
 import "./globals.css";
@@ -75,6 +76,13 @@ export default function RootLayout({
             __html: THEME_INIT_SCRIPT,
           }}
         />
+        {process.env.NODE_ENV !== "production" && (
+          <script
+            dangerouslySetInnerHTML={{
+              __html: DEV_SERVICE_WORKER_CLEANUP_SCRIPT,
+            }}
+          />
+        )}
       </head>
       <body translate="no" className="notranslate" suppressHydrationWarning>
         {children}
