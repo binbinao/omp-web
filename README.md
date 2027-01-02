@@ -7,7 +7,7 @@ A local browser UI for the [omp coding agent](https://omp.sh/): browse and resum
 ## 三步跑起来（简体中文）
 
 1. 装好 [omp](https://omp.sh/docs/install)（桌面版已内置 Node.js；如果从源码或 tarball 启动，还需 [Node.js](https://nodejs.org/) 22.19.0 以上）。
-2. 从 [GitHub Releases（v0.29.0）](https://github.com/binbinao/omp-web/releases/latest) 下载对应系统的桌面版压缩包并打开（macOS 首次右键 `Omp Web.app` →「打开」；Windows 点「更多信息」→「仍要运行」）；或克隆仓库运行 `npm install && npm run dev`。
+2. 从 [GitHub Releases（v0.29.1）](https://github.com/binbinao/omp-web/releases/latest) 下载对应系统的桌面版压缩包并打开（macOS 首次右键 `Omp Web.app` →「打开」；Windows 点「更多信息」→「仍要运行」）；或克隆仓库运行 `npm install && npm run dev`。
 3. 浏览器打开 <http://127.0.0.1:30141>，按页面上的「开始使用」走。找不到 `omp` 时首页会直接提示安装与配置方法。
 
 遇到问题看 [新手入门](./docs/getting-started.zh-CN.md#常见问题)。
@@ -62,7 +62,7 @@ npm run dev
 Run the prebuilt `.tgz` asset attached to [GitHub Releases](https://github.com/binbinao/omp-web/releases/latest) directly:
 
 ```bash
-npx https://github.com/binbinao/omp-web/releases/download/v0.29.0/binbinao-omp-web-0.29.0.tgz
+npx https://github.com/binbinao/omp-web/releases/download/v0.29.1/binbinao-omp-web-0.29.1.tgz
 ```
 
 > Publishing `@binbinao/omp-web` to the npm registry is automated in `.github/workflows/release.yml` once `NPM_TOKEN` is configured; after publishing, `npx @binbinao/omp-web` can be used directly.
