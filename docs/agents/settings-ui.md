@@ -24,10 +24,10 @@ low-level runtime selector.
   `projectScope: false`, subagents `settingsWrite: false`, models `configWrite: false`, trust
   `write: false`; skills all true.
 - Responses: `SettingsPanel` and `ModelsConfig` (plus `HttpProxyForm`) read capabilities rather
-  than the runtime name. `SkillsConfig`, `PluginsConfig` and `AgentsConfig` still select their
-  dedicated `Omp*Panel` from the transitional `runtime: "omp"` field on `GET /api/skills`,
-  `/api/plugins` and `/api/subagents/settings`; remove that marker with the panel merge.
-  `SessionSidebar`'s `runtime` comes from `/api/sessions` (rename/fork policy), not Settings.
+  than the runtime name. `SkillsConfig`, `PluginsConfig` and `AgentsConfig` render their
+  `Omp*Panel` directly; the transitional `runtime: "omp"` response marker was removed with the
+  pi branches (T6). `SessionSidebar`'s `runtime` comes from `/api/sessions` (rename/fork policy),
+  not Settings.
 - `MCP` (`app/api/mcp/**`), `web-plugins` and the session/agent endpoints are deliberately
   outside this seam; MCP's global-file / project-scope differences need their own adapter.
 - Statuses and refusal texts are preserved per resource (e.g. `subagents/settings` PUT stays 400,

@@ -82,7 +82,6 @@ async function call(handler, path, method = "GET", body = undefined) {
 test("GET lists omp's skills with the hide flag mapped", { skip: skipNoOmp }, async () => {
   const { status, body } = await call(skills.GET, `/api/skills?cwd=${encodeURIComponent(project)}`);
   assert.equal(status, 200);
-  assert.equal(body.runtime, "omp");
   assert.equal(body.projectResourcesLoaded, true);
   const plain = body.skills.find((skill) => skill.name === "probe-plain");
   const hidden = body.skills.find((skill) => skill.name === "probe-hidden");
