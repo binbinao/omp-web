@@ -116,7 +116,7 @@ test("a blocked sign-in is disabled and points at the visible reason", () => {
     assert.match(html, new RegExp(`<span id="${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" class="mcp-config-line is-dim">MCP is off on this Omp Web server, so it signs in to no server\\.</span>`));
   }
   assert.doesNotMatch(text(html), /may replace|Sign out deletes/, "no explanation of what cannot be done");
-  // A PI_WEB_PASSWORD entry cannot sign in, but its tokens can still go.
+  // A OMP_WEB_PASSWORD entry cannot sign in, but its tokens can still go.
   const password = buttons(row({ server: { ...oauth, signedIn: true }, block: "web-password" }));
   assert.match(password[0].attributes, /disabled=""/);
   assert.doesNotMatch(password[1].attributes, /disabled/);

@@ -26,7 +26,7 @@ Omp Web runs on the `omp` RPC runtime (`omp --mode rpc`). Sessions, models, MCP,
 - **Git worktrees**: switch checkouts from the sidebar while keeping sessions from the same repository grouped together.
 - **Models**: pick a session's model from omp's own catalogue in the top bar; change reasoning level and tool preset per session.
 - **Default skills out of the box**: ships 30 Chinese engineering & productivity skills from [mattpocock-skills-zh-CN](https://github.com/binbinao/mattpocock-skills-zh-CN) in `.agents/skills/` (synced via `scripts/sync-default-skills.sh`), with recommended skills surfaced first in the `/` menu.
-- **Beginner-friendly onboarding & safety**: automatic startup `omp` check (`/api/omp/status`) with recovery guidance, clickable starter prompts and quick-action tips in empty sessions, and a browser/terminal warning when exposed beyond `127.0.0.1` without `PI_WEB_PASSWORD`.
+- **Beginner-friendly onboarding & safety**: automatic startup `omp` check (`/api/omp/status`) with recovery guidance, clickable starter prompts and quick-action tips in empty sessions, and a browser/terminal warning when exposed beyond `127.0.0.1` without `OMP_WEB_PASSWORD`.
 - **Settings**: MCP servers (enable/disable, add, test, undo), skills (hide/show), sub-agents (create, edit, enable), plugins (install, update, enable, remove) — all against omp's own configuration under the omp runtime.
 - **English, Simplified Chinese, Traditional Chinese, Korean, Russian, and Arabic UI**: follows the browser language; change it under Settings → General → Language.
 
@@ -73,8 +73,8 @@ To point at another omp binary or state directory:
 
 | Environment variable | Purpose |
 | --- | --- |
-| `PI_WEB_OMP_BINARY` | Path to an `omp` executable other than the one on `PATH` |
-| `PI_WEB_OMP_AGENT_DIR` | omp's state directory, when not its default |
+| `OMP_WEB_OMP_BINARY` | Path to an `omp` executable other than the one on `PATH` |
+| `OMP_WEB_OMP_AGENT_DIR` | omp's state directory, when not its default |
 
 ## Configuration
 
@@ -83,21 +83,21 @@ Startup options of the dev server (a command-line option overrides its environme
 | Option or environment variable | Purpose | Default |
 | --- | --- | --- |
 | `PORT` | Server port | `30141` |
-| `PI_WEB_HOSTNAME` | Bind hostname | `127.0.0.1` |
-| `PI_WEB_NO_OPEN=1` | Do not open a browser automatically | Browser opens |
-| `PI_WEB_ALLOWED_HOSTS` | Other hostnames the server answers to, such as a reverse proxy's, comma-separated | Unset |
-| `PI_WEB_PASSWORD` | Password to sign in with; API clients use Basic Auth with username `pi` | No password |
-| `PI_WEB_IDLE_TIMEOUT_MS` | Milliseconds before an idle session closes; `0` keeps it open | `600000` (10 min) |
+| `OMP_WEB_HOSTNAME` | Bind hostname | `127.0.0.1` |
+| `OMP_WEB_NO_OPEN=1` | Do not open a browser automatically | Browser opens |
+| `OMP_WEB_ALLOWED_HOSTS` | Other hostnames the server answers to, such as a reverse proxy's, comma-separated | Unset |
+| `OMP_WEB_PASSWORD` | Password to sign in with; API clients use Basic Auth with username `pi` | No password |
+| `OMP_WEB_IDLE_TIMEOUT_MS` | Milliseconds before an idle session closes; `0` keeps it open | `600000` (10 min) |
 
 ### Remote access
 
 Anyone who can reach Omp Web can run commands on your computer through the agent. Bind to a non-loopback address only with a long random password, and only on a network you trust:
 
 ```bash
-PI_WEB_PASSWORD='a-long-random-password' PI_WEB_HOSTNAME=0.0.0.0 npm run dev
+OMP_WEB_PASSWORD='a-long-random-password' OMP_WEB_HOSTNAME=0.0.0.0 npm run dev
 ```
 
-The password does not encrypt the connection. Over the internet, use HTTPS through a reverse proxy or a VPN; add the proxy's hostname to `PI_WEB_ALLOWED_HOSTS`.
+The password does not encrypt the connection. Over the internet, use HTTPS through a reverse proxy or a VPN; add the proxy's hostname to `OMP_WEB_ALLOWED_HOSTS`.
 
 ## Development
 

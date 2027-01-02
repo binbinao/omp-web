@@ -25,7 +25,7 @@ function resolveTimeoutMs(
 const DEFAULT_SESSION_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
- * Resolves the PI_WEB_IDLE_TIMEOUT_MS environment variable into a session idle
+ * Resolves the OMP_WEB_IDLE_TIMEOUT_MS environment variable into a session idle
  * timeout in milliseconds. An unset/blank value returns the 10-minute default,
  * `0` disables idle shutdown, and positive values up to Node's timer limit
  * (2147483647 ms) are used as-is. Invalid or out-of-range values fall back to
@@ -33,9 +33,9 @@ const DEFAULT_SESSION_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
  * @param rawValue Value to parse; defaults to the environment variable.
  */
 export function resolveSessionIdleTimeoutMs(
-  rawValue: string | undefined = process.env.PI_WEB_IDLE_TIMEOUT_MS,
+  rawValue: string | undefined = process.env.OMP_WEB_IDLE_TIMEOUT_MS,
 ): number {
-  return resolveTimeoutMs("PI_WEB_IDLE_TIMEOUT_MS", rawValue, DEFAULT_SESSION_IDLE_TIMEOUT_MS, "10 minutes", true);
+  return resolveTimeoutMs("OMP_WEB_IDLE_TIMEOUT_MS", rawValue, DEFAULT_SESSION_IDLE_TIMEOUT_MS, "10 minutes", true);
 }
 
 /** Resolved once: the debug panel reads it rather than resolving the variable again, which warns. */
@@ -44,7 +44,7 @@ export const SESSION_IDLE_TIMEOUT_MS = resolveSessionIdleTimeoutMs();
 const DEFAULT_SESSION_SHUTDOWN_DEADLINE_MS = 5_000;
 
 /**
- * Resolves the PI_WEB_SHUTDOWN_DEADLINE_MS environment variable into the time
+ * Resolves the OMP_WEB_SHUTDOWN_DEADLINE_MS environment variable into the time
  * a session gets to finish shutting down before disposal proceeds. An
  * unset/blank value returns the 5-second default, and positive values up to
  * Node's timer limit (2147483647 ms) are used as-is. `0`, invalid and
@@ -52,9 +52,9 @@ const DEFAULT_SESSION_SHUTDOWN_DEADLINE_MS = 5_000;
  * @param rawValue Value to parse; defaults to the environment variable.
  */
 export function resolveSessionShutdownDeadlineMs(
-  rawValue: string | undefined = process.env.PI_WEB_SHUTDOWN_DEADLINE_MS,
+  rawValue: string | undefined = process.env.OMP_WEB_SHUTDOWN_DEADLINE_MS,
 ): number {
-  return resolveTimeoutMs("PI_WEB_SHUTDOWN_DEADLINE_MS", rawValue, DEFAULT_SESSION_SHUTDOWN_DEADLINE_MS, "5 seconds", false);
+  return resolveTimeoutMs("OMP_WEB_SHUTDOWN_DEADLINE_MS", rawValue, DEFAULT_SESSION_SHUTDOWN_DEADLINE_MS, "5 seconds", false);
 }
 
 export const SESSION_SHUTDOWN_DEADLINE_MS = resolveSessionShutdownDeadlineMs();

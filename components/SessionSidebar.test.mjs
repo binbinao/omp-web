@@ -426,9 +426,9 @@ test("the tab, the folds and the list's mode chosen last are there from the firs
   const fresh = withStorage({});
   assert.match(fresh, /class="sidebar-files-section-toggle"[^>]*aria-expanded="true"/);
   const saved = withStorage({
-    "pi-web:sidebar-files-collapsed": "true",
-    "pi-web:sidebar-list-mode": "recent",
-    "pi-web:sidebar-files-height": "260",
+    "omp-web:sidebar-files-collapsed": "true",
+    "omp-web:sidebar-list-mode": "recent",
+    "omp-web:sidebar-files-height": "260",
   });
   assert.match(saved, /class="sidebar-files-section-toggle"[^>]*aria-expanded="false"/);
   assert.match(saved, /--sidebar-files-height:260px/);
@@ -463,27 +463,27 @@ test("a read or a mark in another tab reaches this one: the storage handler adop
   const marks = (entries) => new Map(entries);
 
   // Another key's write never touches the unread markers.
-  onStorage({ key: "pi-web:terminal-theme", newValue: '{"a":1}' });
+  onStorage({ key: "omp-web:terminal-theme", newValue: '{"a":1}' });
   assert.equal(updaters.length, 0);
 
   // The other tab read the session: the key (or all of storage) went away.
-  onStorage({ key: "pi-web:unread-session-ids", newValue: null });
+  onStorage({ key: "omp-web:unread-session-ids", newValue: null });
   assert.deepEqual([...updaters.pop()(marks([["a", 1], ["b", 2]]))], []);
 
   // The other tab wrote a newer set; it replaces this tab's, stale markers and all.
-  onStorage({ key: "pi-web:unread-session-ids", newValue: '{"a":1,"b":2,"c":3}' });
+  onStorage({ key: "omp-web:unread-session-ids", newValue: '{"a":1,"b":2,"c":3}' });
   assert.deepEqual([...updaters.pop()(marks([["a", 1], ["d", 4]]))], [["a", 1], ["b", 2], ["c", 3]]);
 
   // The same markers keep the same Map: no re-render, so no echo of the write back.
-  onStorage({ key: "pi-web:unread-session-ids", newValue: '{"a":1}' });
+  onStorage({ key: "omp-web:unread-session-ids", newValue: '{"a":1}' });
   const unchanged = marks([["a", 1]]);
   assert.equal(updaters.pop()(unchanged), unchanged);
   // A marker's time is part of it: a later mark of the same session is adopted.
-  onStorage({ key: "pi-web:unread-session-ids", newValue: '{"a":5}' });
+  onStorage({ key: "omp-web:unread-session-ids", newValue: '{"a":5}' });
   assert.deepEqual([...updaters.pop()(unchanged)], [["a", 5]]);
 
   // A malformed write means no markers, not a crash.
-  onStorage({ key: "pi-web:unread-session-ids", newValue: "{not json" });
+  onStorage({ key: "omp-web:unread-session-ids", newValue: "{not json" });
   assert.deepEqual([...updaters.pop()(marks([["a", 1]]))], []);
 
   // The listener is registered for the storage event and taken off again.

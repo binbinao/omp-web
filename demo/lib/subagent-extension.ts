@@ -3,7 +3,7 @@
 import type { SubagentRunInfo } from "./subagents";
 
 export interface SubagentToolDetails {
-  kind: "pi-web-subagent";
+  kind: "omp-web-subagent";
   sessionId: string;
   profile: string;
   description: string;

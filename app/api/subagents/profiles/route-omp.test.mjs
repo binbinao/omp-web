@@ -7,7 +7,7 @@ import { createJiti } from "jiti";
 
 // The subagent profile and settings routes under the omp runtime read and
 // write a throwaway agent dir's task agents and config, never ~/.omp.
-const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-web-subagents-omp-route-")));
+const root = realpathSync(mkdtempSync(join(tmpdir(), "omp-web-subagents-omp-route-")));
 const agentDir = join(root, "agent");
 const configDir = join(root, ".ompcfg");
 const cwd = join(root, "project");
@@ -15,10 +15,10 @@ mkdirSync(join(agentDir, "agents"), { recursive: true });
 mkdirSync(configDir, { recursive: true });
 mkdirSync(cwd, { recursive: true });
 const previous = {
-  agentDir: process.env.PI_WEB_OMP_AGENT_DIR,
+  agentDir: process.env.OMP_WEB_OMP_AGENT_DIR,
   configDir: process.env.PI_CONFIG_DIR,
 };
-process.env.PI_WEB_OMP_AGENT_DIR = agentDir;
+process.env.OMP_WEB_OMP_AGENT_DIR = agentDir;
 process.env.PI_CONFIG_DIR = configDir;
 
 after(() => {

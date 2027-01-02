@@ -24,7 +24,7 @@ export interface ValidatedProject {
   key: string;
 }
 
-const LAST_CUSTOM_CWD_STORAGE_KEY = "pi-web:last-custom-cwd";
+const LAST_CUSTOM_CWD_STORAGE_KEY = "omp-web:last-custom-cwd";
 
 function loadLastCustomCwd(): string {
   if (typeof window === "undefined") return "";

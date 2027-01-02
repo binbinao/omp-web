@@ -1,9 +1,9 @@
 /**
- * Operator-level MCP disable switch (`PI_WEB_DISABLE_MCP`), extracted from the
+ * Operator-level MCP disable switch (`OMP_WEB_DISABLE_MCP`), extracted from the
  * removed `lib/builtin-extensions.ts`.
  */
 
-export const MCP_DISABLE_VARIABLE = "PI_WEB_DISABLE_MCP";
+export const MCP_DISABLE_VARIABLE = "OMP_WEB_DISABLE_MCP";
 
 /**
  * Whether the operator turned MCP off for the whole server. Any value other

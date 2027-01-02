@@ -1766,7 +1766,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
     return () => { cancelled = true; };
   }, [cwd, refreshKey, treeRefreshKey, showHidden]);
 
-  // Files changed outside pi-web (an editor, a terminal) show up once the
+  // Files changed outside omp-web (an editor, a terminal) show up once the
   // window is back in front (#1144), and a listing that failed offline once
   // the network is back.
   useEffect(() => {

@@ -5,13 +5,13 @@
 import { expandTilde, ompAgentDirOverride, resolveOmpAgentDir } from "./paths";
 
 /** The omp executable to spawn, when it is not the `omp` found on PATH (see lib/omp-rpc/transport.ts). */
-export const OMP_BINARY_ENV = "PI_WEB_OMP_BINARY";
+export const OMP_BINARY_ENV = "OMP_WEB_OMP_BINARY";
 /** omp's state directory (`PI_CODING_AGENT_DIR`); omp's own default stands when unset. */
-export const OMP_AGENT_DIR_ENV = "PI_WEB_OMP_AGENT_DIR";
+export const OMP_AGENT_DIR_ENV = "OMP_WEB_OMP_AGENT_DIR";
 
 /**
  * The agent directory the settings routes read and write (MCP, subagent
- * profiles). Honors `PI_WEB_OMP_AGENT_DIR` first, then the directory
+ * profiles). Honors `OMP_WEB_OMP_AGENT_DIR` first, then the directory
  * `resolveOmpAgentDir()` derives, as the session transport does.
  */
 export function settingsAgentDir(env: NodeJS.ProcessEnv = process.env): string {

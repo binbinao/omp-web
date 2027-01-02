@@ -354,7 +354,7 @@ function authStateOf(state: McpAuthState, name: string, url: string): { signedIn
 
 /**
  * The transport a connection uses, decided as the SDK's `createDefaultTransport()`
- * (and Pi Web's factory, and the value walk in `resolvedConfigValues()`)
+ * (and Omp Web's factory, and the value walk in `resolvedConfigValues()`)
  * decide it: by whether the key `url` is present, whatever its value or
  * `type`. The validator decides differently — `{ type: "stdio", command, url }`
  * passes as stdio — but such an entry connects over HTTP, with its headers'

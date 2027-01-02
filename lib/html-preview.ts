@@ -2,7 +2,7 @@
 // `/api/html-preview/<token>/<path>`, so the page's relative CSS, scripts,
 // modules, fetches and images resolve as they do opened from disk. The frame
 // is sandboxed into an opaque origin: its requests arrive cross-site and
-// without Pi Web's cookie, so the token in the path is what authorizes them.
+// without Omp Web's cookie, so the token in the path is what authorizes them.
 //
 // A token grants reading one folder: the deepest allowed root holding the
 // HTML file, so `../` up to the project works. A root holding the home folder

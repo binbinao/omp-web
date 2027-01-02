@@ -1,6 +1,6 @@
 // pi-ask-user: an ask_user tool for pi. The pi CLI shows the TUI questionnaire, an RPC host
-// (VS Code, Zed) its own dialogs, and Pi Web draws web/ask-user.ts as a card (ADR 0008); the
-// two pi-web/v1 messages below are the only part of it that knows about Pi Web.
+// (VS Code, Zed) its own dialogs, and Omp Web draws web/ask-user.ts as a card (ADR 0008); the
+// two omp-web/v1 messages below are the only part of it that knows about Omp Web.
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
@@ -91,8 +91,8 @@ export default function askUser(pi: ExtensionAPI) {
       if (ctx.hasUI && ctx.mode === "tui") {
         value = await ctx.ui.custom<Answer[] | undefined>(
           (tui, theme, _keybindings, done) => {
-            // Pi Web: its web card answers this request. Sent before the factory's first await.
-            pi.events.emit("pi-web/v1/claim-ui", { toolCallId });
+            // Omp Web: its web card answers this request. Sent before the factory's first await.
+            pi.events.emit("omp-web/v1/claim-ui", { toolCallId });
             return new Questionnaire(tui, questions, theme, done);
           },
           { blocked: WAITING },
@@ -146,8 +146,8 @@ export default function askUser(pi: ExtensionAPI) {
 
   hintOnce(pi, "pi-ask-user", "ask_user is installed: run /ask-user-demo to have the agent ask you a few questions.");
 
-  // Pi Web: draw ask_user's calls with this card, resolved inside this package.
-  pi.events.emit("pi-web/v1/tool-card", { tool: TOOL_NAME, entry: "./web/ask-user.ts" });
+  // Omp Web: draw ask_user's calls with this card, resolved inside this package.
+  pi.events.emit("omp-web/v1/tool-card", { tool: TOOL_NAME, entry: "./web/ask-user.ts" });
 }
 
 const DEMO_PROMPT = [

@@ -9,10 +9,10 @@ export const dynamic = "force-dynamic";
 
 const CURRENT_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0";
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
-const SKIP_VERSION_CHECK = process.env.PI_WEB_SKIP_VERSION_CHECK === "1" || isPiOffline();
+const SKIP_VERSION_CHECK = process.env.OMP_WEB_SKIP_VERSION_CHECK === "1" || isPiOffline();
 
 const loadUpdateStatus = createRefreshingCache(
-  "pi-web:app-update",
+  "omp-web:app-update",
   CACHE_TTL_MS,
   () => fetchLatestAppUpdate(CURRENT_VERSION),
 );

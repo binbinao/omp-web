@@ -9,13 +9,13 @@ const { renderToStaticMarkup } = await jiti.import("react-dom/server");
 const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 const {
   BRAND_TEXT,
-  PiWebTitle,
+  OmpWebTitle,
   SCRAMBLE_CHARS,
   VERSION_SHOWN_MS,
   brandVersionText,
   scrambleFrame,
   scrambleFrameCount,
-} = await jiti.import("./PiWebTitle.tsx");
+} = await jiti.import("./OmpWebTitle.tsx");
 const { SIDEBAR_MIN_WIDTH } = await jiti.import("@/lib/panel-layout.ts");
 const { getLocalePlugin } = await jiti.import("@/lib/i18n/registry.ts");
 
@@ -71,7 +71,7 @@ test("the scramble keeps the length and the spaces and settles left to right", (
 });
 
 test("the brand is a button named for what its click shows, with the brand's text", () => {
-  const html = renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(PiWebTitle)));
+  const html = renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(OmpWebTitle)));
   const app = process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0";
   assert.equal(html, `<button type="button" class="sidebar-brand" aria-label="Omp Web, version: web ${app}">Omp Web</button>`);
   assert.doesNotMatch(html, /style=/, "no inline styles: its look is app/sidebar.css's");

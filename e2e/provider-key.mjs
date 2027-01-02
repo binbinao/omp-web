@@ -49,7 +49,7 @@ export async function checkProviderKey(page) {
     assert.ok(reads > before);
     await settings.getByRole("button", { name: "Delete", exact: true }).click();
     await settings.getByText("Acme Deep", { exact: true }).waitFor({ state: "detached" });
-    // A key from the server's environment is not Pi Web's to remove: the pane names it instead (#2315).
+    // A key from the server's environment is not Omp Web's to remove: the pane names it instead (#2315).
     await settings.getByRole("button", { name: "Envco", exact: true }).click();
     await settings.getByText("environment variable ENVCO_API_KEY", { exact: true }).waitFor();
     assert.equal(await settings.getByRole("button", { name: "Delete", exact: true }).count(), 0);

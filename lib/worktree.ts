@@ -159,9 +159,9 @@ function checkInferredRepo(repoRoot: string): Promise<string | null> {
 // A repository's worktree folder is its own path plus this; `removedWorktreeRepo()` strips it back.
 const DEFAULT_WORKTREE_BASE_SUFFIX = "-worktrees";
 
-/** `PI_WEB_WORKTREE_BASE_SUFFIX`; blank falls back to the default. */
+/** `OMP_WEB_WORKTREE_BASE_SUFFIX`; blank falls back to the default. */
 function worktreeBaseSuffix(): string {
-  return process.env.PI_WEB_WORKTREE_BASE_SUFFIX?.trim() || DEFAULT_WORKTREE_BASE_SUFFIX;
+  return process.env.OMP_WEB_WORKTREE_BASE_SUFFIX?.trim() || DEFAULT_WORKTREE_BASE_SUFFIX;
 }
 
 async function inferRemovedWorktreeAsync(cwd: string): Promise<ProjectInfo | null> {
@@ -188,7 +188,7 @@ function removedWorktreeRepo(cwd: string): string | null {
  * Inference is by that naming convention and a sibling that is a repository
  * (`<repoRoot>/.git`, or a bare clone), never by `git worktree list`: `git worktree remove`
  * deletes the directory *and* its admin entry, so nothing survives to ask. It names one
- * folder and nothing else — the parent of the cwd with `PI_WEB_WORKTREE_BASE_SUFFIX` stripped.
+ * folder and nothing else — the parent of the cwd with `OMP_WEB_WORKTREE_BASE_SUFFIX` stripped.
  * `/api/models`, which answers *for* such a cwd, takes the repo as just another cwd and
  * re-checks it against the allowed roots itself. `resolveProject()` asks the same
  * question without blocking (`inferRemovedWorktreeAsync()`).
@@ -233,7 +233,7 @@ export async function resolveProject(cwd: string): Promise<ProjectInfo> {
     return await task;
   } catch (error) {
     // A transient failure must not pin a phantom project identity.
-    console.error(`[pi-web] resolveProject: git failed for ${cwd}, not cached: ${errorMessage(error)}`);
+    console.error(`[omp-web] resolveProject: git failed for ${cwd}, not cached: ${errorMessage(error)}`);
     return projectFallback(cwd);
   }
 }
@@ -455,7 +455,7 @@ export async function addWorktree(cwd: string, branch: string): Promise<{ path: 
   if (!dirName || dirName === "." || dirName === "..") throw new Error(`Invalid branch name: ${branch}`);
 
   const repoRoot = await getRepoRoot(cwd);
-  // Before the folder check: a branch pi-web already made a worktree for also
+  // Before the folder check: a branch omp-web already made a worktree for also
   // has its folder, and the answer is where that checkout is, not the folder.
   // Missing entries too: a deleted folder's entry still holds the branch.
   const holder = (await listRegisteredWorktrees(repoRoot)).find((worktree) => worktree.branch === trimmed);

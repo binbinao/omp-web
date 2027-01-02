@@ -12,7 +12,7 @@ const releaseWorkflowPath = join(repo, ".github/workflows/release.yml");
 test("package.json exposes @binbinao/omp-web bin and publish files", () => {
   const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
   assert.equal(pkg.name, "@binbinao/omp-web");
-  assert.equal(pkg.bin?.["omp-web"], "bin/pi-web.js");
+  assert.equal(pkg.bin?.["omp-web"], "bin/omp-web.js");
   for (const entry of ["bin", ".next", "public", "next.config.ts", "package.json"]) {
     assert.ok(pkg.files?.includes(entry), `package.json files should include ${entry}`);
   }
@@ -31,7 +31,7 @@ test("npm pack --dry-run --json succeeds and includes core package files", () =>
   assert.equal(packInfo.name, "@binbinao/omp-web");
   assert.ok(packInfo.filename.endsWith(".tgz"));
   const paths = new Set(packInfo.files.map((f) => f.path));
-  assert.ok(paths.has("bin/pi-web.js"), "tarball must include bin/pi-web.js");
+  assert.ok(paths.has("bin/omp-web.js"), "tarball must include bin/omp-web.js");
   assert.ok(paths.has("next.config.ts"), "tarball must include next.config.ts");
   assert.ok(paths.has("package.json"), "tarball must include package.json");
   assert.ok(
@@ -75,8 +75,8 @@ test("release workflow exists and defines v* tag trigger, npm pack/publish, desk
     "npm publish must be gated on tag refs and NPM_TOKEN",
   );
 
-  // Desktop builds using PI_WEB_TARBALL
-  assert.ok(raw.includes("PI_WEB_TARBALL"), "desktop builds must pass PI_WEB_TARBALL");
+  // Desktop builds using OMP_WEB_TARBALL
+  assert.ok(raw.includes("OMP_WEB_TARBALL"), "desktop builds must pass OMP_WEB_TARBALL");
   assert.ok(raw.includes("packaging/macos/build-app.sh"), "must invoke macOS build script");
   assert.ok(raw.includes("packaging/windows/build-app.sh"), "must invoke Windows build script");
 

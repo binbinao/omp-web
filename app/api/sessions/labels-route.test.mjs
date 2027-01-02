@@ -6,7 +6,7 @@ import test from "node:test";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { createJiti } from "jiti";
 
-const agentDir = await mkdtemp(join(tmpdir(), "pi-web-labels-agent-"));
+const agentDir = await mkdtemp(join(tmpdir(), "omp-web-labels-agent-"));
 const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
 process.env.PI_CODING_AGENT_DIR = agentDir;
 

@@ -7,7 +7,7 @@ import { createJiti } from "jiti";
 
 // A stand-in for React's hooks: one slot per hook call, effects run in the
 // render that schedules them and their cleanup before the next run.
-const react = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pi-web-debounced-"))), "react.mjs");
+const react = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "omp-web-debounced-"))), "react.mjs");
 fs.writeFileSync(react, `
   const slots = [];
   let cursor = 0;

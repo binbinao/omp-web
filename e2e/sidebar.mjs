@@ -158,10 +158,10 @@ export async function checkSavedLayout({ browser, base, project, session }) {
   try {
     await context.addInitScript((cwd) => {
       const id = "1".repeat(32);
-      localStorage.setItem("pi-web:sidebar-list-mode", "recent");
-      localStorage.setItem("pi-web:sidebar-files-collapsed", "true");
+      localStorage.setItem("omp-web:sidebar-list-mode", "recent");
+      localStorage.setItem("omp-web:sidebar-files-collapsed", "true");
       localStorage.setItem("pi-sidebar-width", "400");
-      sessionStorage.setItem("pi-web:terminal-tabs", JSON.stringify({ tabs: [{ id, cwd, n: 1 }], activeId: id, open: true }));
+      sessionStorage.setItem("omp-web:terminal-tabs", JSON.stringify({ tabs: [{ id, cwd, n: 1 }], activeId: id, open: true }));
       window.__firstFrame = null;
       window.__projectRows = false;
       const frame = () => {

@@ -1,5 +1,5 @@
 // How an ask_user call and its result read in the pi CLI's transcript: the question headers,
-// then each answer, instead of the call's raw JSON. Pi Web draws its own card and uses neither.
+// then each answer, instead of the call's raw JSON. Omp Web draws its own card and uses neither.
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";

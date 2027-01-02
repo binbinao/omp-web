@@ -9,7 +9,7 @@
     <LangVersion>7.3</LangVersion>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <ApplicationIcon>pi-web.ico</ApplicationIcon>
+    <ApplicationIcon>omp-web.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>Omp Web</Product>
     <Company>Omp Web</Company>

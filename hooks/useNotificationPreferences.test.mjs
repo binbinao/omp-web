@@ -13,9 +13,9 @@ const script = compile("./useNotificationPreferences.ts");
 const storeScript = compile("./useStoredChoice.ts");
 const preferencesScript = compile("../lib/notification-preferences.ts");
 const KEYS = {
-  enabled: "pi-web:notifications",
-  turnComplete: "pi-web:notify-turn-complete",
-  needsInput: "pi-web:notify-needs-input",
+  enabled: "omp-web:notifications",
+  turnComplete: "omp-web:notify-turn-complete",
+  needsInput: "omp-web:notify-needs-input",
 };
 
 // A fresh module per fixture: each store caches its switch at module level.

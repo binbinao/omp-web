@@ -45,7 +45,7 @@ test("no store is involved: the decision is the address alone", () => {
   // The rejected shape: a shared localStorage key (another tab would inherit the
   // choice through a reload) plus a restore after the first paint.
   assert.doesNotMatch(source, /saveDesktopSidebarOpen|loadDesktopSidebarOpen|restoredSidebarOpen/);
-  assert.doesNotMatch(source, /pi-web:sidebar-open/);
+  assert.doesNotMatch(source, /omp-web:sidebar-open/);
   assert.doesNotMatch(source, /sidebar-restoring/);
   assert.doesNotMatch(source, /sidebarUrlSpokeRef|sidebarMotionReady/);
 });

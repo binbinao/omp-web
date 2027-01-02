@@ -6,7 +6,7 @@
  * same information in its own config and answers it per child: `get_available_models` names the
  * models this runtime can switch to, `get_state` names the model it starts on, and each model
  * carries its own thinking efforts. The route's omp branch therefore reads omp's catalog from one
- * throwaway child and projects it onto pi-web's `ModelsData`; the selector above that shape is
+ * throwaway child and projects it onto omp-web's `ModelsData`; the selector above that shape is
  * unchanged.
  *
  * That child is started with `--no-session` (omp: "Don't save session (ephemeral)"): a model list
@@ -59,7 +59,7 @@ export async function probeOmpCatalog(options: OmpCatalogProbeOptions): Promise<
 }
 
 /**
- * pi-web's model list, built from omp's. The fields pi resolves from its own settings have no omp
+ * omp-web's model list, built from omp's. The fields pi resolves from its own settings have no omp
  * counterpart: the `enabledModels` scope is off (`isScoped: false`) and no level is saved in pi's
  * settings for omp to read (`savedDefaultThinkingLevel: null`); the selector's star writes those
  * settings, so it is pi-only (docs/agents/omp-runtime.md). omp's own order is kept.

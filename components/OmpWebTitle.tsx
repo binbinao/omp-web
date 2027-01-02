@@ -82,7 +82,7 @@ function useScramble(target: string): string {
   return text;
 }
 
-export function PiWebTitle({ onWidthChange }: {
+export function OmpWebTitle({ onWidthChange }: {
   /**
    * After a commit that changed the text's length (in its code type, its
    * width): the toolbar row fits its labels again, before that paints.

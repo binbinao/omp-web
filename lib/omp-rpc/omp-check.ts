@@ -43,5 +43,5 @@ export async function checkOmp(
 /** The sentence an omp spawn failure is shown as: what is wrong, then what to do. */
 export function ompMissingHint(detail: string | undefined, binary: string): string | undefined {
   if (!detail || !/ENOENT|EACCES|not found/i.test(detail)) return undefined;
-  return `omp was not found (${binary}). Install it from ${OMP_INSTALL_URL}, or set PI_WEB_OMP_BINARY to its path, then restart Omp Web.`;
+  return `omp was not found (${binary}). Install it from ${OMP_INSTALL_URL}, or set OMP_WEB_OMP_BINARY to its path, then restart Omp Web.`;
 }

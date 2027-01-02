@@ -8,7 +8,7 @@ import test, { after } from "node:test";
 import { promisify } from "node:util";
 import { createJiti } from "jiti";
 
-const root = await mkdtemp(join(tmpdir(), "pi-web-export-test-"));
+const root = await mkdtemp(join(tmpdir(), "omp-web-export-test-"));
 after(() => rm(root, { recursive: true, force: true }));
 process.env.PI_CODING_AGENT_DIR = join(root, "agent");
 const sessionDir = join(process.env.PI_CODING_AGENT_DIR, "sessions", "--work--");
@@ -55,8 +55,8 @@ test("a session is exported without starting a process", async () => {
 const source = await readFile(new URL("./[id]/export/route.ts", import.meta.url), "utf8");
 
 test("session export uses a private per-request temp directory", () => {
-  assert.match(source, /mkdtempSync\(join\(tmpdir\(\), "pi-web-export-"\)\)/);
-  assert.doesNotMatch(source, /join\(tmpdir\(\), "pi-web-export"\)/);
+  assert.match(source, /mkdtempSync\(join\(tmpdir\(\), "omp-web-export-"\)\)/);
+  assert.doesNotMatch(source, /join\(tmpdir\(\), "omp-web-export"\)/);
   assert.match(source, /rmSync\(tempDir, \{ recursive: true, force: true \}\)/);
 });
 

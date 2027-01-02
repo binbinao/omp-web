@@ -4,7 +4,7 @@
   "description": "A railway station companion for Omp Web that follows your agent's activity",
   "type": "module",
   "license": "MIT",
-  "keywords": ["pi-package", "pi-web"],
+  "keywords": ["pi-package", "omp-web"],
   "homepage": "https://github.com/binbinao/omp-web/tree/main/examples/pi-buddy#readme",
   "repository": {
     "type": "git",

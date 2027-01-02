@@ -1,4 +1,4 @@
-// The names of the folders Pi Web creates under the home folder, without
+// The names of the folders Omp Web creates under the home folder, without
 // Node imports, so the page can show where each one goes.
 
 // "Use default directory" opens a fresh folder per day, ~/omp-cwd/<YYYYMMDD>.

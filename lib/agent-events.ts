@@ -6,11 +6,11 @@ import type { AgentMessage, ExtensionUiRequest } from "./types";
 // A session's events on both sides of its stream (`GET /api/agent/[id]/events`), as
 // discriminated unions. Types only, so client and server share them.
 //  - `ServerAgentEvent`: what the session's wrapper hands the server's listeners, which is
-//    pi's own session events (a few with a field pi-web adds) and pi-web's events.
+//    pi's own session events (a few with a field omp-web adds) and omp-web's events.
 //  - `AgentWireEvent`: what the browser parses, which is what `toClientAgentEvent()` makes
 //    of a `ServerAgentEvent`.
 // Both start from the SDK's `AgentSessionEvent`, so a field pi renames or drops fails the
-// typecheck where pi-web reads it.
+// typecheck where omp-web reads it.
 
 type SdkEvent<T extends AgentSessionEvent["type"]> = Extract<AgentSessionEvent, { type: T }>;
 
@@ -26,7 +26,7 @@ export type ServerAgentEvent =
   | (SdkEvent<"agent_settled"> & { failed?: true; subagentsActive?: true })
   /** A start replayed to a stream that opened mid-call says how long the call has run. */
   | (SdkEvent<"tool_execution_start"> & { elapsedMs?: number })
-  | PiWebAgentEvent;
+  | OmpWebAgentEvent;
 
 /** pi's events that `toClientAgentEvent()` passes on unchanged. */
 type PassedSdkEvent = Exclude<
@@ -102,8 +102,8 @@ export type ToolExecutionEndWireEvent = {
   parentToolCallId?: string;
 };
 
-/** The events pi-web's server adds to pi's own. */
-export type PiWebAgentEvent =
+/** The events omp-web's server adds to pi's own. */
+export type OmpWebAgentEvent =
   /** The stream's first event; the server then replays what the session still holds. */
   | { type: "connected"; sessionId: string; isStreaming: boolean; pendingExtensionUiIds: string[] }
   | { type: "heartbeat" }
@@ -145,4 +145,4 @@ export type AgentWireEvent =
   | ToolExecutionStartWireEvent
   | ToolExecutionUpdateWireEvent
   | ToolExecutionEndWireEvent
-  | PiWebAgentEvent;
+  | OmpWebAgentEvent;

@@ -7,16 +7,16 @@ import { createJiti } from "jiti";
 
 // POST/GET /api/plugins under the omp runtime drive omp's own CLI against a
 // throwaway config root and agent dir, never the real ~/.omp.
-const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-web-plugins-omp-route-")));
+const root = realpathSync(mkdtempSync(join(tmpdir(), "omp-web-plugins-omp-route-")));
 const agentDir = join(root, "agent");
 const configDir = join(root, ".ompcfg");
 mkdirSync(agentDir, { recursive: true });
 mkdirSync(configDir, { recursive: true });
 const previous = {
-  agentDir: process.env.PI_WEB_OMP_AGENT_DIR,
+  agentDir: process.env.OMP_WEB_OMP_AGENT_DIR,
   configDir: process.env.PI_CONFIG_DIR,
 };
-process.env.PI_WEB_OMP_AGENT_DIR = agentDir;
+process.env.OMP_WEB_OMP_AGENT_DIR = agentDir;
 process.env.PI_CONFIG_DIR = configDir;
 
 after(() => {

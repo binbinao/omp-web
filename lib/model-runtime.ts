@@ -104,7 +104,7 @@ export async function getModelRuntimeForCwd(
  * The options pi's TUI passes to `ModelRuntime.login()`. Sign in with ChatGPT
  * (the `openai` provider's OAuth) refuses to start without this installation's
  * device ID; pi creates it on first use and keeps it as `deviceId` in the
- * global settings.json, so the TUI and Pi Web sign in as the same host.
+ * global settings.json, so the TUI and Omp Web sign in as the same host.
  * `flush()` waits for that first write.
  */
 export function createLoginOptions(agentDir = getAgentDir()) {
@@ -125,16 +125,16 @@ interface SharedModelRuntime {
 }
 
 declare global {
-  var __piWebSharedModelRuntime: SharedModelRuntime | undefined;
+  var __ompWebSharedModelRuntime: SharedModelRuntime | undefined;
 }
 
-// Pi Web's own plugin changes and reloads invalidate the entry, so the TTL is
-// only a backstop for changes made outside Pi Web: `pi install` from a
+// Omp Web's own plugin changes and reloads invalidate the entry, so the TTL is
+// only a backstop for changes made outside Omp Web: `pi install` from a
 // terminal, an edited extension file. A build blocks the event loop while it
 // imports (13 s with 11 extensions, #1465), so this stays rare; `/reload` applies
 // such a change at once.
 const SHARED_MODEL_RUNTIME_TTL_MS = 60 * 60_000;
-const REFRESH_QUEUE_KEY: symbol = Symbol.for("pi-web:shared-model-runtime-refresh");
+const REFRESH_QUEUE_KEY: symbol = Symbol.for("omp-web:shared-model-runtime-refresh");
 
 /**
  * One extension-loaded runtime per agent dir, shared by the routes that only
@@ -147,15 +147,15 @@ const REFRESH_QUEUE_KEY: symbol = Symbol.for("pi-web:shared-model-runtime-refres
  * it does. Only the extension registrations are reused: each call refreshes
  * the runtime offline, which reads models.json, auth.json and
  * models-store.json again, so auth status is as fresh as a new runtime's.
- * Extensions changed outside Pi Web show once the entry expires; Pi Web's own
+ * Extensions changed outside Omp Web show once the entry expires; Omp Web's own
  * plugin changes and reloads call `invalidateModelRuntimeWithExtensions()`.
  */
 export async function getModelRuntimeWithExtensions(): Promise<ModelRuntime> {
   const agentDir = getAgentDir();
-  let entry = globalThis.__piWebSharedModelRuntime;
+  let entry = globalThis.__ompWebSharedModelRuntime;
   if (!entry || entry.agentDir !== agentDir || entry.expiresAt <= Date.now()) {
     entry = buildSharedModelRuntime(agentDir);
-    globalThis.__piWebSharedModelRuntime = entry;
+    globalThis.__ompWebSharedModelRuntime = entry;
   }
   // Awaited outside the queue: a build stuck in an extension factory (the SDK
   // awaits each one with no timeout) would otherwise hold every later call,
@@ -188,7 +188,7 @@ function buildSharedModelRuntime(agentDir: string): SharedModelRuntime {
     },
     () => {
       // A failed build is not kept: the next caller tries again.
-      if (globalThis.__piWebSharedModelRuntime === entry) globalThis.__piWebSharedModelRuntime = undefined;
+      if (globalThis.__ompWebSharedModelRuntime === entry) globalThis.__ompWebSharedModelRuntime = undefined;
     },
   );
   return entry;
@@ -196,5 +196,5 @@ function buildSharedModelRuntime(agentDir: string): SharedModelRuntime {
 
 /** Build the shared runtime again on its next use, after the extension set may have changed. */
 export function invalidateModelRuntimeWithExtensions(): void {
-  globalThis.__piWebSharedModelRuntime = undefined;
+  globalThis.__ompWebSharedModelRuntime = undefined;
 }

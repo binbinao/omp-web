@@ -11,13 +11,13 @@ const jiti = createJiti(import.meta.url, {
 const { registerNodeInstrumentation } = await jiti.import("./instrumentation-node.ts");
 
 test("registerNodeInstrumentation registers SIGINT/SIGTERM listeners only once across reloads", (t) => {
-  const prevFlag = globalThis.__piWebStreamShutdownRegistered;
+  const prevFlag = globalThis.__ompWebStreamShutdownRegistered;
   const beforeSigint = new Set(process.listeners("SIGINT"));
   const beforeSigterm = new Set(process.listeners("SIGTERM"));
-  delete globalThis.__piWebStreamShutdownRegistered;
+  delete globalThis.__ompWebStreamShutdownRegistered;
 
   t.after(() => {
-    globalThis.__piWebStreamShutdownRegistered = prevFlag;
+    globalThis.__ompWebStreamShutdownRegistered = prevFlag;
     for (const listener of process.listeners("SIGINT")) {
       if (!beforeSigint.has(listener)) process.off("SIGINT", listener);
     }

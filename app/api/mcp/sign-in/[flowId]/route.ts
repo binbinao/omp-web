@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 // One Settings › MCP sign-in by its id (`lib/mcp-sign-in.ts`):
 //   GET     where it stands, which the panel polls about once a second;
 //   POST    { redirectUrl }: the address the browser was sent back to, for a
-//           browser that cannot reach Pi Web's loopback listener (another
+//           browser that cannot reach Omp Web's loopback listener (another
 //           device, a remote server); a paste that is not this sign-in's
 //           answer is refused with 400 and the sign-in keeps waiting;
 //   DELETE  cancel it.

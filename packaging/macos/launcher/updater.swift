@@ -27,8 +27,8 @@ struct AvailableUpdate {
 }
 
 final class Updater {
-    /// Set PI_WEB_UPDATE_URL to try an update against a local copy of the feed.
-    private let feed = URL(string: ProcessInfo.processInfo.environment["PI_WEB_UPDATE_URL"]
+    /// Set OMP_WEB_UPDATE_URL to try an update against a local copy of the feed.
+    private let feed = URL(string: ProcessInfo.processInfo.environment["OMP_WEB_UPDATE_URL"]
         ?? "https://api.github.com/repos/binbinao/omp-web/releases/latest")!
     private var timer: Timer?
     private(set) var available: AvailableUpdate?

@@ -78,8 +78,8 @@ const eslintConfig = [
   },
   {
     files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "hooks/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"],
-    plugins: { "pi-web": { rules: { "no-unit-cut-ellipsis": noUnitCutEllipsis } } },
-    rules: { "pi-web/no-unit-cut-ellipsis": "error" },
+    plugins: { "omp-web": { rules: { "no-unit-cut-ellipsis": noUnitCutEllipsis } } },
+    rules: { "omp-web/no-unit-cut-ellipsis": "error" },
   },
 ];
 

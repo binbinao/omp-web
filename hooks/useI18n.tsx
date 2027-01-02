@@ -30,7 +30,7 @@ function readInitialLocale(): Locale {
 }
 
 /**
- * 提供 Pi Web 的界面语言状态和翻译能力。
+ * 提供 Omp Web 的界面语言状态和翻译能力。
  *
  * The page comes with English; another language's pack is fetched when it is the reader's. The
  * locale changes together with its messages, so no text is ever half translated.

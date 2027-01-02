@@ -9,7 +9,7 @@ const path = require("path");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { openInBrowser } = require("./browser-opener");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { runUpdate } = require("./pi-web-update");
+const { runUpdate } = require("./omp-web-update");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const records = require("./run-records");
 

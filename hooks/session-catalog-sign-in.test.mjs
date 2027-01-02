@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createJiti } from "jiti";
 
 // A page left open past its sign-in: the sidebar's running poll is what finds
-// out, and the page goes to the login page, which brings it back. Only Pi Web's
+// out, and the page goes to the login page, which brings it back. Only Omp Web's
 // own 401 says so: a proxy in front of it may answer 401 as well.
 const shimPath = fileURLToPath(new URL("./__fixtures__/react-hook-shim.mjs", import.meta.url));
 const jiti = createJiti(import.meta.url, { tsconfigPaths: true, alias: { react: shimPath } });
@@ -37,7 +37,7 @@ function setUp(t, runningAnswer) {
   return { replaced, poll };
 }
 
-test("Pi Web's own 401 sends the page to the login page once, coming back to it", async (t) => {
+test("Omp Web's own 401 sends the page to the login page once, coming back to it", async (t) => {
   const { replaced, poll } = setUp(t, () => json({ error: "Authentication required", code: "signed_out" }, 401));
   await settle();
   assert.deepEqual(replaced, ["/login?next=%2F%3Fsession%3Dabc"]);
@@ -47,7 +47,7 @@ test("Pi Web's own 401 sends the page to the login page once, coming back to it"
   assert.equal(replaced.length, 1);
 });
 
-test("a 401 from something in front of Pi Web leaves the page where it is", async (t) => {
+test("a 401 from something in front of Omp Web leaves the page where it is", async (t) => {
   const { replaced, poll } = setUp(t, () => new Response("Unauthorized", { status: 401 }));
   await settle();
   await poll();

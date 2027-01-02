@@ -13,7 +13,7 @@ export interface OmpCliResult {
 /**
  * Runs the omp CLI once and returns its output. The child is pointed at the
  * agent directory the omp runtime sessions use (an explicit
- * `PI_WEB_OMP_AGENT_DIR` wins over the derived one), so the settings routes
+ * `OMP_WEB_OMP_AGENT_DIR` wins over the derived one), so the settings routes
  * and the runtime agree on where plugins, agents and config live. A non-zero
  * exit is a normal result; callers turn it into their own response.
  */

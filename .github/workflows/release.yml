@@ -66,7 +66,7 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           tarball=$(ls dist/*.tgz | head -n 1)
-          PI_WEB_TARBALL="$tarball" bash packaging/macos/build-app.sh
+          OMP_WEB_TARBALL="$tarball" bash packaging/macos/build-app.sh
       - uses: actions/upload-artifact@v7
         with:
           name: Omp-Web-macos-${{ matrix.arch }}.zip
@@ -96,7 +96,7 @@ jobs:
           REQUIRE_LAUNCHER: "1"
         run: |
           tarball=$(ls dist/*.tgz | head -n 1)
-          PI_WEB_TARBALL="$tarball" bash packaging/windows/build-app.sh
+          OMP_WEB_TARBALL="$tarball" bash packaging/windows/build-app.sh
       - uses: actions/upload-artifact@v7
         with:
           name: Omp-Web-windows-${{ matrix.arch }}.zip

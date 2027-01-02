@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createJiti } from "jiti";
 
-const CACHE_SLOT = Symbol.for("pi-web:app-update");
+const CACHE_SLOT = Symbol.for("omp-web:app-update");
 const GITHUB_LATEST_URL = "https://api.github.com/repos/binbinao/omp-web/releases/latest";
 
 const originalFetch = globalThis.fetch;
 const originalVersion = process.env.NEXT_PUBLIC_APP_VERSION;
-const originalSkip = process.env.PI_WEB_SKIP_VERSION_CHECK;
+const originalSkip = process.env.OMP_WEB_SKIP_VERSION_CHECK;
 const originalOffline = process.env.PI_OFFLINE;
 
 test.afterEach(() => {
@@ -15,8 +15,8 @@ test.afterEach(() => {
   delete globalThis[CACHE_SLOT];
   if (originalVersion === undefined) delete process.env.NEXT_PUBLIC_APP_VERSION;
   else process.env.NEXT_PUBLIC_APP_VERSION = originalVersion;
-  if (originalSkip === undefined) delete process.env.PI_WEB_SKIP_VERSION_CHECK;
-  else process.env.PI_WEB_SKIP_VERSION_CHECK = originalSkip;
+  if (originalSkip === undefined) delete process.env.OMP_WEB_SKIP_VERSION_CHECK;
+  else process.env.OMP_WEB_SKIP_VERSION_CHECK = originalSkip;
   if (originalOffline === undefined) delete process.env.PI_OFFLINE;
   else process.env.PI_OFFLINE = originalOffline;
 });
@@ -32,7 +32,7 @@ async function loadRoute() {
 
 test("GET queries binbinao/omp-web GitHub Releases and preserves response shape", async () => {
   process.env.NEXT_PUBLIC_APP_VERSION = "0.28.0";
-  delete process.env.PI_WEB_SKIP_VERSION_CHECK;
+  delete process.env.OMP_WEB_SKIP_VERSION_CHECK;
   delete process.env.PI_OFFLINE;
   delete globalThis[CACHE_SLOT];
 
@@ -64,7 +64,7 @@ test("GET queries binbinao/omp-web GitHub Releases and preserves response shape"
 
 test("GET returns 502 with error message when GitHub Releases fails", async () => {
   process.env.NEXT_PUBLIC_APP_VERSION = "0.28.0";
-  delete process.env.PI_WEB_SKIP_VERSION_CHECK;
+  delete process.env.OMP_WEB_SKIP_VERSION_CHECK;
   delete process.env.PI_OFFLINE;
   delete globalThis[CACHE_SLOT];
 
@@ -81,7 +81,7 @@ test("GET returns 502 with error message when GitHub Releases fails", async () =
 
 test("GET returns fallback payload without fetching when version check is skipped", async () => {
   process.env.NEXT_PUBLIC_APP_VERSION = "0.28.0";
-  process.env.PI_WEB_SKIP_VERSION_CHECK = "1";
+  process.env.OMP_WEB_SKIP_VERSION_CHECK = "1";
   delete globalThis[CACHE_SLOT];
 
   let called = false;

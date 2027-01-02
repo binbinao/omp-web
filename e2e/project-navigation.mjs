@@ -18,7 +18,7 @@ export function createProjectNavigationFixtures({ agentDir, sessionDir, timestam
   writeFileSync(gitConfig, "");
   const git = (...args) => execFileSync("git", [
     "-C", root, "-c", `core.hooksPath=${hooks}`, "-c", "commit.gpgsign=false",
-    "-c", "user.name=Pi Web E2E", "-c", "user.email=pi-web-test@example.invalid", ...args,
+    "-c", "user.name=Omp Web E2E", "-c", "user.email=omp-web-test@example.invalid", ...args,
   ], { env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: gitConfig }, timeout: 10_000, stdio: "pipe" });
   git("init", "-q");
   writeFileSync(join(root, "removed-note.txt"), "gone\n");
@@ -152,7 +152,7 @@ export async function checkProjectNavigation({ browser, base, artifacts, fixture
       const expectComposer = async (tab, cwd) => {
         await tab.locator(".new-session-hero").waitFor({ state: "visible" });
         await tab.waitForFunction((expected) => {
-          const open = JSON.parse(sessionStorage.getItem("pi-web:tab-open-session") || "null");
+          const open = JSON.parse(sessionStorage.getItem("omp-web:tab-open-session") || "null");
           return open?.kind === "new" && open.cwd === expected;
         }, cwd);
         const url = new URL(tab.url());
@@ -166,7 +166,7 @@ export async function checkProjectNavigation({ browser, base, artifacts, fixture
         // Remember another project's session, then this project's. Neither
         // memory may override the new tab's explicit cwd (including reload).
         await page.goto(`${base}/?session=${otherSessionId}`, { waitUntil: "domcontentloaded" });
-        await page.waitForFunction((id) => JSON.parse(sessionStorage.getItem("pi-web:tab-open-session") || "null")?.sessionId === id, otherSessionId);
+        await page.waitForFunction((id) => JSON.parse(sessionStorage.getItem("omp-web:tab-open-session") || "null")?.sessionId === id, otherSessionId);
         await page.goto(`${base}/?session=${fixture.id}`, { waitUntil: "domcontentloaded" });
         await page.getByText("E2E linked-worktree answer", { exact: true }).waitFor();
         await input.fill("Keep this source-tab draft");

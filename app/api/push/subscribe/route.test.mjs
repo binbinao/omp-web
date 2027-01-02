@@ -6,7 +6,7 @@ import test from "node:test";
 import { createJiti } from "jiti";
 
 // The route keeps its records in the agent dir's web-push.json: a scratch one.
-const scratch = await mkdtemp(join(tmpdir(), "pi-web-push-subscribe-route-"));
+const scratch = await mkdtemp(join(tmpdir(), "omp-web-push-subscribe-route-"));
 const agentDir = join(scratch, "agent");
 const originalEnv = new Map(["HOME", "USERPROFILE", "PI_CODING_AGENT_DIR"].map((key) => [key, process.env[key]]));
 process.env.HOME = scratch;

@@ -4,7 +4,7 @@ import { jiti, refusal, renderSession, sessionRead } from "./__fixtures__/agent-
 
 // A session read that gets no answer (a page back before the network, a server restarting) keeps the
 // chat on screen, and it is read again once the stream has the server. The error takes the chat's
-// place only when Pi Web did answer, or while nothing of the session shows yet.
+// place only when Omp Web did answer, or while nothing of the session shows yet.
 
 const { HIDDEN_PAGE_GRACE_MS } = await jiti.import("../usePageHidden.ts");
 
@@ -72,7 +72,7 @@ test("a read that fails only after the stream connected is tried again a moment 
   assert.deepEqual(state.shown(), ["first", "missed"]);
 });
 
-test("a read Pi Web answered shows its error, and is not repeated", async (t) => {
+test("a read Omp Web answered shows its error, and is not repeated", async (t) => {
   for (const [read, message] of [
     [() => refusal("no", 401), /HTTP 401/],
     [() => refusal("no", 500), /HTTP 500/],

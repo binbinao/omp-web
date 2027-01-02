@@ -9,7 +9,7 @@ import { createJiti } from "jiti";
 // throwaway HOME: omp's skill discovery roots (its agent dir, `.agents/skills`,
 // Claude plugins, pi's dirs) are all HOME-relative, so a fresh HOME lists only
 // the probes written here, never the user's real skills.
-const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-web-skills-omp-route-")));
+const root = realpathSync(mkdtempSync(join(tmpdir(), "omp-web-skills-omp-route-")));
 const home = join(root, "home");
 const project = join(root, "project");
 const agentsSkills = join(home, ".agents", "skills");
@@ -20,11 +20,11 @@ mkdirSync(join(agentsSkills, "probe-hidden"), { recursive: true });
 mkdirSync(join(home, ".omp", "agent", "skills"), { recursive: true });
 
 const previous = {
-  agentDir: process.env.PI_WEB_OMP_AGENT_DIR,
+  agentDir: process.env.OMP_WEB_OMP_AGENT_DIR,
   configDir: process.env.PI_CONFIG_DIR,
   home: process.env.HOME,
 };
-process.env.PI_WEB_OMP_AGENT_DIR = join(home, ".omp", "agent");
+process.env.OMP_WEB_OMP_AGENT_DIR = join(home, ".omp", "agent");
 process.env.PI_CONFIG_DIR = join(home, ".omp");
 process.env.HOME = home;
 

@@ -7,8 +7,8 @@
 #   packaging/windows/build-app.sh
 #
 # ARCH            x64 (default) or arm64
-# PI_WEB_TARBALL  bundle this `npm pack` tarball (CI: the release's own build)
-# PI_WEB_VERSION  else this npm version (default: this checkout's package.json)
+# OMP_WEB_TARBALL  bundle this `npm pack` tarball (CI: the release's own build)
+# OMP_WEB_VERSION  else this npm version (default: this checkout's package.json)
 # NODE_VERSION    Node.js to download from nodejs.org (default: packaging/node-version,
 #                 shared by both apps: bump it for each Node.js security release)
 #
@@ -22,7 +22,7 @@ repo="$(cd "$here/../.." && pwd)"
 arch="${ARCH:-x64}"
 case "$arch" in x64 | arm64) ;; *) echo "ARCH must be x64 or arm64" >&2; exit 1 ;; esac
 # Relative: Git Bash turns a /d/... argument into D:\..., not one inside a script.
-version="${PI_WEB_VERSION:-$(cd "$repo" && node -p "require('./package.json').version")}"
+version="${OMP_WEB_VERSION:-$(cd "$repo" && node -p "require('./package.json').version")}"
 node_version="${NODE_VERSION:-$(tr -d '[:space:]' < "$here/../node-version")}"
 
 out="$here/out"
@@ -53,8 +53,8 @@ mv "$work/$name" "$payload/node"
 # through npx, lib/node-cli.ts finds them next to node.exe); corepack goes.
 rm -rf "$payload/node/node_modules/corepack" "$payload/node"/corepack*
 
-if [[ -n "${PI_WEB_TARBALL:-}" ]]; then
-  spec="$(cd "$(dirname "$PI_WEB_TARBALL")" && pwd)/$(basename "$PI_WEB_TARBALL")"
+if [[ -n "${OMP_WEB_TARBALL:-}" ]]; then
+  spec="$(cd "$(dirname "$OMP_WEB_TARBALL")" && pwd)/$(basename "$OMP_WEB_TARBALL")"
   version="$(tar -xOzf "$spec" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).version")"
 else
   spec="@binbinao/omp-web@$version"

@@ -52,7 +52,7 @@ export interface ApiKeyProviderListing {
   id: string;
   displayName: string;
   configured: boolean;
-  /** Where the key comes from. Only a `stored` one is Pi Web's to remove. */
+  /** Where the key comes from. Only a `stored` one is Omp Web's to remove. */
   source?: string;
   /**
    * What pi found in the server's environment for an `environment` source: the

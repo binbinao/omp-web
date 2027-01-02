@@ -73,7 +73,7 @@ export async function checkFilePanel(page, filePath) {
   await panel.getByRole("button", { name: "Source", exact: true }).click();
   const source = await panel.locator(".file-viewer-content:visible").innerText();
   assert.ok(source.includes('localStorage.setItem("number", 42)'));
-  assert.ok(!source.includes("data-pi-web-polyfill"), "the source view must remain unchanged");
+  assert.ok(!source.includes("data-omp-web-polyfill"), "the source view must remain unchanged");
   await panel.getByRole("button", { name: "Preview", exact: true }).click();
   await iframe.waitFor();
   frame = await (await iframe.elementHandle()).contentFrame();
@@ -243,7 +243,7 @@ export async function checkElementPick(page, filePath) {
   await frame.locator("#loose").click();
   await expectComposer("pick.html:12 ", "an implied end tag ends on the element's own line");
 
-  // Escape in the page and in Pi Web both leave picking.
+  // Escape in the page and in Omp Web both leave picking.
   await pick.click();
   await frame.locator("body").press("Escape");
   await page.waitForFunction(() => document.querySelector('#file-panel [aria-label="Pick an element"]')?.getAttribute("aria-pressed") === "false");

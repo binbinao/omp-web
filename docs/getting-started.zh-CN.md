@@ -107,7 +107,7 @@ npx https://github.com/binbinao/omp-web/releases/download/v0.29.0/binbinao-omp-w
 
 **端口被占了（提示端口 30141 被占用）？** 换个端口启动：`PORT=30142 npm run dev`。
 
-**页面提示「没有找到 omp」？** 说明终端里找不到 `omp` 命令。先按 [omp 的安装说明](https://omp.sh/docs/install) 安装，再点页面上的「重新检测」。如果装在了非常规位置，启动时指定路径：`PI_WEB_OMP_BINARY=/path/to/omp npm run dev`。
+**页面提示「没有找到 omp」？** 说明终端里找不到 `omp` 命令。先按 [omp 的安装说明](https://omp.sh/docs/install) 安装，再点页面上的「重新检测」。如果装在了非常规位置，启动时指定路径：`OMP_WEB_OMP_BINARY=/path/to/omp npm run dev`。
 
 **提示 Node 版本太低？** 需要 22.19.0 或更高。用 `node --version` 查看，到 [nodejs.org](https://nodejs.org/) 升级后重新运行 `npm install`。
 

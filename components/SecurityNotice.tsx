@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { isNonLoopbackHost } from "@/lib/security-notice";
 
-/** Shown when Omp Web is opened over a non-loopback host without PI_WEB_PASSWORD. */
+/** Shown when Omp Web is opened over a non-loopback host without OMP_WEB_PASSWORD. */
 export function SecurityNotice() {
   const { t } = useI18n();
   const [show, setShow] = useState(false);

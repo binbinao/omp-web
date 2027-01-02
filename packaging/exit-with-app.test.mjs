@@ -52,7 +52,7 @@ function startApp({ appLifeMs, passPid = true, stalled = false }) {
   const app = `
     const { spawn } = require("node:child_process");
     const env = { ...process.env };
-    if (${passPid}) env.PI_WEB_APP_PID = String(process.pid);
+    if (${passPid}) env.OMP_WEB_APP_PID = String(process.pid);
     const child = spawn(process.execPath, ${JSON.stringify(childArgs)}, { env, stdio: "ignore" });
     process.stdout.write(String(child.pid) + "\\n");
     setTimeout(() => process.exit(0), ${appLifeMs});
@@ -79,7 +79,7 @@ test("an app gone before the preload ran still stops the server", async () => {
   assert.equal(await waitForExit(pid, 2_500), true, "a server outlived an app that quit at once");
 });
 
-test("without the app's pid (pi-web from npm) nothing is watched", async () => {
+test("without the app's pid (omp-web from npm) nothing is watched", async () => {
   const pid = await startApp({ appLifeMs: 0, passPid: false });
   await sleep(1_500);
   assert.equal(isAlive(pid), true);

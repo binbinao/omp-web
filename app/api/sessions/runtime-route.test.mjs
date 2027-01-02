@@ -29,7 +29,7 @@ const {
 } = await jiti.import("../../../lib/session-ui-state.ts");
 
 test("list versions expose idle session creation and deletion to other windows", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "pi-web-list-sync-"));
+  const dir = await mkdtemp(join(tmpdir(), "omp-web-list-sync-"));
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = dir;
   invalidateSessionListCache();
@@ -78,7 +78,7 @@ test("list versions expose idle session creation and deletion to other windows",
 });
 
 test("the running poll carries the sidebar state revision and deleting a session forgets its pins", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "pi-web-ui-state-delete-"));
+  const dir = await mkdtemp(join(tmpdir(), "omp-web-ui-state-delete-"));
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = dir;
   invalidateSessionListCache();
@@ -116,7 +116,7 @@ test("the running poll carries the sidebar state revision and deleting a session
 // Next compresses responses itself and, from 16.4.6, drops a handler's own
 // Content-Encoding, so a body the handler gzips goes out gzipped twice (#1729).
 test("session listing leaves compression to Next when the client accepts gzip", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "pi-web-list-encoding-"));
+  const dir = await mkdtemp(join(tmpdir(), "omp-web-list-encoding-"));
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = dir;
   invalidateSessionListCache();
@@ -149,7 +149,7 @@ test("session listing leaves compression to Next when the client accepts gzip", 
 });
 
 test("deleting an unpersisted session shuts down its runtime and invalidates caches", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "pi-web-delete-empty-"));
+  const dir = await mkdtemp(join(tmpdir(), "omp-web-delete-empty-"));
   const previousRegistry = globalThis.__piSessions;
   const ids = [];
   globalThis.__piSessions = new Map();
@@ -195,7 +195,7 @@ test("deleting an unpersisted session shuts down its runtime and invalidates cac
 });
 
 test("deleting a session removes all persisted subagent descendants", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "pi-web-delete-reparent-"));
+  const dir = await mkdtemp(join(tmpdir(), "omp-web-delete-reparent-"));
   const grandparentPath = join(dir, "grandparent.jsonl");
   const parentPath = join(dir, "parent.jsonl");
   const childPath = join(dir, "child.jsonl");
@@ -217,7 +217,7 @@ test("deleting a session removes all persisted subagent descendants", async (t) 
     header(childId, parentPath),
     JSON.stringify({
       type: "custom",
-      customType: "pi-web:subagent",
+      customType: "omp-web:subagent",
       id: "meta",
       parentId: null,
       timestamp: "2026-01-01T00:00:00.000Z",
@@ -235,7 +235,7 @@ test("deleting a session removes all persisted subagent descendants", async (t) 
     header(grandchildId, childPath),
     JSON.stringify({
       type: "custom",
-      customType: "pi-web:subagent",
+      customType: "omp-web:subagent",
       id: "grandchild-meta",
       parentId: null,
       timestamp: "2026-01-01T00:00:00.000Z",
@@ -283,7 +283,7 @@ test("live detail and state routes work without a persisted JSONL file", async (
     getLeafId: () => entry.id,
     getTree: () => [],
     getSessionName: () => undefined,
-    getSessionFile: () => `/tmp/pi-web-live-route-not-persisted-${process.pid}.jsonl`,
+    getSessionFile: () => `/tmp/omp-web-live-route-not-persisted-${process.pid}.jsonl`,
   };
   globalThis.__piSessions = new Map([[id, {
     runtime: "pi",
@@ -342,7 +342,7 @@ test("context route pages down through a search hit on the branch, and answers n
     getHeader: () => ({ type: "session", id, cwd: "/tmp", timestamp }),
     getEntries: () => entries,
     getLeafId: () => "e1199",
-    getSessionFile: () => `/tmp/pi-web-live-route-not-persisted-${process.pid}.jsonl`,
+    getSessionFile: () => `/tmp/omp-web-live-route-not-persisted-${process.pid}.jsonl`,
   };
   globalThis.__piSessions = new Map([[id, {
     runtime: "pi",
@@ -376,7 +376,7 @@ test("context route pages down through a search hit on the branch, and answers n
 
 test("session detail sends the first prompt as the title the list has, not whole", async (t) => {
   const paste = `Summarize this log:\n${"2026-12-24 12:00:00 GET /api/sessions 200\n".repeat(2_000)}`;
-  const dir = await mkdtemp(join(tmpdir(), "pi-web-first-prompt-"));
+  const dir = await mkdtemp(join(tmpdir(), "omp-web-first-prompt-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const manager = SessionManager.create(dir, dir);
   manager.appendMessage({ role: "user", content: [{ type: "text", text: paste }], timestamp: 1 });
@@ -415,7 +415,7 @@ test("session detail leaves compression to Next when the client accepts gzip", a
     getLeafId: () => entry.id,
     getTree: () => [],
     getSessionName: () => undefined,
-    getSessionFile: () => `/tmp/pi-web-live-route-encoding-${process.pid}.jsonl`,
+    getSessionFile: () => `/tmp/omp-web-live-route-encoding-${process.pid}.jsonl`,
   };
   globalThis.__piSessions = new Map([[id, {
     runtime: "pi",

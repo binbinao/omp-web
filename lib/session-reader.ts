@@ -171,7 +171,7 @@ function readSessionRelationEntries(filePath: string): SessionEntry[] {
 
 /**
  * A session file's header, and the session it hangs under when it is a subagent's or a side
- * chat's. Reads two lines (or three when an omp title slot leads), not the file: pi-web writes
+ * chat's. Reads two lines (or three when an omp title slot leads), not the file: omp-web writes
  * the entry that names the parent right after the header. A subagent's holds its prompt too, so
  * that line is read whole however long it is.
  */

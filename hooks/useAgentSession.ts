@@ -836,7 +836,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     } catch (e) {
       // No answer (a page back before the network, a server restarting) says nothing about the
       // session: the chat on screen stays, and is read again once the server can be reached. The
-      // error takes the chat's place only if Pi Web did answer, or while nothing is shown yet.
+      // error takes the chat's place only if Omp Web did answer, or while nothing is shown yet.
       if (!answered && sessionIdRef.current === sid) readAgain(sid);
       if (answered || (!dataRef.current && messagesRef.current.length === 0)) setError(String(e));
       else console.error("Failed to read the session:", e);

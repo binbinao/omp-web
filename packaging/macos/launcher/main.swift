@@ -1,4 +1,4 @@
-// Omp Web.app: a menu bar shell around the omp-web launcher (bin/pi-web.js).
+// Omp Web.app: a menu bar shell around the omp-web launcher (bin/omp-web.js).
 // It has no Dock icon (LSUIElement): the page, in a browser tab or as an
 // installed PWA, is the one window people use, so it is the one icon.
 //
@@ -154,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let marker = target.appendingPathComponent(".complete")
         // A cleaner may have emptied the cache in part: the copy is whole only
         // with its marker and what the server starts from.
-        let needed = ["exit-with-app.cjs", "app/node_modules/@binbinao/omp-web/bin/pi-web.js",
+        let needed = ["exit-with-app.cjs", "app/node_modules/@binbinao/omp-web/bin/omp-web.js",
                       "app/node_modules/@binbinao/omp-web/.next/BUILD_ID"]
         if fm.fileExists(atPath: marker.path),
            fm.isExecutableFile(atPath: target.appendingPathComponent("node/bin/node").path),
@@ -193,8 +193,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
-    /// `opensPage`: at a new address the open pages are gone, so pi-web.js opens
-    /// one even in an app that an update started with PI_WEB_NO_OPEN (relaunch).
+    /// `opensPage`: at a new address the open pages are gone, so omp-web.js opens
+    /// one even in an app that an update started with OMP_WEB_NO_OPEN (relaunch).
     private func startServer(runtime: URL, opensPage: Bool = false) throws {
         let env = serverEnvironment(runtime: runtime)
 
@@ -209,16 +209,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         process.executableURL = runtime.appendingPathComponent("node/bin/node")
         process.arguments = [
             "-r", runtime.appendingPathComponent("exit-with-app.cjs").path,
-            runtime.appendingPathComponent("app/node_modules/@binbinao/omp-web/bin/pi-web.js").path,
+            runtime.appendingPathComponent("app/node_modules/@binbinao/omp-web/bin/omp-web.js").path,
             // The page this app opens, and the port check before it, use this
             // one, whatever PORT the user's shell sets.
             "--port", port,
         ]
         process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
         var serverEnv = env
-        serverEnv["PI_WEB_APP_PID"] = String(getpid())  // read by exit-with-app.cjs
-        if opensPage { serverEnv.removeValue(forKey: "PI_WEB_NO_OPEN") }
-        if runtimeURL == nil && openedAtLogin { serverEnv["PI_WEB_NO_OPEN"] = "1" }
+        serverEnv["OMP_WEB_APP_PID"] = String(getpid())  // read by exit-with-app.cjs
+        if opensPage { serverEnv.removeValue(forKey: "OMP_WEB_NO_OPEN") }
+        if runtimeURL == nil && openedAtLogin { serverEnv["OMP_WEB_NO_OPEN"] = "1" }
         process.environment = serverEnv
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = log
@@ -228,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         try process.run()
         server = process
-        serverRemote = env["PI_WEB_HOSTNAME"] == "0.0.0.0"
+        serverRemote = env["OMP_WEB_HOSTNAME"] == "0.0.0.0"
         if RemoteAccess.enabled && !serverRemote {
             DispatchQueue.main.async { self.notice(L("remote.unavailableTitle"), L("remote.unavailableDetail")) }
         }
@@ -244,7 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// An app opened from Finder gets launchd's bare environment. pi's bash
     /// tool and the terminals need the one a shell in Terminal has: the PATH
     /// and variables (API keys, Homebrew, nvm, conda, ...) the user's profile
-    /// and rc files set, as with `pi-web` run from a terminal. The bundled
+    /// and rc files set, as with `omp-web` run from a terminal. The bundled
     /// Node comes last in PATH, so a Node the user installed still wins for
     /// their own projects.
     private func serverEnvironment(runtime: URL) -> [String: String] {
@@ -256,30 +256,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         env["PATH"] = (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin") + ":" + node.deletingLastPathComponent().path
         if env["LANG"] == nil { env["LANG"] = "en_US.UTF-8" }
         // The π menu's switch alone decides where the server listens: a
-        // PI_WEB_HOSTNAME or PI_WEB_PASSWORD this app inherited (launchctl
+        // OMP_WEB_HOSTNAME or OMP_WEB_PASSWORD this app inherited (launchctl
         // setenv, open --env) must not expose it while the switch is off.
-        // Nor does it listen on the network when pi-web cannot replace the
+        // Nor does it listen on the network when omp-web cannot replace the
         // preview secret its npm package ships with (bin/rotate-preview-secrets.js):
         // anyone who knows that one gets past the password.
         let next = runtime.appendingPathComponent("app/node_modules/@binbinao/omp-web/.next")
         if RemoteAccess.enabled, let password = RemoteAccess.password, Self.canWrite(next) {
-            env["PI_WEB_HOSTNAME"] = "0.0.0.0"
-            env["PI_WEB_PASSWORD"] = password
+            env["OMP_WEB_HOSTNAME"] = "0.0.0.0"
+            env["OMP_WEB_PASSWORD"] = password
         } else {
-            env["PI_WEB_HOSTNAME"] = "127.0.0.1"
-            env.removeValue(forKey: "PI_WEB_PASSWORD")
+            env["OMP_WEB_HOSTNAME"] = "127.0.0.1"
+            env.removeValue(forKey: "OMP_WEB_PASSWORD")
         }
         return env
     }
 
-    /// Whether pi-web can rewrite its prerender manifest here, as it does at
+    /// Whether omp-web can rewrite its prerender manifest here, as it does at
     /// each start: a file it may create in the folder, and the manifest open
     /// to writing.
     private static func canWrite(_ folder: URL) -> Bool {
         let fm = FileManager.default
         let manifest = folder.appendingPathComponent("prerender-manifest.json").path
         if fm.fileExists(atPath: manifest) && !fm.isWritableFile(atPath: manifest) { return false }
-        let probe = folder.appendingPathComponent(".pi-web-write-\(getpid())")
+        let probe = folder.appendingPathComponent(".omp-web-write-\(getpid())")
         guard fm.createFile(atPath: probe.path, contents: nil) else { return false }
         try? fm.removeItem(at: probe)
         return true
@@ -291,7 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// any shell (zsh, bash, fish) can run the command.
     private func userShellEnvironment(node: URL) -> [String: String]? {
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
-        let marker = "__PI_WEB_ENV__"
+        let marker = "__OMP_WEB_ENV__"
         let quotedNode = "'" + node.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
         let script = "process.stdout.write(\"\(marker)\"+JSON.stringify(process.env)+\"\(marker)\")"
         let process = Process()
@@ -358,7 +358,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private func stopServer(then next: @escaping () -> Void) {
         guard let server, server.isRunning else { return next() }
         afterStop = next
-        // pi-web.js forwards SIGTERM to Next.js and force-kills it after 5 s.
+        // omp-web.js forwards SIGTERM to Next.js and force-kills it after 5 s.
         server.terminate()
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
             if server.isRunning { kill(server.processIdentifier, SIGKILL) }
@@ -491,7 +491,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             String(getpid()), appURL.appendingPathComponent("Contents/MacOS/OmpWeb").path,
         ]
         var env = ProcessInfo.processInfo.environment
-        env["PI_WEB_NO_OPEN"] = "1"
+        env["OMP_WEB_NO_OPEN"] = "1"
         if startsAtLogin { LoginItem.passOn(to: &env) }
         helper.environment = env
         helper.standardInput = FileHandle.nullDevice

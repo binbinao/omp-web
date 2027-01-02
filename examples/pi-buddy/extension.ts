@@ -11,7 +11,7 @@ export default function buddy(pi: ExtensionAPI) {
   const tools = new Map<string, "waiting" | "tool">();
   let redraw: (() => void) | undefined;
 
-  // Pi Web turns a command status into a button. Pi's terminal shows the label.
+  // Omp Web turns a command status into a button. Pi's terminal shows the label.
   pi.on("session_start", (_event, ctx) => {
     if (ctx.hasUI && ctx.mode === "tui") ctx.ui.setStatus("command:/buddy", "Pi Buddy");
   });
@@ -78,13 +78,13 @@ export default function buddy(pi: ExtensionAPI) {
       try {
         await ctx.ui.custom<void>((tui, _theme, _keys, done) => {
           redraw = () => tui.requestRender();
-          pi.events.emit("pi-web/v1/claim-ui", {
+          pi.events.emit("omp-web/v1/claim-ui", {
             placement: "panel",
             entry: "./dist/buddy.mjs",
             props: () => snapshot,
           });
           return {
-            render: () => ["Pi Buddy", "   ___", "  [o o]", "  /[_]\\", "   |_|", "3D preview in Pi Web · Esc to close"],
+            render: () => ["Pi Buddy", "   ___", "  [o o]", "  /[_]\\", "   |_|", "3D preview in Omp Web · Esc to close"],
             handleInput: (key) => {
               if (key === "\x1b") done();
             },

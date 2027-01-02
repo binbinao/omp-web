@@ -15,7 +15,7 @@ import {
   isValidWebSessionToken,
   isValidBasicAuthorization,
   isWebPasswordEnabled,
-  PI_WEB_SESSION_COOKIE,
+  OMP_WEB_SESSION_COOKIE,
 } from "@/lib/web-auth";
 
 function tooManyAttempts(retryAfterMs: number): NextResponse {
@@ -29,7 +29,7 @@ function tooManyAttempts(retryAfterMs: number): NextResponse {
 }
 
 /**
- * A request Pi Web's own page made: a fetch, its event streams, an image. A
+ * A request Omp Web's own page made: a fetch, its event streams, an image. A
  * Basic challenge there makes the browser ask for a username over the page,
  * which goes to the login page itself instead. Fetch Metadata is not sent to a
  * plain-http LAN address, the usual way a password is used, but the page's
@@ -85,7 +85,7 @@ function routeRequest(request: NextRequest): NextResponse {
     return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
   }
 
-  const password = process.env.PI_WEB_PASSWORD;
+  const password = process.env.OMP_WEB_PASSWORD;
   if (!isWebPasswordEnabled(password)) {
     if (request.nextUrl.pathname === "/login") {
       return NextResponse.redirect(new URL("/", request.url));
@@ -93,7 +93,7 @@ function routeRequest(request: NextRequest): NextResponse {
     return NextResponse.next();
   }
 
-  let authenticated = isValidWebSessionToken(request.cookies.get(PI_WEB_SESSION_COOKIE)?.value, password);
+  let authenticated = isValidWebSessionToken(request.cookies.get(OMP_WEB_SESSION_COOKIE)?.value, password);
   const authorization = isApiRequest ? request.headers.get("authorization") : null;
   if (!authenticated && authorization && /^Basic\s/i.test(authorization)) {
     // Every Basic header is a password guess, so it shares the login form's
@@ -122,7 +122,7 @@ function routeRequest(request: NextRequest): NextResponse {
       }
       return NextResponse.redirect(loginUrl);
     }
-    // The code tells the page that Pi Web itself, not a proxy in front of
+    // The code tells the page that Omp Web itself, not a proxy in front of
     // it, refused: the request reached no route, and the page signs in again.
     return NextResponse.json({ error: "Authentication required", code: SIGNED_OUT_CODE }, {
       status: 401,

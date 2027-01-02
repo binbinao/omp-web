@@ -17,8 +17,8 @@ import { pathToFileURL } from "node:url";
 
 // MCP support the SDK ships but its package does not export (ADR 0006): the
 // connection class, the stdio transport, the `mcp.json` editor and OAuth
-// sign-in. They are loaded by file URL from the same SDK copy pi-web runs, so
-// that `instanceof` checks inside the SDK see the classes pi-web constructs.
+// sign-in. They are loaded by file URL from the same SDK copy omp-web runs, so
+// that `instanceof` checks inside the SDK see the classes omp-web constructs.
 // An SDK upgrade that moves or renames any of them turns MCP off with a reason
 // instead of misbehaving; `lib/pi-sdk-internals.test.mjs` pins the contract.
 
@@ -130,7 +130,7 @@ export interface McpOAuthSettings {
   authServerMetadataUrl?: URL;
 }
 
-/** The part of pi-mcp's `McpClient` that pi-web reads. */
+/** The part of pi-mcp's `McpClient` that omp-web reads. */
 export interface McpClient {
   readonly connectionState: "idle" | "connecting" | "connected" | "closed";
   readonly serverInfo: { name: string; version: string; title?: string } | undefined;
@@ -153,7 +153,7 @@ export interface McpServerConnectionOptions {
   onChange?: (connection: McpServerConnection) => void;
 }
 
-/** The part of the SDK's `McpServerConnection` that pi-web uses. */
+/** The part of the SDK's `McpServerConnection` that omp-web uses. */
 export interface McpServerConnection {
   readonly entry: McpServerEntry;
   state: McpServerState;
@@ -294,7 +294,7 @@ function packageImportEntry(manifest: unknown): string | undefined {
 }
 
 /**
- * pi-mcp is a dependency of the SDK, not of pi-web, so it is resolved from the
+ * pi-mcp is a dependency of the SDK, not of omp-web, so it is resolved from the
  * SDK file that imports it: the copy runtime.js uses, whether npm nested it
  * under the SDK or hoisted it.
  */
@@ -366,7 +366,7 @@ function sdkMembers(modules: LoadedModules): Record<string, unknown> | string {
  */
 function sharesStdioTransport(internals: PiSdkInternals): boolean {
   const probe = internals.createDefaultTransport(
-    { name: "pi-web-probe", config: { command: "pi-web-probe" }, source: "pi-web" },
+    { name: "omp-web-probe", config: { command: "omp-web-probe" }, source: "omp-web" },
     internals.packageDir,
     undefined,
   );
@@ -401,7 +401,7 @@ export async function importPiSdkInternals(options: {
 
   const modules = await importSdkModules(packageDir);
   if (typeof modules === "string") return { ok: false, reason: modules };
-  // The SDK root pi-web imports normally must be the same module instance.
+  // The SDK root omp-web imports normally must be the same module instance.
   if (modules.mcpExtension.createMcpExtension !== createMcpExtension) {
     return { ok: false, reason: `${SDK_MODULES.mcpExtension} loaded as a second copy of ${SDK_PACKAGE}` };
   }
@@ -420,11 +420,11 @@ export async function importPiSdkInternals(options: {
 
 // Route handlers and instrumentation are bundled into separate module graphs,
 // and hot reload re-evaluates this module; globalThis keeps one load per process.
-const INTERNALS_KEY: symbol = Symbol.for("pi-web.piSdkInternals");
+const INTERNALS_KEY: symbol = Symbol.for("omp-web.piSdkInternals");
 
 /**
  * The SDK's unexported MCP modules, loaded once per server process. When this
- * returns `ok: false`, MCP stays off: pi-web never falls back to transports
+ * returns `ok: false`, MCP stays off: omp-web never falls back to transports
  * that pass the server's whole environment to MCP servers.
  */
 export function loadPiSdkInternals(): Promise<PiSdkInternalsResult> {

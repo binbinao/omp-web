@@ -33,7 +33,7 @@ interface TerminalRecord {
 }
 
 declare global {
-  var __piWebTerminals: Map<string, TerminalRecord> | undefined;
+  var __ompWebTerminals: Map<string, TerminalRecord> | undefined;
 }
 
 // ponytail: bounded replay; use terminal serialization if full-screen snapshots become necessary.
@@ -68,16 +68,16 @@ async function runsForegroundProgram(shellPid: number): Promise<boolean> {
 export const terminalChecks = { runsForegroundProgram };
 
 function registry(): Map<string, TerminalRecord> {
-  if (!globalThis.__piWebTerminals) {
-    globalThis.__piWebTerminals = new Map();
+  if (!globalThis.__ompWebTerminals) {
+    globalThis.__ompWebTerminals = new Map();
     const shutdown = () => {
-      for (const id of globalThis.__piWebTerminals!.keys()) killTerminal(id, true);
+      for (const id of globalThis.__ompWebTerminals!.keys()) killTerminal(id, true);
     };
     process.once("exit", shutdown);
     process.once("SIGINT", shutdown);
     process.once("SIGTERM", shutdown);
   }
-  return globalThis.__piWebTerminals;
+  return globalThis.__ompWebTerminals;
 }
 
 /**
@@ -233,7 +233,7 @@ export function getTerminalCwd(id: string): string | undefined {
  */
 export function getTerminalStats(now = Date.now()): DebugServerGlobal["terminals"] {
   const stats: DebugServerGlobal["terminals"] = { count: 0, listeners: 0, detached: 0, exited: 0, nextCleanupAt: null };
-  const terminals = globalThis.__piWebTerminals;
+  const terminals = globalThis.__ompWebTerminals;
   if (!(terminals instanceof Map)) return stats;
   for (const record of terminals.values()) {
     const listeners = record.listeners?.size ?? 0;

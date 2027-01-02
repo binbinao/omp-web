@@ -48,7 +48,7 @@ function post(body, headers = JSON_HEADERS) {
   }));
 }
 
-/** A session file as pi writes it: header, then one exchange; a subagent's or a side chat's carries pi-web's meta entry. */
+/** A session file as pi writes it: header, then one exchange; a subagent's or a side chat's carries omp-web's meta entry. */
 async function writeSession(dir, name, { id, cwd, parentSession, subagentOf, sideOf, titleFirst }) {
   const path = join(dir, `${name}.jsonl`);
   const lines = [];
@@ -59,7 +59,7 @@ async function writeSession(dir, name, { id, cwd, parentSession, subagentOf, sid
   if (subagentOf) {
     lines.push({
       type: "custom",
-      customType: "pi-web:subagent",
+      customType: "omp-web:subagent",
       id: `${id}-meta`,
       parentId: null,
       timestamp: TIME,
@@ -69,7 +69,7 @@ async function writeSession(dir, name, { id, cwd, parentSession, subagentOf, sid
   if (sideOf) {
     lines.push({
       type: "custom",
-      customType: "pi-web:side",
+      customType: "omp-web:side",
       id: `${id}-meta`,
       parentId: null,
       timestamp: TIME,
@@ -85,7 +85,7 @@ async function writeSession(dir, name, { id, cwd, parentSession, subagentOf, sid
 }
 
 async function scratchAgentDir(t) {
-  const dir = await mkdtemp(join(tmpdir(), "pi-web-delete-route-"));
+  const dir = await mkdtemp(join(tmpdir(), "omp-web-delete-route-"));
   const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
   const previousRegistry = globalThis.__piSessions;
   process.env.PI_CODING_AGENT_DIR = dir;

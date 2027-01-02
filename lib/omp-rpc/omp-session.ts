@@ -1,7 +1,7 @@
 /**
- * One `omp --mode rpc` child process behind pi-web's session facade (ADR 0010).
+ * One `omp --mode rpc` child process behind omp-web's session facade (ADR 0010).
  *
- * pi-web's browser contract is what stays fixed: `POST /api/agent/{id}` carries pi-web command
+ * omp-web's browser contract is what stays fixed: `POST /api/agent/{id}` carries omp-web command
  * objects, `/api/agent/{id}/events` carries `ServerAgentEvent`s. This class is the layer between
  * those and omp: it owns the child, dispatches one browser command to one RPC call or control
  * frame, projects the answer onto the shape the page reads, and turns omp's frame stream into the
@@ -43,7 +43,7 @@ export interface OmpSessionOptions {
   cwd: string
   /** An existing omp session file to continue; a fresh session starts when it is absent. */
   sessionFile?: string
-  /** pi-web's own session id, kept for logs and the page's address. */
+  /** omp-web's own session id, kept for logs and the page's address. */
   clientSessionId?: string
   agentDir?: string
   binary?: string
@@ -53,7 +53,7 @@ export interface OmpSessionOptions {
   model?: { provider: string; modelId: string }
   thinkingLevel?: ThinkingLevel
   /**
-   * Ask omp for whole partial assistant messages ('full') or deltas ('delta'). pi-web patches the
+   * Ask omp for whole partial assistant messages ('full') or deltas ('delta'). omp-web patches the
    * transcript from a snapshot of the partial message, so 'full' is the default here.
    */
   messageUpdates?: 'full' | 'delta'
@@ -80,7 +80,7 @@ const SESSION_FRAMES: ReadonlySet<string> = new Set([
 ])
 
 export class OmpSession {
-  /** pi-web's id for this session; omp's own sessionId is the one it reports. */
+  /** omp-web's id for this session; omp's own sessionId is the one it reports. */
   readonly clientSessionId: string
   readonly #options: OmpSessionOptions
   readonly #transport: OmpTransport
@@ -233,7 +233,7 @@ export class OmpSession {
   /** Handshake, then the switches the page needs, then one state read. */
   async start(): Promise<void> {
     await this.#transport.start()
-    // omp sends deltas unless asked for whole partials; pi-web patches from a message snapshot.
+    // omp sends deltas unless asked for whole partials; omp-web patches from a message snapshot.
     await this.#rpc('set_event_filter', { events: null, messageUpdates: this.#options.messageUpdates ?? 'full' })
     if (this.#options.sessionFile) {
       await this.#rpc('switch_session', { sessionPath: this.#options.sessionFile })
@@ -257,8 +257,8 @@ export class OmpSession {
   // -- the browser command boundary -----------------------------------------
 
   /**
-   * One `POST /api/agent/{id}` command. The answer is pi-web's: an omp result as it is, a
-   * projection where the shapes differ, and pi-web's own refusal for a command omp has no
+   * One `POST /api/agent/{id}` command. The answer is omp-web's: an omp result as it is, a
+   * projection where the shapes differ, and omp-web's own refusal for a command omp has no
    * counterpart for.
    */
   async send(command: BrowserCommand): Promise<unknown> {

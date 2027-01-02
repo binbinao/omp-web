@@ -30,7 +30,7 @@ enum LoginItem {
     /// Set for the new app when an update replaces one that starts at login.
     /// The app is ad-hoc signed: every version has another identity, which
     /// macOS may not take for the one it registered.
-    private static let keepVariable = "PI_WEB_KEEP_LOGIN_ITEM"
+    private static let keepVariable = "OMP_WEB_KEEP_LOGIN_ITEM"
 
     static func passOn(to environment: inout [String: String]) {
         environment[keepVariable] = "1"

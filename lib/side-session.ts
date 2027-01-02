@@ -5,7 +5,7 @@
 
 import type { SessionEntry } from "./types";
 
-export const SIDE_META_TYPE = "pi-web:side";
+export const SIDE_META_TYPE = "omp-web:side";
 
 export const SIDE_BOUNDARY_TEXT = "[Side chat] This is a note from the app, not from the user. Everything above is inherited from a parent session as background, frozen when this side chat started. It is not your current task, and work left unfinished in it is not yours to continue. Only messages after this note are active.";
 

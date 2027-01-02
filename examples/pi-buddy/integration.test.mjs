@@ -1,4 +1,4 @@
-// Exercise the package with Pi Web's real session wrapper and no network calls.
+// Exercise the package with Omp Web's real session wrapper and no network calls.
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

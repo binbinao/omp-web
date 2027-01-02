@@ -11,7 +11,7 @@ the parent's cache from token one (see the notes in those decisions).
 
 Codex's `/side` forks the current chat for a detour: its history stays available
 to the model, a hidden boundary says that history is not the current task, and
-nesting is refused. Pi Web needs the same during a long run, without steering the
+nesting is refused. Omp Web needs the same during a long run, without steering the
 task or losing the parent's context.
 
 - One session file has one live wrapper and one leaf, so a side chat beside a
@@ -27,7 +27,7 @@ task or losing the parent's context.
 1. **Storage: the sidebar's Fork.** `createSideSession()` and `forkSessionBranch()`
    share one copy (`lib/session-fork.ts`) and one route
    (`POST /api/sessions/[id]/fork`, `{ side: true }`). The copy carries one
-   `pi-web:side` custom entry (`version`, `parentSessionId`, `createdAt`) directly
+   `omp-web:side` custom entry (`version`, `parentSessionId`, `createdAt`) directly
    after the header, where the list's bounded head read finds it, with the first
    copied entry chained under it, and ends on a hidden boundary message.
 
@@ -58,7 +58,7 @@ task or losing the parent's context.
    from the whole file, so the copy of one branch gets the pin written again, or
    going back behind a pin would widen the tools. Extensions, skills and context
    files stay loaded, so extension and subagent tools register and are named
-   (and blocked). Of pi-web's built-ins only `codemode` is created, in the
+   (and blocked). Of omp-web's built-ins only `codemode` is created, in the
    parent's place: its `prepareLoadout` hook shapes a Code mode parent's
    requests (under `codemode.mode: "only"` it hides the direct tools'
    declarations from every request), and it runs when the parent's loadout has

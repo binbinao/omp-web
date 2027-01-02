@@ -18,8 +18,8 @@ FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     HOME=/home/node \
     PORT=30141 \
-    PI_WEB_HOSTNAME=0.0.0.0 \
-    PI_WEB_NO_OPEN=1
+    OMP_WEB_HOSTNAME=0.0.0.0 \
+    OMP_WEB_NO_OPEN=1
 
 # git is used by project tools; bash is needed by the agent's shell tool and terminal;
 # openssh-client gives git its ssh transport plus ssh-keygen and ssh-keyscan.
@@ -29,7 +29,7 @@ RUN apt-get update \
     && mkdir -p /home/node/.omp/agent /home/node/.pi/agent /home/node/.agents/skills /home/node/omp-cwd \
     && chown -R node:node /home/node/.omp /home/node/.pi /home/node/.agents /home/node/omp-cwd
 
-# pi-web's web terminal opens $SHELL
+# omp-web's web terminal opens $SHELL
 ENV SHELL=/bin/bash
 
 WORKDIR /app
@@ -44,4 +44,4 @@ EXPOSE 30141
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT}`).then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))"]
 
-CMD ["node", "bin/pi-web.js"]
+CMD ["node", "bin/omp-web.js"]

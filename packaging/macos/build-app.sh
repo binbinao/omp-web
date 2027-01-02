@@ -7,8 +7,8 @@
 #   packaging/macos/build-app.sh
 #
 # ARCH            arm64 (default) or x64; either builds on either Mac
-# PI_WEB_TARBALL  bundle this `npm pack` tarball (CI: the release's own build)
-# PI_WEB_VERSION  else this npm version (default: this checkout's package.json)
+# OMP_WEB_TARBALL  bundle this `npm pack` tarball (CI: the release's own build)
+# OMP_WEB_VERSION  else this npm version (default: this checkout's package.json)
 # NODE_VERSION    Node.js to download from nodejs.org (default: packaging/node-version,
 #                 shared by both apps: bump it for each Node.js security release)
 # NODE_DIR        use an installed official Node.js instead (e.g. /usr/local)
@@ -24,7 +24,7 @@ case "$arch" in
   x64) swift_arch=x86_64 ;;
   *) echo "ARCH must be arm64 or x64" >&2; exit 1 ;;
 esac
-version="${PI_WEB_VERSION:-$(node -p "require('$repo/package.json').version")}"
+version="${OMP_WEB_VERSION:-$(node -p "require('$repo/package.json').version")}"
 node_version="${NODE_VERSION:-$(tr -d '[:space:]' < "$here/../node-version")}"
 
 out="$here/out"
@@ -61,8 +61,8 @@ rm -rf "$payload/node/lib/node_modules/corepack"
 ln -s ../lib/node_modules/npm/bin/npm-cli.js "$payload/node/bin/npm"
 ln -s ../lib/node_modules/npm/bin/npx-cli.js "$payload/node/bin/npx"
 
-if [[ -n "${PI_WEB_TARBALL:-}" ]]; then
-  spec="$(cd "$(dirname "$PI_WEB_TARBALL")" && pwd)/$(basename "$PI_WEB_TARBALL")"
+if [[ -n "${OMP_WEB_TARBALL:-}" ]]; then
+  spec="$(cd "$(dirname "$OMP_WEB_TARBALL")" && pwd)/$(basename "$OMP_WEB_TARBALL")"
   version="$(tar -xOzf "$spec" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).version")"
 else
   spec="@binbinao/omp-web@$version"
@@ -74,7 +74,7 @@ echo '{"private":true}' > "$payload/app/package.json"
 npm install --prefix "$payload/app" --omit=dev --no-audit --no-fund --no-package-lock \
   --os=darwin --cpu="$arch" "$spec"
 rm -f "$payload/app/package.json"
-# pi-web's postinstall (bin/prepare-terminal.js) marks the host's spawn-helper
+# omp-web's postinstall (bin/prepare-terminal.js) marks the host's spawn-helper
 # executable; on a cross-arch build that is not the one this app runs.
 chmod +x "$payload/app/node_modules/node-pty/prebuilds/darwin-$arch/spawn-helper"
 
@@ -93,7 +93,7 @@ find "$payload" -name "*.map" -type f -delete
 # (a loose HISTORY* took caniuse-lite's features/history.js) (about a third of
 # the files: fewer to unzip, copy and delete). pi's own packages stay whole:
 # pi points the model at its README, docs and examples (getReadmePath,
-# getDocsPath), and pi-web is the app itself. Licenses stay everywhere.
+# getDocsPath), and omp-web is the app itself. Licenses stay everywhere.
 find "$payload" \( -path "*/node_modules/@earendil-works" -o -path "*/node_modules/@binbinao" \) -prune -o \
   -type f \( -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" \
     -o -iname "README" -o -iname "README.md" -o -iname "README.markdown" -o -iname "README.txt" \

@@ -2,7 +2,7 @@
 
 Omp Web runs exclusively on the `omp` RPC runtime ([ADR 0010](../adr/0010-omp-rpc-runtime.md),
 [ADR 0012](../adr/0012-omp-only-runtime.md)). The HTTP, API and SSE contract stays intact while an
-`omp --mode rpc` child process owns each session. `PI_WEB_OMP_BINARY` and `PI_WEB_OMP_AGENT_DIR`
+`omp --mode rpc` child process owns each session. `OMP_WEB_OMP_BINARY` and `OMP_WEB_OMP_AGENT_DIR`
 point omp at another install. Files:
 `lib/omp-rpc/wire.ts` (omp's wire types), `lib/omp-rpc/transport.ts` (the child process and its
 frames), `lib/omp-rpc/omp-session.ts` (one omp session), `lib/omp-rpc/omp-wrapper.ts` (the
@@ -13,7 +13,7 @@ overrides and `settingsAgentDir()`), `lib/omp-rpc/omp-catalog.ts` (omp's own mod
 `/api/models`), `lib/settings/` (omp settings adapters), `lib/session-runtime-constants.ts`
 (shared timeouts, read-only command rules, and start options), and `lib/rpc-manager.ts`.
 
-The removed pi runtime switch (`PI_WEB_AGENT_RUNTIME`), `resolveAgentRuntimeKind()`,
+The removed pi runtime switch (`OMP_WEB_AGENT_RUNTIME`), `resolveAgentRuntimeKind()`,
 `ompRuntimeEnabled()`, `AgentSessionWrapper`, `extension-ui-host`, `builtin-extensions`,
 `mcp-host`, pi subagent runtime modules, and pi settings adapters are gone. Legacy pi-only routes
 (app/api/auth/* (removed, ADR 0012), app/api/models/default (removed, ADR 0012), app/api/models/enabled (removed, ADR 0012), app/api/models/refresh (removed, ADR 0012),

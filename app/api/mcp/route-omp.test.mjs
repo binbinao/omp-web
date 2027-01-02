@@ -8,12 +8,12 @@ import { createJiti } from "jiti";
 
 // GET and POST /api/mcp run against a temporary omp agent dir and project dir,
 // never the real ~/.omp/agent.
-const root = realpathSync(await mkdtemp(join(tmpdir(), "pi-web-mcp-omp-route-")));
+const root = realpathSync(await mkdtemp(join(tmpdir(), "omp-web-mcp-omp-route-")));
 const agentDir = join(root, "agent");
 const cwd = join(root, "project");
 const deniedCwd = join(root, "denied");
-const previousOmpDir = process.env.PI_WEB_OMP_AGENT_DIR;
-process.env.PI_WEB_OMP_AGENT_DIR = agentDir;
+const previousOmpDir = process.env.OMP_WEB_OMP_AGENT_DIR;
+process.env.OMP_WEB_OMP_AGENT_DIR = agentDir;
 await mkdir(agentDir, { recursive: true });
 await mkdir(join(cwd, ".omp"), { recursive: true });
 await mkdir(deniedCwd, { recursive: true });
@@ -26,8 +26,8 @@ allowFileRoot(cwd);
 
 after(async () => {
   getAdditionalAllowedRoots().delete(cwd);
-  if (previousOmpDir === undefined) delete process.env.PI_WEB_OMP_AGENT_DIR;
-  else process.env.PI_WEB_OMP_AGENT_DIR = previousOmpDir;
+  if (previousOmpDir === undefined) delete process.env.OMP_WEB_OMP_AGENT_DIR;
+  else process.env.OMP_WEB_OMP_AGENT_DIR = previousOmpDir;
   await rm(root, { recursive: true, force: true });
 });
 

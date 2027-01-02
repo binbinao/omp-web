@@ -22,7 +22,7 @@
     "ios_saf 16.2"
   ],
   "bin": {
-    "omp-web": "bin/pi-web.js"
+    "omp-web": "bin/omp-web.js"
   },
   "files": [
     "bin",

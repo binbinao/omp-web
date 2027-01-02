@@ -6,11 +6,11 @@ Three hooks for code that runs alongside Omp Web: a browser event for apps that 
 
 Electron wrappers and other downstream integrations can provide a session-row
 context menu without patching `SessionSidebar`. Listen for the cancelable
-`pi-web:session-row-contextmenu` browser event and call `preventDefault()`
+`omp-web:session-row-contextmenu` browser event and call `preventDefault()`
 synchronously when the integration will handle it:
 
 ```js
-window.addEventListener("pi-web:session-row-contextmenu", (event) => {
+window.addEventListener("omp-web:session-row-contextmenu", (event) => {
   event.preventDefault();
   const { id, path, cwd, name, clientX, clientY, refresh } = event.detail;
 
@@ -36,7 +36,7 @@ Server-side omp extensions with detached work can prevent automatic idle
 session eviction through the versioned global registry:
 
 ```js
-const liveness = globalThis[Symbol.for("@agegr/pi-web/session-liveness/v1")];
+const liveness = globalThis[Symbol.for("@binbinao/omp-web/session-liveness/v1")];
 const release = liveness?.version === 1
   ? liveness.register({
       name: "my-extension",
@@ -71,14 +71,14 @@ export default function (pi) {
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const answers = await ctx.ui.custom((tui, theme, keybindings, done) => {
         // Before the factory's first await: this request is answered by the card.
-        pi.events.emit("pi-web/v1/claim-ui", { toolCallId });
+        pi.events.emit("omp-web/v1/claim-ui", { toolCallId });
         return new QuestionnaireComponent(params, theme, done); // the CLI's TUI
       });
       return { content: [{ type: "text", text: format(answers) }], details: { answers } };
     },
   });
 
-  pi.events.emit("pi-web/v1/tool-card", { tool: "ask_user", entry: "./web/card.ts" });
+  pi.events.emit("omp-web/v1/tool-card", { tool: "ask_user", entry: "./web/card.ts" });
 }
 ```
 
@@ -112,7 +112,7 @@ export default function askUserCard(card) {
   only: no `enum`, no `namespace`). The module is one self-contained file:
   imports are not resolved, so bundle anything bigger first.
 - **Sandbox.** The card runs in a `sandbox="allow-scripts"` frame without
-  `allow-same-origin` and with `connect-src 'none'`: no cookies, no Pi Web API,
+  `allow-same-origin` and with `connect-src 'none'`: no cookies, no Omp Web API,
   no network. Inline styles, `data:` and `blob:` images work. A click in the
   card may call `requestFullscreen()`.
 - **Fallback.** A card that fails to load, throws, or does not start within 5
@@ -129,7 +129,7 @@ so the claim names the module, where it goes, and what feeds it:
 pi.registerCommand("tic-tac-toe", {
   handler: async (args, ctx) => {
     await ctx.ui.custom((tui, theme, keybindings, done) => {
-      pi.events.emit("pi-web/v1/claim-ui", {
+      pi.events.emit("omp-web/v1/claim-ui", {
         entry: "./web/board.ts",           // inside this extension's folder
         placement: "panel",                // or "float", the default
         props: () => game,                 // JSON the card draws, read on each render

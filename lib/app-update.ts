@@ -32,7 +32,7 @@ export function isNewerStableVersion(candidate: string, current: string): boolea
   return false;
 }
 
-export function getPiWebReleaseUrl(version: string): string | null {
+export function getOmpWebReleaseUrl(version: string): string | null {
   if (!parseStableVersion(version)) return null;
   return `https://github.com/binbinao/omp-web/releases/tag/v${version}`;
 }
@@ -60,7 +60,7 @@ export async function fetchLatestAppUpdate(
 
   const body = await response.json() as { tag_name?: unknown } | null;
   const latestVersion = parseReleaseTagVersion(body?.tag_name);
-  const releaseUrl = latestVersion ? getPiWebReleaseUrl(latestVersion) : null;
+  const releaseUrl = latestVersion ? getOmpWebReleaseUrl(latestVersion) : null;
   if (!latestVersion || !releaseUrl) throw new Error("GitHub Releases returned an invalid tag_name");
 
   return {

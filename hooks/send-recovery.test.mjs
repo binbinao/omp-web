@@ -406,7 +406,7 @@ test("normal send: a definite refusal gives the text back at once and drops the 
   });
 });
 
-test("normal send: Pi Web's own sign-in refusal gives the text back at once, as a refusal does", async () => {
+test("normal send: Omp Web's own sign-in refusal gives the text back at once, as a refusal does", async () => {
   await withSetup({}, async (env) => {
     const { sending } = await sendNormal(env);
     await env.answer("signedOut");

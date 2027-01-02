@@ -106,7 +106,7 @@ option numbers, such as `1,3`, and takes your own words after a semicolon:
 | `first-run.ts` | pi | The one-time hint, remembered by `pi-ask-user.json` in pi's agent dir |
 | `web/ask-user.ts` | Omp Web's card frame | The card: one self-contained module with no imports, so it copies the shapes it needs |
 
-From a checkout of the pi-web repository, `pi install ./examples/pi-ask-user`
+From a checkout of the omp-web repository, `pi install ./examples/pi-ask-user`
 loads the folder where it is, so an edit shows after `/reload`.
 
 ## Writing a web card of your own
@@ -118,11 +118,11 @@ The card and the terminal questionnaire answer the same `ctx.ui.custom()` call:
 ```ts
 // extension.ts
 const value = await ctx.ui.custom((tui, theme, _keybindings, done) => {
-  pi.events.emit("pi-web/v1/claim-ui", { toolCallId }); // Omp Web: the card answers this
+  pi.events.emit("omp-web/v1/claim-ui", { toolCallId }); // Omp Web: the card answers this
   return new Questionnaire(tui, questions, theme, done);
 });
 
-pi.events.emit("pi-web/v1/tool-card", { tool: "ask_user", entry: "./web/ask-user.ts" });
+pi.events.emit("omp-web/v1/tool-card", { tool: "ask_user", entry: "./web/ask-user.ts" });
 ```
 
 The pi CLI ignores both messages. In Omp Web, the card's `card.done(answers)` is

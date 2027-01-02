@@ -1,4 +1,4 @@
-const RELOADED_AT_KEY = "pi-web:outdated-reload-at";
+const RELOADED_AT_KEY = "omp-web:outdated-reload-at";
 /** A part still missing this soon after the reload is missing from the new build too. */
 const RELOAD_AGAIN_AFTER_MS = 30_000;
 const ASK_AGAIN_MS = 2_000;
@@ -19,13 +19,13 @@ function mayReload(): boolean {
   }
 }
 
-/** Whether a reload would reach Pi Web: not while it restarts, or before a woken phone has its network. */
+/** Whether a reload would reach Omp Web: not while it restarts, or before a woken phone has its network. */
 async function serverAnswers(): Promise<boolean> {
   // A controller and a timer: no AbortSignal.timeout on Safari 16.2.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ANSWER_TIMEOUT_MS);
   try {
-    // A redirect is an answer too: to Pi Web's own sign-in, or to that of a proxy in front of it.
+    // A redirect is an answer too: to Omp Web's own sign-in, or to that of a proxy in front of it.
     const response = await fetch(window.location.href, { method: "HEAD", cache: "no-store", redirect: "manual", signal: controller.signal });
     return response.ok || response.type === "opaqueredirect";
   } catch {

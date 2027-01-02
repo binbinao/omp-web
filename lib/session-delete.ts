@@ -35,7 +35,7 @@ import { errorMessage } from "./errors";
 // (`wasSessionDeleted()`, the events route) instead of retrying a 404. An
 // unknown id alone does not say that: pi writes a new session's file only
 // with its first reply, so a restart mid-reply forgets that session too.
-const DELETED_IDS_KEY = Symbol.for("pi-web:deleted-session-ids");
+const DELETED_IDS_KEY = Symbol.for("omp-web:deleted-session-ids");
 const MAX_DELETED_IDS = 1000;
 
 function deletedIds(): Set<string> {
@@ -271,7 +271,7 @@ export async function deleteSessions(
   try {
     await forgetSessionUiState(deletedSessionIds);
   } catch (error) {
-    console.warn(`[pi-web] could not clear the sidebar state of deleted sessions: ${errorMessage(error)}`);
+    console.warn(`[omp-web] could not clear the sidebar state of deleted sessions: ${errorMessage(error)}`);
   }
   invalidateSessionListCache();
   return { deleted: [...deletedSessionIds], missing, running };

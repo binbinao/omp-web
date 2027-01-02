@@ -102,7 +102,7 @@ test("a row's state follows the file, the most important reason first", () => {
   assert.equal(mcpServerRowState(server(), on), "on");
   // pi refuses the entry: nothing else about it matters.
   assert.equal(mcpServerRowState(server({ invalidError: "bad", enabled: false, webPasswordField: { kind: "header", name: "X" } }), on), "invalid");
-  // Pi Web refuses it even while turned off, since turning it on would be refused too.
+  // Omp Web refuses it even while turned off, since turning it on would be refused too.
   assert.equal(mcpServerRowState(server({ enabled: false, webPasswordField: { kind: "header", name: "X" } }), on), "web-password");
   assert.equal(mcpServerRowState(server({ enabled: false }), { mcpAvailable: false, projectServersLoad: false }), "disabled");
   // A project entry connects only where the project's file is read.
@@ -408,7 +408,7 @@ test("the panel is read-only while MCP is off on the server, and for a project n
   for (const block of Object.keys(MCP_READ_ONLY_KEYS)) assert.equal(typeof messages[`mcp.reason.${block}`], "string", block);
 });
 
-test("a group switch sends only the servers it changes, and never turns on one that references PI_WEB_PASSWORD", () => {
+test("a group switch sends only the servers it changes, and never turns on one that references OMP_WEB_PASSWORD", () => {
   const servers = [
     server({ name: "on" }),
     server({ name: "off", enabled: false }),
@@ -417,7 +417,7 @@ test("a group switch sends only the servers it changes, and never turns on one t
   ];
   const names = ({ targets, keptOff }) => [targets.map((target) => target.name), keptOff];
   assert.deepEqual(names(mcpGroupSwitchTargets(servers, true)), [["off"], 1]);
-  // Switching off reaches every server that is on, a PI_WEB_PASSWORD one included.
+  // Switching off reaches every server that is on, a OMP_WEB_PASSWORD one included.
   assert.deepEqual(names(mcpGroupSwitchTargets(servers, false)), [["on", "pw-on"], 0]);
   assert.deepEqual(names(mcpGroupSwitchTargets([server({ name: "on" })], true)), [[], 0]);
 });
@@ -434,7 +434,7 @@ test("a group switch reads on once every server it can turn on is, so a click ca
       servers: servers.map((item) => (targets.includes(item) ? { ...item, enabled: next } : item)),
     };
   };
-  // A server on and one referencing PI_WEB_PASSWORD off: reading "every row on" kept this group
+  // A server on and one referencing OMP_WEB_PASSWORD off: reading "every row on" kept this group
   // off for good, so each click asked to turn it on, sent nothing, and it never switched off.
   let servers = [server({ name: "a" }), server({ name: "pw", enabled: false, webPasswordField: pwField })];
   assert.equal(mcpGroupSwitchChecked(servers), true);
@@ -450,7 +450,7 @@ test("a group switch reads on once every server it can turn on is, so a click ca
   assert.equal(mcpGroupSwitchChecked([server({ name: "a" }), server({ name: "b" })]), true);
   assert.equal(mcpGroupSwitchChecked([server({ name: "a" }), server({ name: "b", enabled: false })]), false);
   assert.equal(mcpGroupSwitchChecked([]), false);
-  // A PI_WEB_PASSWORD entry that is on counts as on, and switching off reaches it.
+  // A OMP_WEB_PASSWORD entry that is on counts as on, and switching off reaches it.
   assert.equal(mcpGroupSwitchChecked([server({ name: "pw", webPasswordField: pwField })]), true);
   // Nothing it could turn on: off, and a click only says why the entries stay off.
   servers = [server({ name: "pw", enabled: false, webPasswordField: pwField })];
@@ -767,9 +767,9 @@ test("a test is posted to its own route with the project only when given, and en
   const refused = await postMcpTest({ scope: "global", name: "pw" }, null, async () => ({
     ok: false,
     status: 409,
-    json: async () => ({ error: "references PI_WEB_PASSWORD", reason: "web-password", name: "pw" }),
+    json: async () => ({ error: "references OMP_WEB_PASSWORD", reason: "web-password", name: "pw" }),
   }));
-  assert.deepEqual(refused, { ok: false, error: { error: "references PI_WEB_PASSWORD", reason: "web-password", name: "pw" } });
+  assert.deepEqual(refused, { ok: false, error: { error: "references OMP_WEB_PASSWORD", reason: "web-password", name: "pw" } });
   // An answer that is not a test result is a failure, not a result.
   assert.deepEqual(await postMcpTest({ scope: "global", name: "x" }, null, async () => ({ ok: true, status: 200, json: async () => ({ servers: [] }) })), {
     ok: false,

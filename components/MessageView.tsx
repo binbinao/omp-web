@@ -1159,7 +1159,7 @@ export function ThinkingBlock({ block, duration, startedAt, sessionId, entryId, 
 function isSubagentToolDetails(value: unknown): value is SubagentToolDetails {
   if (!value || typeof value !== "object") return false;
   const details = value as Partial<SubagentToolDetails>;
-  return details.kind === "pi-web-subagent" && typeof details.sessionId === "string";
+  return details.kind === "omp-web-subagent" && typeof details.sessionId === "string";
 }
 
 /** Below this a tool card shows no time: it would read 0.0s on every quick read or search. */

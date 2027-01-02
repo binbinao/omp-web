@@ -3,7 +3,7 @@ import {
   isEventIncludedInSnapshot,
   toClientAgentEvent,
 } from "./agent-event-wire";
-import type { AgentWireEvent, PiWebAgentEvent, ServerAgentEvent, ToolExecutionUpdateWireEvent } from "./agent-events";
+import type { AgentWireEvent, OmpWebAgentEvent, ServerAgentEvent, ToolExecutionUpdateWireEvent } from "./agent-events";
 import type { DebugEventStream } from "./debug-types";
 import { errorMessage } from "./errors";
 import { withoutImageData } from "./live-images";
@@ -75,7 +75,7 @@ function isDroppableEvent(event: AgentWireEvent): boolean {
     && (update as { type: string }).type.endsWith("_delta");
 }
 function resolveBacklogLimitBytes(): number {
-  const raw = Number(process.env.PI_WEB_SSE_BACKLOG_LIMIT_BYTES);
+  const raw = Number(process.env.OMP_WEB_SSE_BACKLOG_LIMIT_BYTES);
   return Number.isFinite(raw) && raw >= 64 * 1024 ? raw : DEFAULT_BACKLOG_LIMIT_BYTES;
 }
 
@@ -91,8 +91,8 @@ function logBackpressure(
   lastBackpressureLogAt = now;
   const queued = `${Math.round(queuedBytes / 1024)} KB`;
   console.warn(closing
-    ? `[pi-web] Agent event stream for ${sessionId} closed: client backlog ${queued} exceeds ${Math.round(limitBytes / 1024)} KB; it reconnects and re-snapshots.`
-    : `[pi-web] Agent event stream for ${sessionId} is behind (${queued} queued): dropping rebuildable deltas (${droppedEvents} so far).`);
+    ? `[omp-web] Agent event stream for ${sessionId} closed: client backlog ${queued} exceeds ${Math.round(limitBytes / 1024)} KB; it reconnects and re-snapshots.`
+    : `[omp-web] Agent event stream for ${sessionId} is behind (${queued} queued): dropping rebuildable deltas (${droppedEvents} so far).`);
 }
 
 /**
@@ -109,7 +109,7 @@ function logBackpressure(
  * graphs, each with its own copy of this module; a plain module-level Set
  * would be two disconnected registries. Symbol.for + globalThis shares one.
  */
-const CLOSER_REGISTRY: symbol = Symbol.for("pi-web.agentEventStreamClosers");
+const CLOSER_REGISTRY: symbol = Symbol.for("omp-web.agentEventStreamClosers");
 type StreamCloser = (closeController: boolean | "error") => void;
 const activeStreamClosers: Set<StreamCloser> =
   ((globalThis as Record<symbol, Set<StreamCloser>>)[CLOSER_REGISTRY] ??= new Set<StreamCloser>());
@@ -119,7 +119,7 @@ const activeStreamClosers: Set<StreamCloser> =
  * older module copies share the closer Set's shape, and a stream opened before a hot reload of
  * this file is counted there but not listed here.
  */
-const STREAM_INFO_REGISTRY: symbol = Symbol.for("pi-web.agentEventStreamInfos");
+const STREAM_INFO_REGISTRY: symbol = Symbol.for("omp-web.agentEventStreamInfos");
 interface AgentEventStreamInfo {
   sessionId: string;
   holder: string | null;
@@ -218,7 +218,7 @@ export function createAgentEventStream(
         unsubscribe = null;
         if (abortHandler) req.signal.removeEventListener("abort", abortHandler);
         if (closeController === "error") {
-          try { controller.error(reason ?? new Error("pi-web server shutting down")); } catch { /* already closed */ }
+          try { controller.error(reason ?? new Error("omp-web server shutting down")); } catch { /* already closed */ }
         } else if (closeController) {
           try { controller.close(); } catch { /* stream already closed */ }
         }
@@ -258,7 +258,7 @@ export function createAgentEventStream(
           logBackpressure(sessionId, queuedBytes, backlogLimitBytes, droppedEvents, true);
           cleanup(
             "error",
-            new Error(`pi-web agent event stream closed: client backlog exceeded ${Math.round(backlogLimitBytes / 1024)} KB`),
+            new Error(`omp-web agent event stream closed: client backlog exceeded ${Math.round(backlogLimitBytes / 1024)} KB`),
           );
           return false;
         }
@@ -277,7 +277,7 @@ export function createAgentEventStream(
       );
       // The events this stream writes itself. The session's own are relayed through
       // toClientAgentEvent() (`forwardEvent`).
-      const write = (event: PiWebAgentEvent, options?: { droppable?: boolean }) => encode(event, options);
+      const write = (event: OmpWebAgentEvent, options?: { droppable?: boolean }) => encode(event, options);
       const flushToolUpdates = () => {
         toolUpdateTimer = null;
         const updates = [...pendingToolUpdates.values()];

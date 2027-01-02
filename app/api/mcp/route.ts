@@ -177,7 +177,7 @@ function resolveToggleTarget(
     );
   }
   if (enabled && findWebPasswordField(read.value, internals)) {
-    return new Refusal(409, "web-password", `"${server.name}" references PI_WEB_PASSWORD, so Omp Web does not turn it on`, { name: server.name });
+    return new Refusal(409, "web-password", `"${server.name}" references OMP_WEB_PASSWORD, so Omp Web does not turn it on`, { name: server.name });
   }
   return { name: server.name, entryEnabled: read.value.enabled !== false };
 }

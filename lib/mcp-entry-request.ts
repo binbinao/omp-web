@@ -16,9 +16,9 @@ import { isRecord } from "./is-record";
 // session: Settings › MCP's Test (`POST /api/mcp/test`) and its sign-in
 // (`POST /api/mcp/sign-in`). Each starts a process or contacts a URL and may
 // run a `!command` value, so each re-checks everything a session's start
-// would: the request is Pi Web's own, MCP is not off, the entry is read from
+// would: the request is Omp Web's own, MCP is not off, the entry is read from
 // its file (never a config from the browser) and valid, it does not reference
-// PI_WEB_PASSWORD, and a project entry's folder is allowed and trusted.
+// OMP_WEB_PASSWORD, and a project entry's folder is allowed and trusted.
 
 export interface McpEntryRefusal {
   status: number;
@@ -154,7 +154,7 @@ export function readMcpScope(value: unknown): McpScope | undefined {
  * (415, 400 `invalid-request`), the cwd (`cwd-*`; required for a project
  * entry), MCP off (409 `mcp-off`: SDK modules that cannot load), the entry:
  * its file's problems, missing (`server-missing`), not an object, refused by
- * validation (`server-invalid`), or referencing PI_WEB_PASSWORD
+ * validation (`server-invalid`), or referencing OMP_WEB_PASSWORD
  * (`web-password`).
  */
 export async function readConnectableMcpEntry(req: Request): Promise<McpConnectableEntry | McpEntryRefusal> {
@@ -202,7 +202,7 @@ export async function readConnectableMcpEntry(req: Request): Promise<McpConnecta
     if (typeof resolved === "string") return mcpEntryRefusal(409, "server-invalid", resolved, { name });
     const { config, configKey } = resolved;
     if (findWebPasswordField(config, internals)) {
-      return mcpEntryRefusal(409, "web-password", `"${name}" references PI_WEB_PASSWORD, so Omp Web does not connect it`, { name });
+      return mcpEntryRefusal(409, "web-password", `"${name}" references OMP_WEB_PASSWORD, so Omp Web does not connect it`, { name });
     }
     return {
       scope,

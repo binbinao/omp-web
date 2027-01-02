@@ -1,7 +1,7 @@
 import type { SessionInfo } from "./types";
 
 /** The hidden message at the end of a side chat's inherited history; the chat draws its line there. */
-export const SIDE_BOUNDARY_MESSAGE_TYPE = "pi-web:side-boundary";
+export const SIDE_BOUNDARY_MESSAGE_TYPE = "omp-web:side-boundary";
 
 /** Collapse a side chat's inherited parent messages by default until the user expands them. */
 export function getSideChatHistoryState(

@@ -6,12 +6,12 @@ import test from "node:test";
 import { NextRequest } from "next/server.js";
 import { createJiti } from "jiti";
 
-const original = { password: process.env.PI_WEB_PASSWORD, agentDir: process.env.PI_CODING_AGENT_DIR };
-const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pi-web-html-preview-route-")));
+const original = { password: process.env.OMP_WEB_PASSWORD, agentDir: process.env.PI_CODING_AGENT_DIR };
+const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "omp-web-html-preview-route-")));
 process.env.PI_CODING_AGENT_DIR = path.join(base, "agent");
 test.after(() => {
-  if (original.password === undefined) delete process.env.PI_WEB_PASSWORD;
-  else process.env.PI_WEB_PASSWORD = original.password;
+  if (original.password === undefined) delete process.env.OMP_WEB_PASSWORD;
+  else process.env.OMP_WEB_PASSWORD = original.password;
   if (original.agentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
   else process.env.PI_CODING_AGENT_DIR = original.agentDir;
   fs.rmSync(base, { recursive: true, force: true });
@@ -67,7 +67,7 @@ test("the page and its files come back sandboxed, the page with the storage shim
   assert.equal(page.headers.get("content-security-policy"), `sandbox ${HTML_PREVIEW_SANDBOX}`);
   assert.equal(page.headers.get("access-control-allow-origin"), "*");
   assert.equal(page.headers.get("x-content-type-options"), "nosniff");
-  assert.match(await page.text(), /^<!doctype html><html data-pi-l="1"><head data-pi-l="1"><script data-pi-web-polyfill="storage">[\s\S]*<script data-pi-web-polyfill="pick">[\s\S]*<link data-pi-l="1" rel=stylesheet href=style.css>/);
+  assert.match(await page.text(), /^<!doctype html><html data-pi-l="1"><head data-pi-l="1"><script data-omp-web-polyfill="storage">[\s\S]*<script data-omp-web-polyfill="pick">[\s\S]*<link data-pi-l="1" rel=stylesheet href=style.css>/);
   assert.equal(fs.readFileSync(path.join(project, "site/index.html"), "utf8").includes("polyfill"), false);
 
   const css = await serve(body.url.replace("index.html", "style.css"));
@@ -99,7 +99,7 @@ test("unknown tokens, dot files and missing files are not found", async () => {
 });
 
 test("the proxy lets the sandboxed page's own requests through, Host check included", () => {
-  process.env.PI_WEB_PASSWORD = "secret";
+  process.env.OMP_WEB_PASSWORD = "secret";
   try {
     const frameRequest = (url, init = {}) => new NextRequest(url, {
       ...init,
@@ -113,6 +113,6 @@ test("the proxy lets the sandboxed page's own requests through, Host check inclu
     assert.equal(proxy(frameRequest("http://localhost/api/files/x?type=read")).status, 403);
     assert.equal(proxy(new NextRequest("http://localhost/api/html-previewx/t", { headers: { host: "localhost" } })).status, 401);
   } finally {
-    delete process.env.PI_WEB_PASSWORD;
+    delete process.env.OMP_WEB_PASSWORD;
   }
 });

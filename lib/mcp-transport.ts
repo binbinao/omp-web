@@ -4,7 +4,7 @@ import { findWebPasswordField, resolvedConfigValues, WEB_PASSWORD_VARIABLE, type
 import type { PiSdkInternals } from "./pi-sdk-internals";
 import { sanitizeProjectCommandEnvironment } from "./project-command-env";
 
-// The resolved-value walk and the PI_WEB_PASSWORD rule are client-safe (`lib/mcp-config-values.ts`).
+// The resolved-value walk and the OMP_WEB_PASSWORD rule are client-safe (`lib/mcp-config-values.ts`).
 export { findWebPasswordField, resolvedConfigValues, WEB_PASSWORD_VARIABLE, type McpResolvedConfigValue };
 
 // MCP servers are started on behalf of a project like its bash commands, so
@@ -19,7 +19,7 @@ type TransportInternals = Pick<
 >;
 type ConfigValueInternals = Pick<PiSdkInternals, "getConfigValueEnvVarNames" | "isCommandConfigValue">;
 
-export interface PiWebMcpTransportOptions {
+export interface OmpWebMcpTransportOptions {
   /** Environment stdio servers start from, before sanitizing. Defaults to `process.env` at connect time. */
   baseEnvironment?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
@@ -62,16 +62,16 @@ function serverEnvironment(
 }
 
 /**
- * The transport factory pi-web gives the SDK's MCP connections. HTTP servers
+ * The transport factory omp-web gives the SDK's MCP connections. HTTP servers
  * use the SDK's transport unchanged. A stdio server gets the transport the
  * SDK would build, with every option it passes (command and args with `~`
  * expanded, cwd resolved against the session, piped stderr) and its `env`
  * values resolved by the SDK, but started with `inheritEnv: false` from the
  * sanitized environment. It never falls back to the SDK's stdio transport.
  */
-export function createPiWebMcpTransportFactory(
+export function createOmpWebMcpTransportFactory(
   internals: TransportInternals,
-  options: PiWebMcpTransportOptions = {},
+  options: OmpWebMcpTransportOptions = {},
 ): McpTransportFactory {
   const platform = options.platform ?? process.platform;
   return (entry, cwd, authProvider) => {
@@ -86,7 +86,7 @@ export function createPiWebMcpTransportFactory(
     }
     const { env: configured = {}, ...stdioOptions } = transport.options;
     // `env` must hold only the entry's own values; anything else would be the
-    // SDK passing environment that pi-web has not sanitized.
+    // SDK passing environment that omp-web has not sanitized.
     const declared = new Set(Object.keys(entry.config.env ?? {}));
     const unexpected = Object.keys(configured).find((name) => !declared.has(name));
     if (unexpected !== undefined) {

@@ -2,7 +2,7 @@ import type { ServerAgentEvent } from '../agent-events'
 import type { ExtensionUiRequest } from '../types'
 
 /**
- * Turns omp RPC frames into the events pi-web's session layer already speaks
+ * Turns omp RPC frames into the events omp-web's session layer already speaks
  * (`lib/agent-events.ts`), so `toClientAgentEvent()` and the browser's SSE contract stay
  * untouched (ADR 0010). One projector instance belongs to one omp child process, because
  * omp's compaction frames say why a compaction ended but not which kind it was.
@@ -27,22 +27,22 @@ const PASSTHROUGH_AGENT_EVENTS = new Set<string>([
   'model_changed',
 ])
 
-/** omp events pi-web has no use for, kept as data so the gap stays inspectable. */
+/** omp events omp-web has no use for, kept as data so the gap stays inspectable. */
 export const OMP_DROPPED_AGENT_EVENTS: readonly { type: string; reason: string }[] = [
   { type: 'tool_stream_update', reason: 'omp-only progress channel; tool_execution_update already carries the partial result' },
-  { type: 'notice', reason: 'pi-web renders notices from message_end.transcriptNotices, which omp never sets' },
+  { type: 'notice', reason: 'omp-web renders notices from message_end.transcriptNotices, which omp never sets' },
   { type: 'todo_reminder', reason: 'the todo list is read from get_state().todoPhases' },
   { type: 'todo_auto_clear', reason: 'the todo list is read from get_state().todoPhases' },
-  { type: 'irc_message', reason: 'no pi-web event' },
-  { type: 'ttsr_triggered', reason: 'no pi-web event' },
-  { type: 'cache_warming_start', reason: 'no pi-web event' },
-  { type: 'cache_warming_end', reason: 'no pi-web event' },
-  { type: 'retry_fallback_applied', reason: 'no pi-web event' },
-  { type: 'retry_fallback_succeeded', reason: 'no pi-web event' },
-  { type: 'goal_updated', reason: 'no pi-web event; the goal is read from get_state().goal' },
-  { type: 'config_warnings_changed', reason: 'no pi-web event' },
-  { type: 'advisor_cost_changed', reason: 'no pi-web event' },
-  { type: 'advisor_yielded', reason: 'no pi-web event' },
+  { type: 'irc_message', reason: 'no omp-web event' },
+  { type: 'ttsr_triggered', reason: 'no omp-web event' },
+  { type: 'cache_warming_start', reason: 'no omp-web event' },
+  { type: 'cache_warming_end', reason: 'no omp-web event' },
+  { type: 'retry_fallback_applied', reason: 'no omp-web event' },
+  { type: 'retry_fallback_succeeded', reason: 'no omp-web event' },
+  { type: 'goal_updated', reason: 'no omp-web event; the goal is read from get_state().goal' },
+  { type: 'config_warnings_changed', reason: 'no omp-web event' },
+  { type: 'advisor_cost_changed', reason: 'no omp-web event' },
+  { type: 'advisor_yielded', reason: 'no omp-web event' },
   { type: 'session_settled', reason: 'the prompt_result frame already yields agent_settled and prompt_done' },
 ]
 
@@ -60,7 +60,7 @@ function compactionReason(value: unknown): OmpCompactionReason {
 export class OmpEventProjector {
   #compactionReason: OmpCompactionReason = 'threshold'
 
-  /** What one omp session event becomes on pi-web's event stream (nothing for a dropped type). */
+  /** What one omp session event becomes on omp-web's event stream (nothing for a dropped type). */
   projectAgentEvent(raw: OmpRpcFrame): ServerAgentEvent[] {
     const type = typeof raw.type === 'string' ? raw.type : ''
     if (PASSTHROUGH_AGENT_EVENTS.has(type)) return [raw as unknown as ServerAgentEvent]
@@ -109,7 +109,7 @@ export class OmpEventProjector {
   /** What a prompt's outcome becomes; the prompt_result frame drives every one of them. */
   projectRunOutcome(status: OmpRunStatus, errorMessage?: string): ServerAgentEvent[] {
     if (status === 'error') {
-      // pi-web's own runtime reports a failed run as prompt_error and prompt_done (see
+      // omp-web's own runtime reports a failed run as prompt_error and prompt_done (see
       // lib/rpc-manager-shutdown.test.mjs); without the second event the composer stays busy.
       return [
         { type: 'prompt_error', errorMessage: errorMessage ?? 'The run failed' } as unknown as ServerAgentEvent,
@@ -123,7 +123,7 @@ export class OmpEventProjector {
     ]
   }
 
-  /** An extension UI request in pi-web's shape; null when the page has no card for it. */
+  /** An extension UI request in omp-web's shape; null when the page has no card for it. */
   projectExtensionUiRequest(raw: OmpRpcFrame): ExtensionUiRequest | null {
     if (raw.type !== 'extension_ui_request' || typeof raw.id !== 'string' || typeof raw.method !== 'string') return null
     const id = raw.id
@@ -207,7 +207,7 @@ export class OmpEventProjector {
     }
   }
 
-  /** omp `cancel` withdraws a pending request; pi-web's page closes that card. */
+  /** omp `cancel` withdraws a pending request; omp-web's page closes that card. */
   projectExtensionUiCancel(raw: OmpRpcFrame): ServerAgentEvent | null {
     if (raw.type !== 'extension_ui_request' || raw.method !== 'cancel' || typeof raw.id !== 'string') return null
     return { type: 'extension_ui_closed', id: raw.id } as unknown as ServerAgentEvent

@@ -1,7 +1,7 @@
-// Projections from the omp child process state onto the shapes the pi-web page reads.
+// Projections from the omp child process state onto the shapes the omp-web page reads.
 //
-// The page speaks pi-web JSON: `get_state` answers with a fixed field set, session stats
-// with pi-web stats, and commands with slash command entries. Everything omp returns
+// The page speaks omp-web JSON: `get_state` answers with a fixed field set, session stats
+// with omp-web stats, and commands with slash command entries. Everything omp returns
 // differently is translated here, in one place, so the page and its routes stay untouched.
 import type { BashResultLike, ContextUsage as PiContextUsage, SessionStatsInfo, ToolInfo } from "../pi-types";
 import type { ContextUsage, SessionState, SessionStats } from "./wire";
@@ -17,7 +17,7 @@ export interface ExtensionWidgetItem {
   placement: "aboveEditor" | "belowEditor";
 }
 
-/** What the page reads from `get_state` (see `runGetState` in the pi-web wrapper). */
+/** What the page reads from `get_state` (see `runGetState` in the omp-web wrapper). */
 export interface AgentStateResponse {
   sessionId: string;
   sessionFile: string;
@@ -103,7 +103,7 @@ export interface OmpStatsExtras {
   totalActiveMs?: number;
 }
 
-/** `get_session_stats`: pi-web stats carry no reasoning count, so one is dropped here. */
+/** `get_session_stats`: omp-web stats carry no reasoning count, so one is dropped here. */
 export function projectSessionStats(stats: SessionStats, extras: OmpStatsExtras = {}): SessionStatsInfo {
   const tokens = stats.tokens;
   const input = tokens?.input ?? 0;

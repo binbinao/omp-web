@@ -18,9 +18,9 @@ export interface NotificationPreferences {
 export type PushNotificationKinds = Record<NotificationKind, boolean>;
 
 export const NOTIFICATION_PREFERENCE_KEYS = {
-  enabled: "pi-web:notifications",
-  turnComplete: "pi-web:notify-turn-complete",
-  needsInput: "pi-web:notify-needs-input",
+  enabled: "omp-web:notifications",
+  turnComplete: "omp-web:notify-turn-complete",
+  needsInput: "omp-web:notify-needs-input",
 } as const satisfies Record<keyof NotificationPreferences, string>;
 
 /** Stored as "true" / "false"; anything but "false" (nothing stored, too) reads as on. */

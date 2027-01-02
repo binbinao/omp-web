@@ -218,7 +218,7 @@ export function useSessionCatalog({ refreshKey, noteUiRevision, onSessionsLoaded
         });
         httpStatus = res.status;
         if (!res.ok) {
-          // Pi Web says this browser is signed out (the sign-in ran out, a new password, a
+          // Omp Web says this browser is signed out (the sign-in ran out, a new password, a
           // sign-out in another tab): the login page brings it back here. Once a page, so a
           // person who stays to keep unsaved file edits is not asked again every poll.
           if (!leftToSignInRef.current && await isSignedOutResponse(res) && !stopped) {

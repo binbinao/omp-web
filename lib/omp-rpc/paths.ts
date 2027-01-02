@@ -102,9 +102,9 @@ export function resolveOmpSessionsDir(
   return xdg ? path.join(xdg, "sessions") : path.join(agentDir, "sessions");
 }
 
-/** Agent directory this app pins on the child through `PI_WEB_OMP_AGENT_DIR`. */
+/** Agent directory this app pins on the child through `OMP_WEB_OMP_AGENT_DIR`. */
 export function ompAgentDirOverride(env: OmpPathEnv = process.env, home = os.homedir()): string | undefined {
-  const override = trimmedEnv(env.PI_WEB_OMP_AGENT_DIR);
+  const override = trimmedEnv(env.OMP_WEB_OMP_AGENT_DIR);
   return override ? path.resolve(expandTilde(override, home)) : undefined;
 }
 
@@ -156,11 +156,11 @@ export function ompSessionArtifactsDir(sessionFile: string): string {
 }
 
 /**
- * Path to the omp executable: `PI_WEB_OMP_BINARY` when set, then the usual install
+ * Path to the omp executable: `OMP_WEB_OMP_BINARY` when set, then the usual install
  * locations, then the bare name so the child process searches `PATH` at spawn time.
  */
 export function resolveOmpBinary(env: OmpPathEnv = process.env, home = os.homedir()): string {
-  const configured = trimmedEnv(env.PI_WEB_OMP_BINARY);
+  const configured = trimmedEnv(env.OMP_WEB_OMP_BINARY);
   if (configured) return expandTilde(configured, home);
   const candidates = [
     path.join(home, ".bun", "bin", "omp"),

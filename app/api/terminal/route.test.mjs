@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { createJiti } from "jiti";
 
-const agentDir = await mkdtemp(path.join(os.tmpdir(), "pi-web-terminal-route-agent-"));
+const agentDir = await mkdtemp(path.join(os.tmpdir(), "omp-web-terminal-route-agent-"));
 process.env.PI_CODING_AGENT_DIR = agentDir;
 
 const jiti = createJiti(import.meta.url, {
@@ -18,7 +18,7 @@ const { POST } = await jiti.import("./route.ts");
 test.after(() => rm(agentDir, { recursive: true, force: true }));
 
 test("a deleted folder is refused with the typed cwd-missing body, not a 500 naming the OS error", async (t) => {
-  const parent = await mkdtemp(path.join(os.tmpdir(), "pi-web-terminal-route-"));
+  const parent = await mkdtemp(path.join(os.tmpdir(), "omp-web-terminal-route-"));
   t.after(() => rm(parent, { recursive: true, force: true }));
   const gone = path.join(parent, "deleted-project");
 
@@ -38,8 +38,8 @@ test("a deleted folder is refused with the typed cwd-missing body, not a 500 nam
 test("reusing a terminal id across workspaces returns 409 instead of 500", async (t) => {
   const { allowFileRoot } = await jiti.import("../../../lib/file-access.ts");
   const { killTerminal } = await jiti.import("../../../lib/terminal-manager.ts");
-  const dirA = await mkdtemp(path.join(os.tmpdir(), "pi-web-terminal-a-"));
-  const dirB = await mkdtemp(path.join(os.tmpdir(), "pi-web-terminal-b-"));
+  const dirA = await mkdtemp(path.join(os.tmpdir(), "omp-web-terminal-a-"));
+  const dirB = await mkdtemp(path.join(os.tmpdir(), "omp-web-terminal-b-"));
   const id = "0123456789abcdef0123456789abcdef";
   t.after(async () => {
     killTerminal(id);

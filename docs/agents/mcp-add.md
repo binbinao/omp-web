@@ -6,7 +6,7 @@
   to `POST /api/mcp { action: "add", text, scope, values?, secretReferences?, server?, name?, confirmHostEnv? }`.
 - `prepareMcpAdd()` re-parses `text` with `lib/mcp-import.ts`, fills values and
   `secretReferences`, validates with `validateOmpMcpServerConfig()`
-  (`lib/mcp-omp-config.ts`), rejects `PI_WEB_PASSWORD` (`web-password`), blocks
+  (`lib/mcp-omp-config.ts`), rejects `OMP_WEB_PASSWORD` (`web-password`), blocks
   literal secrets in project `.omp/mcp.json` (`secret-global-only`), and asks
   for confirmation before sending host environment variables in HTTP/SSE headers
   or `oauth.clientSecret` (`host-env-confirm`).

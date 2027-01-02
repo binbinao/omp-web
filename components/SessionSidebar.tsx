@@ -122,7 +122,7 @@ import { useSessionUiState } from "@/hooks/useSessionUiState";
 import { archiveViewState, filesFoldState, useSidebarMotion } from "@/hooks/useSidebarMotion";
 import { DirectoryPicker } from "./DirectoryPicker";
 import { FileExplorer, type FileExplorerHandle, type FileExplorerToast } from "./FileExplorer";
-import { PiWebTitle } from "./PiWebTitle";
+import { OmpWebTitle } from "./OmpWebTitle";
 import { ProjectWorktreePicker, type ProjectWorktreePickerHandle, type WorktreeRemoval } from "./ProjectWorktreePicker";
 import { SessionSearch } from "./SessionSearch";
 import { checkUnlistedRunningSessions } from "./session-catalog-helpers";
@@ -729,7 +729,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     rememberProject,
   } = useCustomProjectPath({ onSelectCwd: setSelectedCwd, focusAfterCommit: focusOpenerAfterCommit });
 
-  // Pins, archive and project order: pi-web's own state, kept on the server for every window.
+  // Pins, archive and project order: omp-web's own state, kept on the server for every window.
   const {
     state: uiState,
     loaded: uiStateLoaded,
@@ -862,7 +862,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     maxWidth: FILES_SECTION_MAX_HEIGHT,
     minWidth: FILES_SECTION_MIN_HEIGHT,
     persistClamp: false,
-    storageKey: "pi-web:sidebar-files-height",
+    storageKey: "omp-web:sidebar-files-height",
     widthRef: filesHeightRef,
   });
   const filesSizerPanelRef = filesSizer.panelRef;
@@ -1955,7 +1955,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     return { anchor, opener: inRow ? active : null };
   }, []);
 
-  // Right-click: an extension listening for the downstream event (a pi-web
+  // Right-click: an extension listening for the downstream event (a omp-web
   // integration) claims the row first; only an unclaimed event opens the
   // built-in menu. A transient row has nothing to offer, so the browser's own
   // menu stays.
@@ -2633,7 +2633,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
           there (the panel's anchor, the versions on a click), and the
           search is the sessions'. */}
       <div ref={headerRef} className="sidebar-header">
-        {stacked && <PiWebTitle onWidthChange={fitHeader} />}
+        {stacked && <OmpWebTitle onWidthChange={fitHeader} />}
         {!stacked && (
           <div className="sidebar-tabs-list" role="tablist" aria-label={t("sidebar.tabsLabel")}>
             <button

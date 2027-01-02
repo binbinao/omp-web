@@ -77,7 +77,7 @@ That is a problem in the plugin. All of Omp Web's sessions run in one process, a
 
 A session sleeps after 10 idle minutes and restarts when you use it again. What the plugin kept in memory is lost. The chat history is not.
 
-Set the environment variable `PI_WEB_IDLE_TIMEOUT_MS` to change the time (in milliseconds). `0` turns sleeping off.
+Set the environment variable `OMP_WEB_IDLE_TIMEOUT_MS` to change the time (in milliseconds). `0` turns sleeping off.
 
 **A plugin is waiting for my answer, but there is no dialog**
 

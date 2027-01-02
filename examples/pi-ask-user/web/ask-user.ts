@@ -1,4 +1,4 @@
-// ask_user's web card for Pi Web (ADR 0008). It runs in a sandboxed frame with no network,
+// ask_user's web card for Omp Web (ADR 0008). It runs in a sandboxed frame with no network,
 // as one self-contained module: no imports, so the shapes in ../answers.ts are copied here.
 // Erasable TypeScript only, and nothing newer than old Safari (16.2) parses.
 
@@ -192,7 +192,7 @@ export default function askUserCard(initial: Card) {
       return;
     }
     // Every question with all its options and the ones picked, so what was asked stays readable
-    // after the answer. Pi Web folds the card itself, so nothing here folds again.
+    // after the answer. Omp Web folds the card itself, so nothing here folds again.
     const root = el("div");
     if (!given) {
       const declined = el("div", "declined");
@@ -426,7 +426,7 @@ export default function askUserCard(initial: Card) {
     }
   }
 
-  // Pi Web focuses the frame once the card is ready; a focus() made before that did not take.
+  // Omp Web focuses the frame once the card is ready; a focus() made before that did not take.
   function onFrameFocus() {
     if (card.waiting && !card.tool.result && document.activeElement === document.body) {
       card.el.querySelector<HTMLElement>(".options [data-index]")?.focus();

@@ -34,7 +34,7 @@ export const EXTENSION_REPORTED_CODE = "extension_reported";
 export function isPromptRejectedError(error: unknown): error is AgentCommandError {
   return error instanceof AgentCommandError
     && ((error.code === "prompt_rejected" && error.accepted === false)
-      // Pi Web's own sign-in refusal answers before any route runs.
+      // Omp Web's own sign-in refusal answers before any route runs.
       || (error.status === 401 && error.code === SIGNED_OUT_CODE));
 }
 

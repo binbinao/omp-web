@@ -48,14 +48,14 @@ export function newSessionDraftKeyFor(draftId: string, cwd: string): string {
 // One storage key per draft, so a write rewrites only the draft that changed.
 // A fresh composer's draft is stored as its cwd's parked draft: after a reload
 // the next fresh composer there takes it back, as a parked draft is taken.
-const STORAGE_PREFIX = "pi-web:draft:";
+const STORAGE_PREFIX = "omp-web:draft:";
 /** Stored drafts kept, the most recently written first. */
 export const MAX_STORED_DRAFTS = 50;
 /**
  * Longer text stays in memory only, and its older stored copy is removed: a cut
  * prompt would come back looking whole. 20,000 UTF-16 units is pages of typed
  * prompt; 50 such drafts stay near 1M units, about a fifth of the ~5M a browser
- * grants an origin, which pi-web's other stored preferences share.
+ * grants an origin, which omp-web's other stored preferences share.
  */
 export const MAX_STORED_DRAFT_LENGTH = 20_000;
 /** Changed drafts are written at most this often while typing goes on. */

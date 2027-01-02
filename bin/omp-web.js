@@ -16,9 +16,9 @@ const path = require("path");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const fs = require("fs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { getHelpText, parseCommandLine } = require("./pi-web-options");
+const { getHelpText, parseCommandLine } = require("./omp-web-options");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { getNextNodeArgs } = require("./pi-web-node-args");
+const { getNextNodeArgs } = require("./omp-web-node-args");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { ignoreClosedOutput, wireChildProcessLifecycle } = require("./process-lifecycle");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -28,7 +28,7 @@ const { openWhenServing } = require("./browser-opener");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { createRunRecordTracker, getOpenUrl, getRunDir } = require("./run-records");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { checkStartPort, getPackageVersion, runCommand } = require("./pi-web-commands");
+const { checkStartPort, getPackageVersion, runCommand } = require("./omp-web-commands");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { formatReachableAddresses } = require("./network-addresses");
 
@@ -95,7 +95,7 @@ function startServer({ port, hostname, openBrowser }) {
   }
 
   const loopbackHostnames = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
-  const passwordEnabled = Boolean(process.env.PI_WEB_PASSWORD);
+  const passwordEnabled = Boolean(process.env.OMP_WEB_PASSWORD);
 
   if (!fs.existsSync(nextDir)) {
     console.error("Build artifacts not found. Please report this issue.");
@@ -112,7 +112,7 @@ function startServer({ port, hostname, openBrowser }) {
       );
     } else {
       console.warn(
-        `Warning: omp-web is listening on ${hostname} without a password. Anyone who can reach this port can run commands on your computer. Set PI_WEB_PASSWORD or bind to 127.0.0.1.`,
+        `Warning: omp-web is listening on ${hostname} without a password. Anyone who can reach this port can run commands on your computer. Set OMP_WEB_PASSWORD or bind to 127.0.0.1.`,
       );
     }
   }
@@ -131,7 +131,7 @@ function startServer({ port, hostname, openBrowser }) {
   const child = spawn(process.execPath, getNextNodeArgs(nextBin, nextArgs), {
     cwd: pkgDir,
     stdio: ["inherit", "pipe", "inherit", "ipc"],
-    env: { ...process.env, PI_WEB_HOSTNAME: hostname, PI_WEB_LAUNCHER_IPC: "1" },
+    env: { ...process.env, OMP_WEB_HOSTNAME: hostname, OMP_WEB_LAUNCHER_IPC: "1" },
     windowsHide: true,
   });
   wireChildProcessLifecycle(child);

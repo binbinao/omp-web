@@ -82,9 +82,9 @@ const RESUME_SAMPLE_BYTES = 512;
 const NEWLINE = Buffer.from("\n");
 
 declare global {
-	var __piWebScanIndex: Map<string, IndexEntry> | undefined;
-	var __piWebScanIndexLoaded: boolean | undefined;
-	var __piWebScanIndexSave: PendingIndexSave | undefined;
+	var __ompWebScanIndex: Map<string, IndexEntry> | undefined;
+	var __ompWebScanIndexLoaded: boolean | undefined;
+	var __ompWebScanIndexSave: PendingIndexSave | undefined;
 }
 
 /** A queued index write: where it goes and what, both fixed by the last scan that changed it. */
@@ -553,8 +553,8 @@ async function runPool<T>(items: T[], worker: (item: T) => Promise<void>) {
 }
 
 function getIndex(): Map<string, IndexEntry> {
-	if (!globalThis.__piWebScanIndex) globalThis.__piWebScanIndex = new Map();
-	return globalThis.__piWebScanIndex;
+	if (!globalThis.__ompWebScanIndex) globalThis.__ompWebScanIndex = new Map();
+	return globalThis.__ompWebScanIndex;
 }
 
 /** The agent directory the scan roots at. */
@@ -563,7 +563,7 @@ function scanAgentDir(): string {
 }
 
 function indexFilePath(agentDir = scanAgentDir()): string {
-	return join(agentDir, "pi-web-session-index.json");
+	return join(agentDir, "omp-web-session-index.json");
 }
 
 /** A persisted resume point, or undefined when it is missing or malformed (the entry stays). */
@@ -589,8 +589,8 @@ function readResumePoint(value: unknown): ResumePoint | undefined {
 }
 
 function loadPersistedIndex(): void {
-	if (globalThis.__piWebScanIndexLoaded) return;
-	globalThis.__piWebScanIndexLoaded = true;
+	if (globalThis.__ompWebScanIndexLoaded) return;
+	globalThis.__ompWebScanIndexLoaded = true;
 	const path = indexFilePath();
 	if (!existsSync(path)) return;
 	try {
@@ -638,10 +638,10 @@ function loadPersistedIndex(): void {
 }
 
 function persistIndex(): void {
-	const pending = globalThis.__piWebScanIndexSave;
+	const pending = globalThis.__ompWebScanIndexSave;
 	if (!pending) return;
 	clearTimeout(pending.timer);
-	globalThis.__piWebScanIndexSave = undefined;
+	globalThis.__ompWebScanIndexSave = undefined;
 	try {
 		writePrivateFileAtomicSync(
 			pending.path,
@@ -659,7 +659,7 @@ function persistIndex(): void {
  */
 function queueIndexPersist(path: string): void {
 	const entries = [...getIndex()];
-	const pending = globalThis.__piWebScanIndexSave;
+	const pending = globalThis.__ompWebScanIndexSave;
 	if (pending?.path === path) {
 		pending.entries = entries;
 		return;
@@ -668,7 +668,7 @@ function queueIndexPersist(path: string): void {
 	const timer = setTimeout(persistIndex, INDEX_PERSIST_DELAY_MS);
 	// A pending write never holds a process open: a lost one means a rescan.
 	timer.unref?.();
-	globalThis.__piWebScanIndexSave = { path, entries, timer };
+	globalThis.__ompWebScanIndexSave = { path, entries, timer };
 }
 
 /**
@@ -778,10 +778,10 @@ export function flushSessionScanIndexForTests(): void {
 
 /** Test seam: drop all in-memory index state and any pending index save. */
 export function resetSessionScanIndexForTests(): void {
-	clearTimeout(globalThis.__piWebScanIndexSave?.timer);
-	globalThis.__piWebScanIndex = undefined;
-	globalThis.__piWebScanIndexLoaded = undefined;
-	globalThis.__piWebScanIndexSave = undefined;
+	clearTimeout(globalThis.__ompWebScanIndexSave?.timer);
+	globalThis.__ompWebScanIndex = undefined;
+	globalThis.__ompWebScanIndexLoaded = undefined;
+	globalThis.__ompWebScanIndexSave = undefined;
 	globalThis.__piSessionMembership = undefined;
 	globalThis.__piSessionMembershipCheck = undefined;
 }

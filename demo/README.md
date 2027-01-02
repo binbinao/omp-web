@@ -1,7 +1,7 @@
-# Pi Web demo
+# Omp Web demo
 
-A static, backend-free copy of the Pi Web UI for GitHub Pages. It uses the
-real Pi Web components, and an in-browser mock answers every `/api/*` request
+A static, backend-free copy of the Omp Web UI for GitHub Pages. It uses the
+real Omp Web components, and an in-browser mock answers every `/api/*` request
 the UI makes, so visitors can click through sessions, files, models and
 settings without installing anything.
 
@@ -26,12 +26,12 @@ settings without installing anything.
 ## How it works
 
 ```text
-app/DemoRoot.tsx        imports mock/install.ts, then renders Pi Web's AppShell
+app/DemoRoot.tsx        imports mock/install.ts, then renders Omp Web's AppShell
 mock/install.ts         replaces window.fetch (for /api/*) and EventSource
 mock/router.ts          the API routes: sessions, agent, files, git, models, …
 mock/agent.ts           streams replies with pi's SSE event sequence
 mock/sessions/          tutorial scripts, expanded into pi session entries
-mock/captured/          responses recorded from a real Pi Web + pi SDK setup
+mock/captured/          responses recorded from a real Omp Web + pi SDK setup
 scripts/prepare-demo-files.mjs
                         snapshots the repository into public/demo-files
 ```
@@ -54,13 +54,13 @@ version of the UI. Changes to the app do not need to be copied here.
 Should it ever be synced again: copy the updated files over and re-apply the
 changes above (search for `demo` / `@/mock` in those files).
 
-## Isolation from Pi Web
+## Isolation from Omp Web
 
 The demo never ends up in the app or its npm package:
 
 - **Not published.** The root `package.json` publishes only the paths in its
   `files` whitelist, so `npm pack` contains nothing from `demo/`.
-- **Not compiled into the app.** Pi Web imports nothing from `demo/`; the root
+- **Not compiled into the app.** Omp Web imports nothing from `demo/`; the root
   `tsconfig.json` excludes it and `eslint.config.mjs` ignores it.
 - **Kept out of the app's CSS.** Tailwind scans every file that isn't
   gitignored, so `app/globals.css` has `@source not "../demo";`. The demo's copy
@@ -80,7 +80,7 @@ npm run build    # static export in out/
 
 `npm run dev` and `npm run build` first run `scripts/prepare-demo-files.mjs`.
 To preview the build under the sub-path GitHub Pages serves it from, set
-`PAGES_BASE_PATH=/pi-web/demo` before `npm run build`.
+`PAGES_BASE_PATH=/omp-web/demo` before `npm run build`.
 
 ## Deployment
 

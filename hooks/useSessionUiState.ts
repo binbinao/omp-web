@@ -19,7 +19,7 @@ const SESSION_UI_STATE_URL = "/api/sessions/ui-state";
  * revision; each refetches); the visible-tab revision poll stays for other
  * devices, which the channel cannot reach.
  */
-const SESSION_UI_STATE_CHANNEL = "pi-web:session-ui-state";
+const SESSION_UI_STATE_CHANNEL = "omp-web:session-ui-state";
 
 export interface SessionUiStateApi {
   state: SessionUiState;

@@ -47,7 +47,7 @@ const markdownSanitizeSchema = {
 /**
  * react-markdown's URL filter, plus links to the apps above. A URL it refuses
  * leaves no attribute, as the sanitizer's refusals do: react-markdown's own
- * filter writes `href=""`, a link to Pi Web itself that the chat opens in a
+ * filter writes `href=""`, a link to Omp Web itself that the chat opens in a
  * new tab.
  */
 export function markdownAppUrlTransform(value: string, key?: string): string | undefined {

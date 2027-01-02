@@ -6,12 +6,12 @@ This project ships a production image and a Compose example. The image runs as t
 
 ```sh
 cp .env.example .env
-# Edit .env and set PI_WEB_PASSWORD to a long, unique secret.
+# Edit .env and set OMP_WEB_PASSWORD to a long, unique secret.
 mkdir -p workspace
 docker compose up --build -d
 ```
 
-Open <http://localhost:30141>. The published port is bound to host loopback only. To use another local port, set `PI_WEB_PORT` in `.env`; the application still listens on `30141` inside the container.
+Open <http://localhost:30141>. The published port is bound to host loopback only. To use another local port, set `OMP_WEB_PORT` in `.env`; the application still listens on `30141` inside the container.
 
 The equivalent Podman command is `podman compose up --build -d` when the Compose provider is installed. To build without Compose, run `podman build -t omp-web .`.
 
@@ -85,40 +85,40 @@ The Compose file explicitly sets the following:
 | Variable | Container value / requirement | Purpose |
 | --- | --- | --- |
 | `PORT` | `30141` | Internal HTTP port. Keep the Compose container port in sync if you change it. |
-| `PI_WEB_HOSTNAME` | `0.0.0.0` | Required for access through the container network; Omp Web's normal non-container default is loopback-only. |
-| `PI_WEB_NO_OPEN` | `1` | Prevents attempts to open a browser in the container. |
-| `PI_WEB_OMP_AGENT_DIR` | `/home/node/.omp/agent` | Explicitly points omp at the persistent agent mount; normally omp resolves `$HOME/.omp/agent` itself. |
-| `PI_WEB_PASSWORD` | Required by the Compose interpolation | Enables browser password login. Use a strong secret. |
-| `PI_WEB_ALLOWED_HOSTS` | Optional, empty by default | Comma-separated, exact proxy/custom hostnames. Set this when a reverse proxy forwards a hostname not otherwise accepted by Omp Web. |
-| `PI_WEB_FRAME_ANCESTORS` | Optional, empty by default | Comma-separated CSP sources of other origins allowed to embed Omp Web in an iframe, for example `https://portal.example`. Unset, only Omp Web's own origin may frame it. |
-| `PI_WEB_SKIP_VERSION_CHECK` | `1` | Disables the Omp Web update check in this deployment. |
+| `OMP_WEB_HOSTNAME` | `0.0.0.0` | Required for access through the container network; Omp Web's normal non-container default is loopback-only. |
+| `OMP_WEB_NO_OPEN` | `1` | Prevents attempts to open a browser in the container. |
+| `OMP_WEB_OMP_AGENT_DIR` | `/home/node/.omp/agent` | Explicitly points omp at the persistent agent mount; normally omp resolves `$HOME/.omp/agent` itself. |
+| `OMP_WEB_PASSWORD` | Required by the Compose interpolation | Enables browser password login. Use a strong secret. |
+| `OMP_WEB_ALLOWED_HOSTS` | Optional, empty by default | Comma-separated, exact proxy/custom hostnames. Set this when a reverse proxy forwards a hostname not otherwise accepted by Omp Web. |
+| `OMP_WEB_FRAME_ANCESTORS` | Optional, empty by default | Comma-separated CSP sources of other origins allowed to embed Omp Web in an iframe, for example `https://portal.example`. Unset, only Omp Web's own origin may frame it. |
+| `OMP_WEB_SKIP_VERSION_CHECK` | `1` | Disables the Omp Web update check in this deployment. |
 
 There are no model API keys required to start the web server. Configure provider credentials in the Models panel or persist an existing omp agent directory. Provider API requests still require network access unless using a local provider.
 
 Pass other supported variables through the service's `environment:` section. Compose uses `.env` for interpolation; adding a variable there alone does not pass it into the container. See [Docker's environment variable documentation](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/). For example, add this entry alongside the existing environment entries in `compose.yaml`:
 
 ```yaml
-      PI_WEB_APP_NAME: ${PI_WEB_APP_NAME:-Omp Web}
+      OMP_WEB_APP_NAME: ${OMP_WEB_APP_NAME:-Omp Web}
 ```
 
-Then set `PI_WEB_APP_NAME=Work Pi` in `.env` and run `docker compose up -d` to recreate the service with the updated environment. `docker compose restart` retains the container's existing environment. Apply the same explicit mapping for the optional variables below:
+Then set `OMP_WEB_APP_NAME=Work Pi` in `.env` and run `docker compose up -d` to recreate the service with the updated environment. `docker compose restart` retains the container's existing environment. Apply the same explicit mapping for the optional variables below:
 
-- `PI_WEB_APP_NAME`: PWA manifest name.
-- `PI_WEB_IDLE_TIMEOUT_MS`, `PI_WEB_SHUTDOWN_DEADLINE_MS`, `PI_WEB_MCP_IDLE_MS`: session/MCP lifecycle timings.
+- `OMP_WEB_APP_NAME`: PWA manifest name.
+- `OMP_WEB_IDLE_TIMEOUT_MS`, `OMP_WEB_SHUTDOWN_DEADLINE_MS`, `OMP_WEB_MCP_IDLE_MS`: session/MCP lifecycle timings.
 - `PI_CODEMODE_MAX_WORKERS`: Pi code-mode worker limit.
 - `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`: outbound proxy configuration.
 - `PI_OFFLINE`: disable online model-catalog, plugin and Omp Web update checks.
-- `PI_WEB_DISABLE_MCP`: disable MCP integration.
-- `PI_WEB_PUSH_SUBJECT`: optional Web Push VAPID subject.
+- `OMP_WEB_DISABLE_MCP`: disable MCP integration.
+- `OMP_WEB_PUSH_SUBJECT`: optional Web Push VAPID subject.
 - `GITHUB_TOKEN` or `GH_TOKEN`: optional GitHub API token used by skill update checks.
-- `PI_WEB_PERF`, `PI_WEB_SSE_BACKLOG_LIMIT_BYTES`: performance diagnostics / SSE backpressure tuning.
-- `PI_WEB_WORKTREE_BASE_SUFFIX`: suffix of the folder Omp Web creates worktrees in; see [worktrees.md](worktrees.md).
+- `OMP_WEB_PERF`, `OMP_WEB_SSE_BACKLOG_LIMIT_BYTES`: performance diagnostics / SSE backpressure tuning.
+- `OMP_WEB_WORKTREE_BASE_SUFFIX`: suffix of the folder Omp Web creates worktrees in; see [worktrees.md](worktrees.md).
 
 Refer to the Configuration section of the main README for option defaults and validation details. Never bake passwords or provider tokens into the image.
 
 ## Security notes
 
-Omp Web can invoke tools, run shell commands, edit project files, and access the agent credentials in its mounted agent directory. Treat the service as a trusted local application, not a public website. Compose binds the published port to `127.0.0.1`; for remote access, use a trusted HTTPS reverse proxy or VPN, keep password authentication enabled, and configure `PI_WEB_ALLOWED_HOSTS` for the forwarded hostname. Do not expose plain HTTP to the public internet.
+Omp Web can invoke tools, run shell commands, edit project files, and access the agent credentials in its mounted agent directory. Treat the service as a trusted local application, not a public website. Compose binds the published port to `127.0.0.1`; for remote access, use a trusted HTTPS reverse proxy or VPN, keep password authentication enabled, and configure `OMP_WEB_ALLOWED_HOSTS` for the forwarded hostname. Do not expose plain HTTP to the public internet.
 
 The mounted workspace is writable by the agent. Only mount directories you intend Omp Web to access. Keep the writable agent directory and provider credentials private.
 

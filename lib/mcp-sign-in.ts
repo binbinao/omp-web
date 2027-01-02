@@ -53,7 +53,7 @@ export { guardedCredentialStore, mcpOAuthUrl, McpSignedOutError, mcpSignInKey, t
 //
 // What the SDK leaves to its caller, and this file does:
 // - **The flow outlives every request.** It lives in a globalThis registry
-//   (`Symbol.for("pi-web:mcp-sign-in")`) under a random id; the browser polls
+//   (`Symbol.for("omp-web:mcp-sign-in")`) under a random id; the browser polls
 //   it (`GET /api/mcp/sign-in/[flowId]`), and nothing ties it to a request
 //   signal or an event stream, so a phone that sleeps or a closed tab does not
 //   end it.
@@ -97,7 +97,7 @@ export const MCP_SIGN_IN_TTL_MS = 5 * 60_000;
 export const MCP_SIGN_IN_KEEP_MS = 60_000;
 /**
  * How much longer a flow that has its code when the limit comes gets to
- * finish: the SDK exchanges it whatever Pi Web does, so expiring then would
+ * finish: the SDK exchanges it whatever Omp Web does, so expiring then would
  * call a sign-in that is about to work "expired". Once, then it expires.
  */
 export const MCP_SIGN_IN_FINISH_GRACE_MS = 60_000;
@@ -231,7 +231,7 @@ export function openMcpSignInConnection(
   };
 }
 
-/** The SDK's own pieces: its connection (through Pi Web's transport factory), sign-in and credential store. */
+/** The SDK's own pieces: its connection (through Omp Web's transport factory), sign-in and credential store. */
 export function createMcpSignInDeps(
   internals: McpSignInInternals,
   agentDir: string = settingsAgentDir(),
@@ -289,7 +289,7 @@ interface Registry {
   tails: Map<string, Promise<void>>;
 }
 
-const REGISTRY_KEY: symbol = Symbol.for("pi-web:mcp-sign-in");
+const REGISTRY_KEY: symbol = Symbol.for("omp-web:mcp-sign-in");
 
 function registry(): Registry {
   const store = globalThis as Record<symbol, Registry | undefined>;

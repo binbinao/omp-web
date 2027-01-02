@@ -4,7 +4,7 @@ import { applyCodemodeWorkerDefault } from "@/lib/codemode-workers";
 import { exitWithLauncher, ignoreClosedOutput } from "@/lib/server-process";
 
 declare global {
-  var __piWebStreamShutdownRegistered: boolean | undefined;
+  var __ompWebStreamShutdownRegistered: boolean | undefined;
 }
 
 export function registerNodeInstrumentation(): void {
@@ -25,8 +25,8 @@ export function registerNodeInstrumentation(): void {
   // In production Next 16 answers SIGINT/SIGTERM with server.close() and waits
   // for every connection to end, without a timeout. SSE streams only end when
   // the client disconnects, so close them here or the process never exits.
-  if (!globalThis.__piWebStreamShutdownRegistered) {
-    globalThis.__piWebStreamShutdownRegistered = true;
+  if (!globalThis.__ompWebStreamShutdownRegistered) {
+    globalThis.__ompWebStreamShutdownRegistered = true;
     const shutdownStreams = () => closeAllAgentEventStreams();
     process.on("SIGINT", shutdownStreams);
     process.on("SIGTERM", shutdownStreams);

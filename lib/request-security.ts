@@ -47,8 +47,8 @@ function isLoopbackHostname(hostname: string): boolean {
 
 function configuredHostnamesFromEnvironment(): string[] {
   return [
-    process.env.PI_WEB_HOSTNAME,
-    ...(process.env.PI_WEB_ALLOWED_HOSTS?.split(",") ?? []),
+    process.env.OMP_WEB_HOSTNAME,
+    ...(process.env.OMP_WEB_ALLOWED_HOSTS?.split(",") ?? []),
   ].filter((value): value is string => Boolean(value?.trim()));
 }
 
@@ -81,7 +81,7 @@ function isPdfFileReadUrl(url: URL): boolean {
  * when the page holding the link has an opaque origin: a PWA's own window
  * opening the session export, or Android Chrome's `data:` placeholder for a PDF
  * it will not render in the viewer's iframe (#1298). Only routes with no side
- * effect whose response cannot run script in the Pi Web origin qualify: the
+ * effect whose response cannot run script in the Omp Web origin qualify: the
  * export page (framing denied) and `type=read` of a `.pdf`, which the route
  * always serves as `application/pdf` with nosniff. The opening page cannot
  * read either response.
@@ -176,9 +176,9 @@ export function shouldCheckApiRequestOrigin(request: Request): boolean {
 /**
  * A read of the HTML preview route (`lib/html-preview.ts`). The previewed page
  * runs in an opaque origin, so its own CSS, scripts and fetches arrive
- * cross-site, with `Origin: null` and without Pi Web's cookie: the route's
+ * cross-site, with `Origin: null` and without Omp Web's cookie: the route's
  * token authorizes them instead, and every answer carries its own sandbox
- * policy, so nothing it serves runs in the Pi Web origin.
+ * policy, so nothing it serves runs in the Omp Web origin.
  */
 export function isHtmlPreviewRequest(request: Request): boolean {
   if (request.method !== "GET" && request.method !== "HEAD") return false;

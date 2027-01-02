@@ -40,7 +40,7 @@ test("macOS Swift launcher and updater use Omp Web branding and binbinao/omp-web
   const main = assertNoLegacyBranding("packaging/macos/launcher/main.swift");
   assert.match(main, /let appName = "Omp Web"/);
   assert.match(main, /https:\/\/github\.com\/binbinao\/omp-web\/releases/);
-  assert.match(main, /app\/node_modules\/@binbinao\/omp-web\/bin\/pi-web\.js/);
+  assert.match(main, /app\/node_modules\/@binbinao\/omp-web\/bin\/omp-web\.js/);
   assert.match(main, /Contents\/MacOS\/OmpWeb/);
 
   const updater = assertNoLegacyBranding("packaging/macos/launcher/updater.swift");
@@ -85,7 +85,7 @@ test("Windows C# launcher and updater use Omp Web branding and binbinao/omp-web"
 });
 
 test("CLI and web updaters point to binbinao/omp-web without Pi Web branding", () => {
-  const cliUpdater = assertNoLegacyBranding("bin/pi-web-update.js");
+  const cliUpdater = assertNoLegacyBranding("bin/omp-web-update.js");
   assert.match(cliUpdater, /@binbinao\/omp-web/);
   assert.match(cliUpdater, /omp-web/);
 

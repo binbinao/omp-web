@@ -104,7 +104,7 @@ export function tagHtmlSourceLines(html: string): string {
 }
 
 /** Runs in the previewed page, right after the storage shim. */
-export const HTML_PREVIEW_PICK_SCRIPT = `<script data-pi-web-polyfill="pick">
+export const HTML_PREVIEW_PICK_SCRIPT = `<script data-omp-web-polyfill="pick">
 (function() {
   var ATTR = ${JSON.stringify(HTML_PICK_ATTRIBUTE)};
   var lines = new WeakMap();
@@ -148,7 +148,7 @@ export const HTML_PREVIEW_PICK_SCRIPT = `<script data-pi-web-polyfill="pick">
   var on = false, host = null, box = null, label = null, shown = null;
   function overlay() {
     if (host) return;
-    host = document.createElement("pi-web-pick");
+    host = document.createElement("omp-web-pick");
     host.style.cssText = "all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647;";
     var root = host.attachShadow({ mode: "closed" });
     root.innerHTML = '<style>'

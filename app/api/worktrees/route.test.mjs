@@ -8,9 +8,9 @@ import { createJiti } from "jiti";
 
 // Where a worktree's folder goes is a setting, so one inherited from the environment would move
 // the checkouts these tests assert the place of.
-delete process.env.PI_WEB_WORKTREE_BASE_SUFFIX;
+delete process.env.OMP_WEB_WORKTREE_BASE_SUFFIX;
 
-const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pi-web-worktrees-route-")));
+const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "omp-web-worktrees-route-")));
 const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
 const previousRootsCache = globalThis.__piAllowedRootsCache;
 const previousAdditionalRoots = globalThis.__piAdditionalAllowedRoots;
@@ -75,7 +75,7 @@ test("a removed worktree's folder is answered as missing, not as outside the roo
   });
   assert.equal((await listing(repo)).status, 200);
   // A missing folder outside the roots is still refused without saying it is missing.
-  assert.deepEqual(await listing(path.join(os.tmpdir(), "pi-web-not-allowed", "gone")), {
+  assert.deepEqual(await listing(path.join(os.tmpdir(), "omp-web-not-allowed", "gone")), {
     status: 403,
     body: { error: "Access denied" },
   });

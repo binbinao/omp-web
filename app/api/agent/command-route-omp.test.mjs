@@ -12,7 +12,7 @@ const jiti = createJiti(import.meta.url, {
 const { POST } = await jiti.import("./[id]/route.ts");
 
 test("set_tools is refused under the omp runtime without touching the session", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "pi-web-omp-set-tools-"));
+  const dir = await mkdtemp(join(tmpdir(), "omp-web-omp-set-tools-"));
   const sessionFile = join(dir, "session.jsonl");
   await writeFile(sessionFile, "original\n");
   const previousSessions = globalThis.__piSessions;

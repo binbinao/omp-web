@@ -53,21 +53,21 @@ Commands:
 
 Options:
   -p, --port <port>          Server port (default: 30141, or PORT)
-  -H, --hostname <host>      Bind hostname (default: 127.0.0.1, or PI_WEB_HOSTNAME)
+  -H, --hostname <host>      Bind hostname (default: 127.0.0.1, or OMP_WEB_HOSTNAME)
       --no-open              Do not open a browser automatically
   -h, --help                 Show this help message and exit
 
 Environment:
   PORT                       Default port when --port is omitted
-  PI_WEB_HOSTNAME            Default hostname when --hostname is omitted
-  PI_WEB_NO_OPEN             Set to 1/true/yes/on to disable browser open
-  PI_WEB_APP_NAME            PWA manifest name (trimmed; default Omp Web)
-  PI_WEB_PASSWORD            Enable browser password login and API Basic Auth
-  PI_WEB_ALLOWED_HOSTS       Extra exact proxy/custom hostnames, comma-separated
-  PI_WEB_FRAME_ANCESTORS     Other origins allowed to embed Omp Web in an iframe, comma-separated
-  PI_WEB_SKIP_VERSION_CHECK  Set to 1 to disable Omp Web update checks
-  PI_WEB_IDLE_TIMEOUT_MS     Session idle timeout in ms (0 disables; default 600000)
-  PI_WEB_SHUTDOWN_DEADLINE_MS  Shutdown wait for extensions in ms (default 5000)
+  OMP_WEB_HOSTNAME            Default hostname when --hostname is omitted
+  OMP_WEB_NO_OPEN             Set to 1/true/yes/on to disable browser open
+  OMP_WEB_APP_NAME            PWA manifest name (trimmed; default Omp Web)
+  OMP_WEB_PASSWORD            Enable browser password login and API Basic Auth
+  OMP_WEB_ALLOWED_HOSTS       Extra exact proxy/custom hostnames, comma-separated
+  OMP_WEB_FRAME_ANCESTORS     Other origins allowed to embed Omp Web in an iframe, comma-separated
+  OMP_WEB_SKIP_VERSION_CHECK  Set to 1 to disable Omp Web update checks
+  OMP_WEB_IDLE_TIMEOUT_MS     Session idle timeout in ms (0 disables; default 600000)
+  OMP_WEB_SHUTDOWN_DEADLINE_MS  Shutdown wait for extensions in ms (default 5000)
 `;
 }
 
@@ -134,8 +134,8 @@ function parseLaunchOptions(args = process.argv.slice(2), env = process.env) {
   return {
     help: false,
     port: normalizePort(values.port ?? env.PORT ?? "30141"),
-    hostname: values.hostname ?? env.PI_WEB_HOSTNAME ?? "127.0.0.1",
-    openBrowser: !values["no-open"] && !isEnabled(env.PI_WEB_NO_OPEN),
+    hostname: values.hostname ?? env.OMP_WEB_HOSTNAME ?? "127.0.0.1",
+    openBrowser: !values["no-open"] && !isEnabled(env.OMP_WEB_NO_OPEN),
   };
 }
 

@@ -1,5 +1,5 @@
 /**
- * pi-web's session wrapper over one omp RPC session (docs/adr/0010-omp-rpc-runtime.md).
+ * omp-web's session wrapper over one omp RPC session (docs/adr/0010-omp-rpc-runtime.md).
  *
  * The server reads a session through `SessionWrapper` (lib/session-wrapper.ts): the routes
  * under app/api/agent/, the stream in lib/agent-event-stream.ts and the registry in
@@ -37,7 +37,7 @@ type EventListener = (event: ServerAgentEvent) => void;
 const STARTUP_NOTICE_LIMIT = 8;
 
 export interface OmpAgentSessionWrapperOptions {
-  /** pi-web's key for this session; omp's own id replaces it once the child reports one. */
+  /** omp-web's key for this session; omp's own id replaces it once the child reports one. */
   sessionId: string;
   /** An omp session file to continue; a fresh omp session starts when it is absent. */
   sessionFile?: string;
@@ -305,7 +305,7 @@ export class OmpAgentSessionWrapper implements SessionWrapper {
 
   // -- the browser command boundary --------------------------------------------
 
-  /** One `POST /api/agent/{id}` command. omp's own refusal and error shapes are pi-web's too. */
+  /** One `POST /api/agent/{id}` command. omp's own refusal and error shapes are omp-web's too. */
   async send(command: Record<string, unknown>): Promise<unknown> {
     const type = typeof command.type === "string" ? command.type : "";
     this.#lastCommand = { type, at: Date.now() };
@@ -392,7 +392,7 @@ export class OmpAgentSessionWrapper implements SessionWrapper {
         replacement: null,
       },
       idle: {
-        // pi-web's own idle timer does not exist here: 0 means this session is never closed for
+        // omp-web's own idle timer does not exist here: 0 means this session is never closed for
         // idling. omp's child ends with the registry entry that owns it.
         timeoutMs: 0,
         nextCheckAt: null,

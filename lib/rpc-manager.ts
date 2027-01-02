@@ -120,7 +120,7 @@ function closingRpcSessionWait(sessionId: string): Promise<void> | null {
     const entry = { done: false, promise: Promise.resolve() };
     entry.promise = closing.waitUntilDisposed(2 * SESSION_SHUTDOWN_DEADLINE_MS + CLOSING_SESSION_WAIT_MARGIN_MS)
       .then((disposed) => {
-        if (!disposed) console.warn(`[pi-web] session ${sessionId} is still shutting down; starting it again anyway`);
+        if (!disposed) console.warn(`[omp-web] session ${sessionId} is still shutting down; starting it again anyway`);
       })
       .finally(() => { entry.done = true; });
     closingSessionWaits.set(closing, entry);

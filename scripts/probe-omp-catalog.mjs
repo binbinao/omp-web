@@ -5,8 +5,8 @@ const { OmpTransport } = await jiti.import("../lib/omp-rpc/transport.ts");
 
 const transport = new OmpTransport({
   cwd: process.env.PROBE_CWD ?? "/tmp/omp-web-e2e",
-  agentDir: process.env.PI_WEB_OMP_AGENT_DIR ?? "/tmp/omp-real-agent",
-  binary: process.env.PI_WEB_OMP_BINARY ?? "/Users/jiduobin/.bun/bin/omp",
+  agentDir: process.env.OMP_WEB_OMP_AGENT_DIR ?? "/tmp/omp-real-agent",
+  binary: process.env.OMP_WEB_OMP_BINARY ?? "/Users/jiduobin/.bun/bin/omp",
   args: ["--no-session"],
 });
 await transport.start();

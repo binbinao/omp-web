@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 // it from npm on first start when it is missing. Node's own type stripping is
 // no way around that: Node refuses it for any file under node_modules
 // (ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING), which is where the apps keep
-// pi-web. A next.config.mjs needs neither, and Next looks for it before the .ts.
+// omp-web. A next.config.mjs needs neither, and Next looks for it before the .ts.
 export async function writeNextConfigMjs(dir) {
   const source = join(dir, "next.config.ts");
   const target = join(dir, "next.config.mjs");
@@ -55,7 +55,7 @@ function matching(dir, test) {
 export async function slimNext(mods) {
   const app = existsSync(join(mods, "@binbinao/omp-web"))
     ? join(mods, "@binbinao/omp-web")
-    : join(mods, "@agegr/pi-web");
+    : join(mods, "@binbinao/omp-web");
   const config = await writeNextConfigMjs(app);
   const compiled = join(mods, "next/dist/compiled");
 

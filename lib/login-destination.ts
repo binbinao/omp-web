@@ -17,13 +17,13 @@ export function safeLoginDestination(next: string | null, origin: string): strin
 }
 
 /**
- * The `code` of Pi Web's own 401 (`proxy.ts`): this browser's sign-in is
- * missing or no longer valid. A proxy in front of Pi Web can answer 401 too,
+ * The `code` of Omp Web's own 401 (`proxy.ts`): this browser's sign-in is
+ * missing or no longer valid. A proxy in front of Omp Web can answer 401 too,
  * without it, and must never send the page to a login page it may not have.
  */
 export const SIGNED_OUT_CODE = "signed_out";
 
-/** Whether `response` is Pi Web's own signed-out answer; reads a copy of the body. */
+/** Whether `response` is Omp Web's own signed-out answer; reads a copy of the body. */
 export async function isSignedOutResponse(response: Response): Promise<boolean> {
   if (response.status !== 401) return false;
   const body = await response.clone().json().catch(() => null) as { code?: unknown } | null;

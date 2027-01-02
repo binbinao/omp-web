@@ -132,7 +132,7 @@ test("a state the revision moved forward is broadcast to this browser's other ta
   await settle(hook);
   const channel = liveChannels().at(-1);
   assert.ok(channel, "the hook listens on the channel");
-  assert.equal(channel.name, "pi-web:session-ui-state");
+  assert.equal(channel.name, "omp-web:session-ui-state");
   assert.deepEqual(channel.posted, [{ revision: 2 }], "the first GET's state is told too");
 
   // A landed write advances the revision and broadcasts it.
@@ -155,7 +155,7 @@ test("another tab's broadcast refetches at once; one naming the current revision
   const receiver = liveChannels().at(-1);
 
   // Another tab of this browser writes and broadcasts.
-  const sender = new FakeChannel("pi-web:session-ui-state");
+  const sender = new FakeChannel("omp-web:session-ui-state");
   answers.push(served(uiState(5, { sessions: { s1: { pinnedAt: 7 } } })));
   sender.postMessage({ revision: 5 });
   await settle(hook);

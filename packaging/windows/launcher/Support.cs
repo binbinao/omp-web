@@ -180,14 +180,14 @@ namespace OmpWeb
     }
 
     /// Access from other devices: the tray menu's switch binds the server to
-    /// every interface (PI_WEB_HOSTNAME=0.0.0.0) behind a password the user
-    /// sets (PI_WEB_PASSWORD). Never one without the other.
+    /// every interface (OMP_WEB_HOSTNAME=0.0.0.0) behind a password the user
+    /// sets (OMP_WEB_PASSWORD). Never one without the other.
     ///
     /// The password is kept encrypted for this Windows user (DPAPI), so only
     /// their login can read it back, and an app update does not lose it.
     static class RemoteAccess
     {
-        /// Short enough to type on a phone; pi-web throttles wrong passwords
+        /// Short enough to type on a phone; omp-web throttles wrong passwords
         /// (lib/auth-throttle.ts), which is what keeps guessing slow.
         public const int MinimumLength = 8;
         static readonly byte[] Entropy = Encoding.UTF8.GetBytes("io.github.binbinao.omp-web remote access");
@@ -225,7 +225,7 @@ namespace OmpWeb
             }
         }
 
-        /// The IPv4 addresses other devices can reach, as pi-web prints them
+        /// The IPv4 addresses other devices can reach, as omp-web prints them
         /// under "Reachable at" (bin/network-addresses.js).
         public static List<string> Addresses()
         {
@@ -257,8 +257,8 @@ namespace OmpWeb
     /// and this app's zip in it: Omp-Web-windows-<arch>.zip.
     sealed class UpdateCheck
     {
-        /// Set PI_WEB_UPDATE_URL to try it against a local copy of the feed.
-        readonly string feed = Environment.GetEnvironmentVariable("PI_WEB_UPDATE_URL")
+        /// Set OMP_WEB_UPDATE_URL to try it against a local copy of the feed.
+        readonly string feed = Environment.GetEnvironmentVariable("OMP_WEB_UPDATE_URL")
             ?? "https://api.github.com/repos/binbinao/omp-web/releases/latest";
         static readonly HttpClient Http = CreateClient();
 

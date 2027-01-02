@@ -7,15 +7,15 @@ import { getRelativeFilePath, normalizeFilePathSlashes } from "./file-paths";
 import { HTML_PREVIEW_PATH_PREFIX } from "./html-preview-sandbox";
 
 /** Viewer → frame: answer with `PICK_READY` when the page can pick. */
-export const PICK_HELLO = "pi-web/pick-hello";
+export const PICK_HELLO = "omp-web/pick-hello";
 /** Frame → viewer: the page carries the picker. */
-export const PICK_READY = "pi-web/pick-ready";
+export const PICK_READY = "omp-web/pick-ready";
 /** Viewer → frame: `{ on }` turns picking on or off. */
-export const PICK_SET = "pi-web/pick";
+export const PICK_SET = "omp-web/pick";
 /** Frame → viewer: `{ lines, page, keep }` for a pick. */
-export const PICK_DONE = "pi-web/picked";
+export const PICK_DONE = "omp-web/picked";
 /** Frame → viewer: Escape inside the page. */
-export const PICK_CANCEL = "pi-web/pick-cancel";
+export const PICK_CANCEL = "omp-web/pick-cancel";
 
 /** The `start-end` (or `start`) a tagged element carries, as numbers. */
 export function parsePickedLines(value: unknown): { startLine: number; endLine: number } | null {

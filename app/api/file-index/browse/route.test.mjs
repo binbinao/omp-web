@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { createJiti } from "jiti";
 
-const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pi-web-at-path-")));
+const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "omp-web-at-path-")));
 const project = path.join(base, "project");
 const sibling = path.join(base, "sibling");
 

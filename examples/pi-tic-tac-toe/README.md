@@ -40,7 +40,7 @@ The command's `custom()` factory names the card, where it goes, and how it is
 fed:
 
 ```ts
-pi.events.emit("pi-web/v1/claim-ui", {
+pi.events.emit("omp-web/v1/claim-ui", {
   entry: "./web/board.ts",   // inside this extension's folder
   placement: "panel",        // a right-panel tab; "float" takes the panel's place
   props: state,              // JSON the card draws, read on each tui.requestRender()
